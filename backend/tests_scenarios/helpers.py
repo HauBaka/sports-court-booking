@@ -1,6 +1,6 @@
 """Hàm dùng chung cho test kịch bản. Tài khoản seed xem database/README.md."""
 import uuid
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import text
@@ -31,9 +31,14 @@ def register(client, email, phone, role="customer", name="Nguyễn Văn A"):
     })
 
 
+def today_vn():
+    """Hôm nay theo giờ VN, cùng quy ước với API (now_vn) và seed S3. date.today() lệch ngày khi máy chạy UTC."""
+    return datetime.now(timezone(timedelta(hours=7))).date()
+
+
 def next_tuesday():
     """Ngày T trong docs/test-scenarios.md mục 6: thứ Ba kế tiếp, không tính hôm nay."""
-    today = date.today()
+    today = today_vn()
     return today + timedelta(days=(1 - today.weekday()) % 7 or 7)
 
 

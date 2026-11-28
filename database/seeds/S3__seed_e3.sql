@@ -24,21 +24,23 @@ INSERT INTO email_otps(email, purpose, code_hash, expires_at, attempts, consumed
 ('customer.a@scb.vn', 'RESET_PASSWORD', '$2b$12$COnbRlcG9kJHkL4cgjSXR.eq7rCGI0YeQ/8Z7ny2QjjR0o8rpK.w', NOW() + INTERVAL 5 MINUTE, 0, NULL);
 
 -- Đơn DEPOSITED ngày mai của khách B, sân cầu lông 1, 08:00–10:00
+-- Ngày tính theo giờ VN như API (now_vn), không lấy CURDATE() vì phiên seed chạy UTC
+SET @today_vn = DATE(NOW() + INTERVAL 7 HOUR);
 -- multiplier cố định 1.00 để tiền không đổi theo thứ trong tuần
 INSERT INTO bookings
     (id, booking_code, user_id, court_id, play_date, start_at, status,
      subtotal, service_total, total_amount, deposit_amount, deposit_percent, hold_expires_at)
 VALUES
-(1, CONCAT('SB', DATE_FORMAT(CURDATE(), '%y%m'), '-1'), 6, 1,
- CURDATE() + INTERVAL 1 DAY,
- TIMESTAMP(CURDATE() + INTERVAL 1 DAY, '08:00:00'),
+(1, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-1'), 6, 1,
+ @today_vn + INTERVAL 1 DAY,
+ TIMESTAMP(@today_vn + INTERVAL 1 DAY, '08:00:00'),
  'DEPOSITED', 200000, 0, 200000, 100000, 50, NULL);
 
 INSERT INTO booking_slots
     (booking_id, court_id, play_date, time_slot_id, base_price, final_price, multiplier)
 VALUES
-(1, 1, CURDATE() + INTERVAL 1 DAY, 3, 100000, 100000, 1.00),
-(1, 1, CURDATE() + INTERVAL 1 DAY, 4, 100000, 100000, 1.00);
+(1, 1, @today_vn + INTERVAL 1 DAY, 3, 100000, 100000, 1.00),
+(1, 1, @today_vn + INTERVAL 1 DAY, 4, 100000, 100000, 1.00);
 
 INSERT INTO wallet_transactions
     (from_wallet_id, to_wallet_id, type, amount, balance_after, related_booking_id, created_by)

@@ -970,12 +970,24 @@
                       "const ID = \"AUTH-13\";",
                       "pm.test(ID + \": đặt lại thành công\", () => pm.response.to.have.status(200));",
                       "const base = pm.environment.get(\"base_url\");",
-                      "const tryLogin = (password, cb) => pm.sendRequest({url: base + \"/auth/login\", method: \"POST\",",
-                      "  header: {\"Content-Type\": \"application/json\"},",
-                      "  body: {mode: \"raw\", raw: JSON.stringify({email: \"customer.a@scb.vn\", password})}}, (e, r) => cb(r));",
-                      "tryLogin(pm.environment.get(\"user_password\"), r => pm.test(ID + \": mật khẩu cũ bị 401\", () => pm.expect(r.code).to.eql(401)));",
-                      "tryLogin(\"MatKhauMoi123@\", r => pm.test(ID + \": mật khẩu mới đăng nhập được\", () => pm.expect(r.code).to.eql(200)));",
-                      "// Ca này đổi mật khẩu Khách A: chạy sau cùng, xong thì nạp lại seed"
+                      "const email = \"customer.a@scb.vn\";",
+                      "const oldPassword = pm.environment.get(\"user_password\");",
+                      "const post = (path, body, cb) => pm.sendRequest({url: base + path, method: \"POST\",",
+                      "  header: {\"Content-Type\": \"application/json\"}, body: {mode: \"raw\", raw: JSON.stringify(body)}}, (e, r) => cb(r));",
+                      "// Trả mật khẩu cũ cho Khách A để các request sau vẫn đăng nhập được. Cooldown OTP 60 giây thì chờ rồi gửi lại",
+                      "// Ở dev mã OTP gửi qua email thật: điền otp_code mới trước khi chạy, không thì bước này báo lỗi",
+                      "const restore = () => post(\"/auth/otp\", {email, purpose: \"RESET_PASSWORD\"}, r => {",
+                      "  if (r.code === 429) return setTimeout(restore, r.json().error.details.retry_after_seconds * 1000);",
+                      "  post(\"/auth/password/reset\", {email, otp_code: pm.environment.get(\"otp_code\"), new_password: oldPassword}, r2 =>",
+                      "    pm.test(ID + \": trả lại mật khẩu cũ cho Khách A\", () => pm.expect(r2.code, r2.text()).to.eql(200)));",
+                      "});",
+                      "post(\"/auth/login\", {email, password: oldPassword}, r1 => {",
+                      "  pm.test(ID + \": mật khẩu cũ bị 401\", () => pm.expect(r1.code).to.eql(401));",
+                      "  post(\"/auth/login\", {email, password: \"MatKhauMoi123@\"}, r2 => {",
+                      "    pm.test(ID + \": mật khẩu mới đăng nhập được\", () => pm.expect(r2.code).to.eql(200));",
+                      "    if (pm.response.code === 200) restore();",
+                      "  });",
+                      "});"
                     ]
                   }
                 }

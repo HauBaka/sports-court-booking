@@ -1,17 +1,17 @@
 """Kịch bản đặt sân, đặt cọc, ví (docs/test-scenarios.md mục 6). Chạy trên CSDL vừa nạp seed S2, S3.
 Mỗi ca dùng một khung giờ riêng (bảng cuối mục 6). Chạy lại phải nạp lại seed."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
 from .helpers import (
     ADMIN, API, CUSTOMER_A, CUSTOMER_B, OWNER, OWNER2, auth, balance, book, day_u, deposit, execute, new_customer,
-    next_tuesday, scalar, slot_status, system_balance, wait_for,
+    next_tuesday, scalar, slot_status, system_balance, today_vn, wait_for,
 )
 
 T = next_tuesday()
 U = day_u()  # DAT-07, DAT-08 đặt ngày U (mục 7)
-TOMORROW = date.today() + timedelta(days=1)
+TOMORROW = today_vn() + timedelta(days=1)
 
 
 def deposit_count(booking_id):
@@ -76,7 +76,7 @@ def test_dat_02_het_han_giu_cho_va_coc_08(client):
 
 
 def test_dat_04_khung_gio_da_qua(client):
-    res = book(client, auth(client, CUSTOMER_A), 1, date.today() - timedelta(days=1), [10])
+    res = book(client, auth(client, CUSTOMER_A), 1, today_vn() - timedelta(days=1), [10])
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "INVALID_BOOKING_TIME"
 

@@ -1,13 +1,13 @@
 """Kịch bản SAN-04..08 (docs/test-scenarios.md mục 5). Chạy trên CSDL test đã nạp seed.
 SAN-01..03 kiểm hàm chọn hệ số, viết cùng hàm đó ở SCB-89."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
 
 from app.core.database import engine
 
-from .helpers import register
+from .helpers import register, today_vn
 
 
 API = "/api/v1"
@@ -59,7 +59,7 @@ def test_san_06_sua_san_cua_chu_khac(client):
 @pytest.fixture
 def deposited_booking():
     """Đơn 'Đã đặt cọc' của sân 1 ngày mai, khung 22:00 đến 23:00 (Khách A)."""
-    play_date = date.today() + timedelta(days=1)
+    play_date = today_vn() + timedelta(days=1)
     start_at = datetime.combine(play_date, datetime.min.time()).replace(hour=22)
     with engine.begin() as conn:
         booking_id = conn.execute(text(

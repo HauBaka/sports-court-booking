@@ -46,5 +46,5 @@ Request kịch bản đặt tên `<tên request> - <mã kịch bản>`, ví dụ
 - SAN-01 đến 03 kiểm hàm hệ số bằng unit test, không có request Postman.
 - Từ Sprint 3 đăng ký cần OTP. Request đăng ký tự gọi `POST /auth/otp` ở pre-request rồi gửi `{{otp_code}}`. Ở `local` mã luôn là `123456`, điền `otp_code` = `123456`. Ở `dev` mã gửi qua email thật, mở mail rồi điền `otp_code` trước khi chạy request.
 - Các ca ở mục 4.1, 6 của `docs/test-scenarios.md` cần seed E3 (`S3__seed_e3.sql`). Request tự đăng nhập đúng tài khoản ở pre-request (dùng `user_password`), không cần chạy 1.2 trước. Ngày chơi tự tính: `date_t` là thứ Ba kế tiếp, `date_tomorrow` là ngày mai.
-- AUTH-13 đổi mật khẩu Khách A, chạy sau cùng rồi nạp lại seed.
+- AUTH-13 đổi mật khẩu Khách A rồi tự xin OTP mới để trả lại mật khẩu cũ (chờ hết cooldown 60 giây nếu cần). Ở `dev`, điền `otp_code` mới từ email trước khi chạy.
 - Chỉ có ở pytest, không có request Postman: AUTH-10 phần đếm 4 lần sai, GIA-09, DAT-02, COC-02, COC-03, COC-04, COC-08 (cần sửa DB hoặc tạo khách mới có ví).

@@ -1,11 +1,11 @@
 """Kịch bản xem lịch đặt 3.5, 3.6 (docs/test-scenarios.md mục 7). Chạy trên CSDL vừa nạp seed S2, S3.
 Đơn seed id 1 là của Khách B, sân 1, ngày mai."""
-from datetime import date, timedelta
+from datetime import timedelta
 
-from .helpers import ADMIN, API, CUSTOMER_A, OWNER, OWNER2, auth, book, day_u, wait_for
+from .helpers import ADMIN, API, CUSTOMER_A, OWNER, OWNER2, auth, book, day_u, today_vn, wait_for
 
 U = day_u()
-TOMORROW = date.today() + timedelta(days=1)
+TOMORROW = today_vn() + timedelta(days=1)
 pytestmark = wait_for("SCB-199")
 
 
