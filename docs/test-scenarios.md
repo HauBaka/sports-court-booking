@@ -183,7 +183,7 @@ Dữ liệu lấy từ seed E3 (`database/seeds/S3__seed_e3.sql`), mọi dòng O
 | AUTH-13 | Đặt lại mật khẩu | | Seed E3 đã nạp | 1. `POST /auth/password/reset` với email `customer.a@scb.vn`, `otp_code` = `123456`, `new_password` = `MatKhauMoi123@`<br>2. Đăng nhập bằng mật khẩu cũ `TestPass123@`<br>3. Đăng nhập bằng `MatKhauMoi123@` | Bước 1: 200<br>Bước 2: 401 `AUTH_INVALID_CREDENTIALS`<br>Bước 3: 200, có `access_token` |
 | AUTH-14 | Quên mật khẩu với email không tồn tại | | Không có user `khong.co@scb.vn` | `POST /auth/otp` với email `khong.co@scb.vn`, `purpose` = `RESET_PASSWORD` | 200, cùng câu thông báo như email có thật<br>Vẫn lưu một dòng OTP để tính cooldown (API 1.5), không gửi mail |
 
-AUTH-13 đổi mật khẩu của Khách A: chạy sau cùng hoặc nạp lại seed trước khi chạy kịch bản khác.
+AUTH-13 đổi mật khẩu của Khách A rồi trả lại mật khẩu cũ khi kết thúc (pytest ghi lại hash cũ, Postman xin OTP mới để đặt lại), nên chạy theo thứ tự nào cũng được.
 
 ## 5. Kịch bản quản lý sân và bảng giá - Epic 2 (SCB-2)
 
@@ -225,7 +225,7 @@ Dữ liệu chung, lấy từ seed S2 và S3 (`database/README.md` mục 3). M�
 | Tài khoản | Admin `admin@scb.vn` (id 2). Chủ sân cơ sở 1 `owner1@scb.vn`. Khách A `customer.a@scb.vn` (id 5), ví 500.000đ. Khách B `customer.b@scb.vn` (id 6), ví 200.000đ. Ví hệ thống 100.000đ |
 | Sân | Sân 1 và sân 2 thuộc cơ sở 1, giá cơ sở 100.000đ/giờ, mở 06:00 đến 23:00 |
 | Bảng giá cơ sở 1 | Cao điểm 17:00 đến 21:00 hệ số 1,30. Thứ Bảy, Chủ nhật hệ số 1,40 |
-| Đơn seed | Đơn id 1, `DEPOSITED`, của Khách B, sân 1, ngày mai, 08:00 đến 10:00 |
+| Đơn seed | Đơn id 1, `DEPOSITED`, của Khách B, sân 1, ngày mai, 08:00 đến 10:00. "Ngày mai" tính theo giờ VN, giống API |
 | Ngày T | Thứ Ba kế tiếp, không phải ngày lễ. Không dùng "ngày mai" cho ca có số tiền vì ngày mai có thể là cuối tuần |
 | Khách mới | Tài khoản đăng ký mới trong ca (ví 0đ), Admin cấp tiền bằng 5.3 |
 
