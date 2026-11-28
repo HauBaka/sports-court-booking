@@ -8,6 +8,8 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 SET time_zone = '+00:00';
+-- Ngày tính theo giờ VN như API (now_vn), không lấy CURDATE() vì phiên seed chạy UTC
+SET @today_vn = DATE(NOW() + INTERVAL 7 HOUR);
 
 TRUNCATE TABLE team_post_applications;
 TRUNCATE TABLE team_posts;
@@ -40,35 +42,35 @@ INSERT INTO bookings
      subtotal, service_total, total_amount, deposit_amount, deposit_percent,
      hold_expires_at, cancelled_at, cancel_reason)
 VALUES
-(1, CONCAT('SB', DATE_FORMAT(CURDATE(), '%y%m'), '-1'), 6, 1,
- CURDATE() + INTERVAL 1 DAY, TIMESTAMP(CURDATE() + INTERVAL 1 DAY, '08:00:00'),
+(1, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-1'), 6, 1,
+ @today_vn + INTERVAL 1 DAY, TIMESTAMP(@today_vn + INTERVAL 1 DAY, '08:00:00'),
  'DEPOSITED', 200000, 0, 200000, 100000, 50, NULL, NULL, NULL),
-(2, CONCAT('SB', DATE_FORMAT(CURDATE(), '%y%m'), '-2'), 7, 2,
- CURDATE() + INTERVAL 2 DAY, TIMESTAMP(CURDATE() + INTERVAL 2 DAY, '10:00:00'),
+(2, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-2'), 7, 2,
+ @today_vn + INTERVAL 2 DAY, TIMESTAMP(@today_vn + INTERVAL 2 DAY, '10:00:00'),
  'DEPOSITED', 200000, 0, 200000, 100000, 50, NULL, NULL, NULL),
-(3, CONCAT('SB', DATE_FORMAT(CURDATE(), '%y%m'), '-3'), 7, 2,
- CURDATE() - INTERVAL 1 DAY, TIMESTAMP(CURDATE() - INTERVAL 1 DAY, '10:00:00'),
+(3, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-3'), 7, 2,
+ @today_vn - INTERVAL 1 DAY, TIMESTAMP(@today_vn - INTERVAL 1 DAY, '10:00:00'),
  'DEPOSITED', 200000, 0, 200000, 100000, 50, NULL, NULL, NULL),
-(4, CONCAT('SB', DATE_FORMAT(CURDATE(), '%y%m'), '-4'), 8, 2,
- CURDATE() - INTERVAL 3 DAY, TIMESTAMP(CURDATE() - INTERVAL 3 DAY, '10:00:00'),
+(4, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-4'), 8, 2,
+ @today_vn - INTERVAL 3 DAY, TIMESTAMP(@today_vn - INTERVAL 3 DAY, '10:00:00'),
  'COMPLETED', 200000, 0, 200000, 100000, 50, NULL, NULL, NULL),
-(5, CONCAT('SB', DATE_FORMAT(CURDATE(), '%y%m'), '-5'), 8, 2,
- CURDATE() + INTERVAL 3 DAY, TIMESTAMP(CURDATE() + INTERVAL 3 DAY, '10:00:00'),
+(5, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-5'), 8, 2,
+ @today_vn + INTERVAL 3 DAY, TIMESTAMP(@today_vn + INTERVAL 3 DAY, '10:00:00'),
  'CANCELLED', 200000, 0, 200000, 100000, 50, NULL, NOW(), 'Khách đổi lịch');
 
 -- Đơn 5 đã hủy nên khung giờ được nhả (released_at)
 INSERT INTO booking_slots
     (booking_id, court_id, play_date, time_slot_id, base_price, final_price, multiplier, released_at) VALUES
-(1, 1, CURDATE() + INTERVAL 1 DAY, 3, 100000, 100000, 1.00, NULL),
-(1, 1, CURDATE() + INTERVAL 1 DAY, 4, 100000, 100000, 1.00, NULL),
-(2, 2, CURDATE() + INTERVAL 2 DAY, 5, 100000, 100000, 1.00, NULL),
-(2, 2, CURDATE() + INTERVAL 2 DAY, 6, 100000, 100000, 1.00, NULL),
-(3, 2, CURDATE() - INTERVAL 1 DAY, 5, 100000, 100000, 1.00, NULL),
-(3, 2, CURDATE() - INTERVAL 1 DAY, 6, 100000, 100000, 1.00, NULL),
-(4, 2, CURDATE() - INTERVAL 3 DAY, 5, 100000, 100000, 1.00, NULL),
-(4, 2, CURDATE() - INTERVAL 3 DAY, 6, 100000, 100000, 1.00, NULL),
-(5, 2, CURDATE() + INTERVAL 3 DAY, 5, 100000, 100000, 1.00, NOW()),
-(5, 2, CURDATE() + INTERVAL 3 DAY, 6, 100000, 100000, 1.00, NOW());
+(1, 1, @today_vn + INTERVAL 1 DAY, 3, 100000, 100000, 1.00, NULL),
+(1, 1, @today_vn + INTERVAL 1 DAY, 4, 100000, 100000, 1.00, NULL),
+(2, 2, @today_vn + INTERVAL 2 DAY, 5, 100000, 100000, 1.00, NULL),
+(2, 2, @today_vn + INTERVAL 2 DAY, 6, 100000, 100000, 1.00, NULL),
+(3, 2, @today_vn - INTERVAL 1 DAY, 5, 100000, 100000, 1.00, NULL),
+(3, 2, @today_vn - INTERVAL 1 DAY, 6, 100000, 100000, 1.00, NULL),
+(4, 2, @today_vn - INTERVAL 3 DAY, 5, 100000, 100000, 1.00, NULL),
+(4, 2, @today_vn - INTERVAL 3 DAY, 6, 100000, 100000, 1.00, NULL),
+(5, 2, @today_vn + INTERVAL 3 DAY, 5, 100000, 100000, 1.00, NOW()),
+(5, 2, @today_vn + INTERVAL 3 DAY, 6, 100000, 100000, 1.00, NOW());
 
 -- Sổ cái theo thứ tự thời gian. balance_after: DEPOSIT ghi số dư ví khách,
 -- loại còn lại ghi số dư ví nhận. Ví: 1 hệ thống, 3 chủ sân 1, 5 A, 6 B, 7 C, 8 D.
