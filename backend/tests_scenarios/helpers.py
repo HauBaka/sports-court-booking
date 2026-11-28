@@ -98,6 +98,9 @@ def slot_status(client, headers, court_id, play_date, hour):
 def new_customer(client, amount, prefix="coc"):
     """Khách mới ví 0đ, email theo mã ca, Admin cấp `amount` bằng 5.3."""
     email = f"{prefix}.{uuid.uuid4().hex[:8]}@scb.vn"
-    user_id = register(client, email, "09" + str(uuid.uuid4().int)[:8]).json()["data"]["id"]
-    client.post(f"{API}/admin/wallet-topups", headers=auth(client, ADMIN), json={"user_id": user_id, "amount": amount})
+    res = register(client, email, "09" + str(uuid.uuid4().int)[:8])
+    assert res.status_code == 201, res.text
+    topup = client.post(f"{API}/admin/wallet-topups", headers=auth(client, ADMIN),
+                        json={"user_id": res.json()["data"]["id"], "amount": amount})
+    assert topup.status_code == 200, topup.text
     return email
