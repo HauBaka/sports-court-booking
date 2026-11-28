@@ -42,7 +42,7 @@ Request kịch bản đặt tên `<tên request> - <mã kịch bản>`, ví dụ
 - Chạy trên CSDL vừa nạp seed, chỉ cần điền `user_password` (mật khẩu tài khoản seed, xem `database/README.md`). Request trong folder `Test` tự đăng nhập đúng tài khoản và tự đặt `facility_id`, `court_id` ở pre-request, không cần chạy 1.2 trước. Chạy cả folder `Test` một lượt được.
 - Khi chạy cả collection bằng Runner, bỏ chọn folder `Server Control` để không khởi động lại server.
 - AUTH-01 đăng ký `new.user@scb.vn`, chạy lại phải nạp lại seed.
-- SAN-07 tự tạo đơn "Đã đặt cọc" của sân 1 khung 22:00 đến 23:00 ngày mai (Khách A) ở pre-request.
+- SAN-07 tự tạo đơn "Đã đặt cọc" của sân 1 khung 22:00 đến 23:00 ngày mai (Khách B) ở pre-request. Dùng Khách B để không đổi ví Khách A mà DAT-01 kiểm.
 - SAN-01 đến 03 kiểm hàm hệ số bằng unit test, không có request Postman.
 - Từ Sprint 3 đăng ký cần OTP. Request đăng ký tự gọi `POST /auth/otp` ở pre-request rồi gửi `{{otp_code}}`. Ở `local` mã luôn là `123456`, điền `otp_code` = `123456`. Ở `dev` mã gửi qua email thật, mở mail rồi điền `otp_code` trước khi chạy request.
 - Các ca ở mục 4.1, 6 của `docs/test-scenarios.md` cần seed E3 (`S3__seed_e3.sql`). Request tự đăng nhập đúng tài khoản ở pre-request (dùng `user_password`), không cần chạy 1.2 trước. Ngày chơi tự tính: `date_t` là thứ Ba kế tiếp, `date_tomorrow` là ngày mai.

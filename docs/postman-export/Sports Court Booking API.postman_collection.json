@@ -1691,7 +1691,7 @@
                       "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
                       "pm.variables.set(\"court_id\", 1);",
                       "// Tạo đơn đã cọc của sân 1 ngày mai, khung 22:00 đến 23:00, rồi Chủ sân A đổi giờ",
-                      "login(\"customer.a@scb.vn\", ta => call(\"POST\", \"/bookings\", ta,",
+                      "login(\"customer.b@scb.vn\", ta => call(\"POST\", \"/bookings\", ta,",
                       "  {court_id: 1, play_date: pm.variables.get(\"date_tomorrow\"), time_slot_ids: [slot(22)], services: []}, r =>",
                       "  call(\"POST\", \"/bookings/\" + r.json().data.booking_id + \"/deposit\", ta, null, () =>",
                       "    login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t)))));"
