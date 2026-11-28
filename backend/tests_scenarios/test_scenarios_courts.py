@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.core.database import engine
 
-from .helpers import register, today_vn
+from .helpers import today_vn
 
 
 API = "/api/v1"
@@ -48,9 +48,8 @@ def court_name(court_id):
 
 def test_san_06_sua_san_cua_chu_khac(client):
     name_before = court_name(1)
-    # Chạy lại thì tài khoản đã có: 1.5 và 1.1 trả 409, bỏ qua
-    register(client, "owner.b@scb.vn", "0900000020", role="owner", name="Chủ Sân B")
-    res = client.patch(f"{API}/courts/1", json={"name": "Sân bị đổi tên trái phép"}, headers=auth(client, "owner.b@scb.vn"))
+    # Chủ sân cơ sở 2 không sở hữu sân 1. Dùng tài khoản seed để Postman ở dev cũng chạy được, không cần OTP
+    res = client.patch(f"{API}/courts/1", json={"name": "Sân bị đổi tên trái phép"}, headers=auth(client, "owner2@scb.vn"))
     assert res.status_code == 403
     assert res.json()["error"]["code"] == "AUTH_FORBIDDEN"
     assert court_name(1) == name_before

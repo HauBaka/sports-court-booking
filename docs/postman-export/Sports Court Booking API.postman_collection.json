@@ -270,9 +270,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -406,7 +408,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Nguyễn Văn A\",\n  \"email\": \"new.user@scb.vn\",\n  \"phone\": \"0900000004\",\n  \"password\": \"{{user_password}}\",\n  \"role\": \"customer\",\n  \"otp_code\": \"{{otp_code}}\"\n}",
+                  "raw": "{\n  \"name\": \"Nguyễn Văn A\",\n  \"email\": \"phone.dup@scb.vn\",\n  \"phone\": \"0900000004\",\n  \"password\": \"{{user_password}}\",\n  \"role\": \"customer\",\n  \"otp_code\": \"{{otp_code}}\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -425,9 +427,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -443,7 +447,7 @@
                       "});",
                       "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
                       "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
-                      "call(\"POST\", \"/auth/otp\", null, {email: \"new.user@scb.vn\", purpose: \"REGISTER\"}, () => {});"
+                      "call(\"POST\", \"/auth/otp\", null, {email: \"phone.dup@scb.vn\", purpose: \"REGISTER\"}, () => {});"
                     ]
                   }
                 },
@@ -629,9 +633,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -847,9 +853,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -963,6 +971,16 @@
               },
               "event": [
                 {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này dùng mã OTP seed 123456 và đổi rồi trả mật khẩu Khách A: chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
                   "listen": "test",
                   "script": {
                     "type": "text/javascript",
@@ -975,7 +993,6 @@
                       "const post = (path, body, cb) => pm.sendRequest({url: base + path, method: \"POST\",",
                       "  header: {\"Content-Type\": \"application/json\"}, body: {mode: \"raw\", raw: JSON.stringify(body)}}, (e, r) => cb(r));",
                       "// Trả mật khẩu cũ cho Khách A để các request sau vẫn đăng nhập được. Cooldown OTP 60 giây thì chờ rồi gửi lại",
-                      "// Ở dev mã OTP gửi qua email thật: điền otp_code mới trước khi chạy, không thì bước này báo lỗi",
                       "const restore = () => post(\"/auth/otp\", {email, purpose: \"RESET_PASSWORD\"}, r => {",
                       "  if (r.code === 429) return setTimeout(restore, r.json().error.details.retry_after_seconds * 1000);",
                       "  post(\"/auth/password/reset\", {email, otp_code: pm.environment.get(\"otp_code\"), new_password: oldPassword}, r2 =>",
@@ -1450,9 +1467,54 @@
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_u\", fmt(U));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_u\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "login(\"customer.a@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
@@ -1493,9 +1555,56 @@
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_u\", fmt(U));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_u\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "pm.variables.set(\"court_id\", 1);",
+                      "// Chủ sân cơ sở 2 không sở hữu sân 1",
+                      "login(\"owner2@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
@@ -1536,9 +1645,59 @@
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_u\", fmt(U));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_u\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "pm.variables.set(\"court_id\", 1);",
+                      "// Tạo đơn đã cọc của sân 1 ngày mai, khung 22:00 đến 23:00, rồi Chủ sân A đổi giờ",
+                      "login(\"customer.a@scb.vn\", ta => call(\"POST\", \"/bookings\", ta,",
+                      "  {court_id: 1, play_date: pm.variables.get(\"date_tomorrow\"), time_slot_ids: [slot(22)], services: []}, r =>",
+                      "  call(\"POST\", \"/bookings/\" + r.json().data.booking_id + \"/deposit\", ta, null, () =>",
+                      "    login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t)))));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
@@ -1579,9 +1738,55 @@
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_u\", fmt(U));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_u\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "pm.variables.set(\"court_id\", 2);",
+                      "login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
@@ -1625,9 +1830,55 @@
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_u\", fmt(U));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_u\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "pm.variables.set(\"facility_id\", 1);",
+                      "login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
@@ -1669,9 +1920,55 @@
                       "language": "json"
                     }
                   }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
                 }
               },
               "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_u\", fmt(U));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_u\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "pm.variables.set(\"facility_id\", 1);",
+                      "login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
@@ -1930,9 +2227,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2014,9 +2313,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2102,9 +2403,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2121,7 +2424,7 @@
                       "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
                       "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
                       "login(\"customer.a@scb.vn\", t => pm.variables.set(\"case_token\", t));",
-                      "const y = new Date(); y.setDate(y.getDate() - 1); pm.variables.set(\"date_yesterday\", fmt(y));"
+                      "const y = vnNow(); y.setUTCDate(y.getUTCDate() - 1); pm.variables.set(\"date_yesterday\", fmt(y));"
                     ]
                   }
                 },
@@ -2179,9 +2482,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2250,9 +2555,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2330,9 +2637,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2407,9 +2716,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2493,9 +2804,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2576,9 +2889,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2661,9 +2976,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2704,10 +3021,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2796,10 +3115,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2889,10 +3210,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -2977,10 +3300,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3076,10 +3401,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3158,10 +3485,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3269,10 +3598,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3349,10 +3680,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3516,10 +3849,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3611,10 +3946,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3703,10 +4040,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3798,10 +4137,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3890,10 +4231,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -3976,10 +4319,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4215,9 +4560,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4301,9 +4648,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4386,9 +4735,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4457,9 +4808,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4534,9 +4887,11 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_t\", fmt(T));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4738,10 +5093,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4832,10 +5189,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -4924,10 +5283,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -5014,10 +5375,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -5115,10 +5478,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -5209,10 +5574,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -5306,10 +5673,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -5421,10 +5790,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
@@ -5539,10 +5910,12 @@
                     "exec": [
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
-                      "const fmt = d => d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate());",
-                      "const T = new Date(); T.setDate(T.getDate() + ((2 - T.getDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
-                      "const U = new Date(T); U.setDate(U.getDate() + 7); // ngày U, mục 7",
-                      "const TOMORROW = new Date(); TOMORROW.setDate(TOMORROW.getDate() + 1);",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const U = new Date(T); U.setUTCDate(U.getUTCDate() + 7); // ngày U, mục 7",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
                       "pm.variables.set(\"date_u\", fmt(U));",
                       "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
                       "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
