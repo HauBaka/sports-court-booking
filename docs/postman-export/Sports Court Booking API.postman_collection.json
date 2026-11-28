@@ -995,7 +995,7 @@
                       "// Trả mật khẩu cũ cho Khách A để các request sau vẫn đăng nhập được. Cooldown OTP 60 giây thì chờ rồi gửi lại",
                       "const restore = () => post(\"/auth/otp\", {email, purpose: \"RESET_PASSWORD\"}, r => {",
                       "  if (r.code === 429) return setTimeout(restore, r.json().error.details.retry_after_seconds * 1000);",
-                      "  post(\"/auth/password/reset\", {email, otp_code: pm.environment.get(\"otp_code\"), new_password: oldPassword}, r2 =>",
+                      "  post(\"/auth/password/reset\", {email, otp_code: \"123456\", new_password: oldPassword}, r2 =>",
                       "    pm.test(ID + \": trả lại mật khẩu cũ cho Khách A\", () => pm.expect(r2.code, r2.text()).to.eql(200)));",
                       "});",
                       "post(\"/auth/login\", {email, password: oldPassword}, r1 => {",
