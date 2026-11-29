@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { listMyFacilities, getFacility } from "../../services/facilityService";
+import { listMyFacilities } from "../../services/facilityService";
 import { getHolidays, getPricingRules, savePricingRules } from "../../services/pricingService";
 import Icon from "../../components/ui/Icon";
 
@@ -13,8 +13,6 @@ const RULE_TYPES = [
 const MULT_MIN  = 1.20;
 const MULT_MAX  = 1.50;
 const MULT_STEP = 0.05;
-const HOURS_GRID = ["06:00","08:00","10:00","12:00","14:00","16:00","18:00","20:00"];
-const WD_SHORT = ["CN","T2","T3","T4","T5","T6","T7"];
 const TIME_OPTIONS = Array.from({length:24}, (_,h) => `${String(h).padStart(2,"0")}:00`);
 
 let _key = 0;
@@ -39,26 +37,6 @@ function rulesFromApi(arr) {
   }));
 }
 
-/* Tính multiplier cho ô (ngày, giờ) dựa vào rules */
-function multFor(rules, dayOfWeek, hour, holidayDates) {
-  let m = 1;
-  for (const r of rules) {
-    const mult = Number(r.multiplier);
-    if (r.rule_type === "PEAK_HOUR") {
-      const h = `${hour}:00`;
-      if (r.start_time <= h && h < r.end_time) m = Math.max(m, mult);
-    }
-    if (r.rule_type === "WEEKEND") {
-      if (String(dayOfWeek) === String(r.day_of_week)) m = Math.max(m, mult);
-    }
-    if (r.rule_type === "HOLIDAY") {
-      // simplification: nếu có rule holiday thì áp lên weekend
-      if (dayOfWeek === 0 || dayOfWeek === 6) m = Math.max(m, mult);
-    }
-  }
-  return m;
-}
-
 /* Format multiplier "×1,30\n+30%" */
 function fmtMult(m) {
   return `×${m.toFixed(2).replace(".",",")}`;
@@ -67,26 +45,12 @@ function fmtPct(m) {
   return `+${Math.round((m-1)*100)}%`;
 }
 
-/* Màu ô heat */
-function heatStyle(m) {
-  if (m <= 1) return { background:"var(--surface-3)", color:"var(--muted)" };
-  const a = (m - 1) / 0.5;
-  return {
-    background: `rgba(31,107,58,${0.3 + a*0.7})`,
-    color: m < 1.35 ? "var(--ink)" : "#fff",
-  };
-}
-
 export default function OwnerPricingPage() {
   const { user } = useOutletContext();
 
   /* Cơ sở */
   const [facilities, setFacilities] = useState([]);
   const [facId,      setFacId]      = useState(null);
-  const [courts,     setCourts]     = useState([]);
-
-  /* Giá cơ sở mỗi giờ — map courtId → price */
-  const [prices, setPrices] = useState({});
 
   /* Rules */
   const [rules,       setRules]       = useState([]);
@@ -111,15 +75,8 @@ export default function OwnerPricingPage() {
   useEffect(() => {
     if (!facId) return;
     setLoading(true);
-    Promise.all([getFacility(facId), getPricingRules(facId)])
-      .then(([fRes, rRes]) => {
-        const fac    = fRes.data;
-        const cts    = fac.courts ?? [];
-        setCourts(cts);
-        // Khởi tạo prices từ min_price hoặc 0
-        const p = {};
-        cts.forEach((c) => { p[c.id] = c.min_price ?? 0; });
-        setPrices(p);
+    getPricingRules(facId)
+      .then((rRes) => {
         setRules(rulesFromApi(rRes.data?.rules));
       })
       .catch(() => {})
@@ -157,14 +114,6 @@ export default function OwnerPricingPage() {
       setSaving(false);
     }
   };
-
-  /* Heat grid: 7 ngày tới */
-  const days = Array.from({length:7}, (_,i) => {
-    const d = new Date(); d.setDate(d.getDate()+i); return d;
-  });
-
-  /* Sân đầu tiên để preview — chưa dùng, giữ courts để render bảng */
-  const firstCourt = courts[0];
 
   return (
     <form onSubmit={handleSave} noValidate>

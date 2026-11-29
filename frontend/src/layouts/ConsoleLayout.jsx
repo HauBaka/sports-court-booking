@@ -167,6 +167,7 @@ export default function ConsoleLayout({ role }) {
           </>
         )}
 
+        {role !== "admin" && (
         <div className="side__foot small" title={mini ? "Số dư ví" : undefined}>
           {!mini && <div className="muted side__txt">Số dư ví</div>}
           <div className="mono side__bal">
@@ -174,6 +175,7 @@ export default function ConsoleLayout({ role }) {
             <span className="side__txt">{vnd(balance)}</span>
           </div>
         </div>
+        )}
       </aside>
 
       <div className="main">

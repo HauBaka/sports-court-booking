@@ -73,7 +73,6 @@ export default function FacilityCreatePage() {
         {[
           ["info",   "Thông tin",  hasErr(["name","address","city","district","latitude","longitude","open_time","close_time"])],
           ["courts", "Sân con",    false],
-          ["locks",  "Khóa giờ",   false],
         ].map(([k, l, err]) => (
           <button key={k} type="button" role="tab"
             aria-selected={tab === k}
@@ -217,15 +216,6 @@ export default function FacilityCreatePage() {
         </section>
       )}
 
-      {/* Tab: Khóa giờ — placeholder */}
-      {tab === "locks" && (
-        <section className="card">
-          <div className="empty">
-            <h3>Lưu cơ sở trước</h3>
-            <p>Khóa giờ sau khi đã tạo xong cơ sở và thêm sân con.</p>
-          </div>
-        </section>
-      )}
     </form>
   );
 }

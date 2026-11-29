@@ -79,13 +79,12 @@ export default function OwnerWalletPage() {
   const refunded  = 0;
 
   return (
-    <main className="page">
-      <div className="wrap">
-        <div className="page-head">
-          <h1>Ví của tôi</h1>
-        </div>
+    <>
+      <div className="page-head">
+        <h1>Ví của tôi</h1>
+      </div>
 
-        <div className="wallet">
+      <div className="wallet">
           {/* ── Cột trái: số dư + chart ── */}
           <section className="card wallet__board" aria-label="Số dư">
             <div className="wallet__top">
@@ -206,7 +205,6 @@ export default function OwnerWalletPage() {
             )}
           </section>
         </div>
-      </div>
-    </main>
+    </>
   );
 }

@@ -289,8 +289,7 @@ export default function AdminTopupPage() {
                 {done?.name === selected.name && (
                   <div className="notice notice--ok" style={{ marginBottom:12 }}>
                     <Icon name="check" size={16} />
-                    Đã cấp <b className="mono">+{formatVnd(done.amount)}</b> cho {done.name}.
-                    Số dư <span className="mono">{formatVnd(done.before)}</span> → <b className="mono">{formatVnd(done.after)}</b>
+                    <span>Đã cấp <b className="mono">+{formatVnd(done.amount)}</b> cho {done.name}. Số dư <span className="mono">{formatVnd(done.before)}</span> → <b className="mono">{formatVnd(done.after)}</b></span>
                   </div>
                 )}
                 {formErr && (

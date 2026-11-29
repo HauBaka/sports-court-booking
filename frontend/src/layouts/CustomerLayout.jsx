@@ -128,8 +128,8 @@ export default function CustomerLayout() {
             className={"topnav__links" + (open ? " open" : "")}
             aria-label="Chính"
           >
-            <NavLink to="/courts">Tìm sân</NavLink>
-            <NavLink to="/wallet">Ví</NavLink>
+            {(!user || role === "customer") && <NavLink to="/courts">Tìm sân</NavLink>}
+            {(!user || role === "customer" || role === "owner") && <NavLink to="/wallet">Ví</NavLink>}
           </nav>
 
           <div className="topnav__right">
@@ -175,15 +175,15 @@ export default function CustomerLayout() {
         </div>
       </header>
 
-      <div className="route" key={loc.pathname}>
+      <div className="route cust-body" key={loc.pathname}>
         <Outlet />
       </div>
 
       {/* Điện thoại: thanh tab ở đáy */}
       <nav className="tabbar" aria-label="Chính">
         {[
-          ["/courts", "search", "Tìm sân"],
-          ["/wallet", "wallet", "Ví"],
+          ...((!user || role === "customer") ? [["/courts", "search", "Tìm sân"]] : []),
+          ...((!user || role === "customer" || role === "owner") ? [["/wallet", "wallet", "Ví"]] : []),
         ].map(([to, ic, label]) => (
           <NavLink key={to} to={to}>
             <Icon name={ic} size={20} />

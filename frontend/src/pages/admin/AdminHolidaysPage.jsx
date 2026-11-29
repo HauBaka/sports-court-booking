@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { listHolidays, createHoliday } from "../../services/adminService";
+import { createHoliday } from "../../services/adminService";
+import { getHolidays } from "../../services/pricingService";
 import Icon from "../../components/ui/Icon";
 
 /** Format "YYYY-MM-DD" → "Thứ Tư, 2/9/2026" */
@@ -25,7 +26,7 @@ export default function AdminHolidaysPage() {
 
   useEffect(() => {
     setStatus("loading");
-    listHolidays()
+    getHolidays()
       .then((r) => { setHolidays(r.data ?? []); setStatus("ready"); })
       .catch(() => setStatus("error"));
   }, [reload]);

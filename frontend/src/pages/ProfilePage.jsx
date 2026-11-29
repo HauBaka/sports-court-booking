@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useUser } from "../context/UserContext";
+import { useRole } from "../context/RoleContext";
 import { getMyWallet, getMyTransactions } from "../services/walletService";
 import { listBookings } from "../services/bookingService";
 import Icon from "../components/ui/Icon";
@@ -58,6 +59,8 @@ function fmtSlots(slots = []) {
 
 export default function ProfilePage() {
   const { user, loading: userLoading } = useUser();
+  const { role } = useRole();
+  const isCustomer = role === "customer";
 
   const [wallet,   setWallet]   = useState(null);
   const [recentTx, setRecentTx] = useState([]);
@@ -66,12 +69,16 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!user) return;
-    getMyWallet().then((r) => setWallet(r.data)).catch(() => {});
-    getMyTransactions({ page: 1, limit: 3 }).then((r) => setRecentTx(r.data ?? [])).catch(() => {});
-    listBookings({ page: 1, limit: 3, sort: "desc" })
-      .then((r) => { setBookings(r.data ?? []); setTotalBk(r.meta?.total ?? null); })
-      .catch(() => {});
-  }, [user]);
+    if (isCustomer || role === "owner") {
+      getMyWallet().then((r) => setWallet(r.data)).catch(() => {});
+      getMyTransactions({ page: 1, limit: 3 }).then((r) => setRecentTx(r.data ?? [])).catch(() => {});
+    }
+    if (isCustomer) {
+      listBookings({ page: 1, limit: 3, sort: "desc" })
+        .then((r) => { setBookings(r.data ?? []); setTotalBk(r.meta?.total ?? null); })
+        .catch(() => {});
+    }
+  }, [user, role]);
 
   if (userLoading) return (
     <main className="page"><div className="wrap">
@@ -113,7 +120,7 @@ export default function ProfilePage() {
               <dd style={{ textAlign: "left" }}>{user.email}</dd>
               <dt>Số điện thoại</dt>
               <dd style={{ textAlign: "left" }} className="mono">{user.phone || "—"}</dd>
-              {totalBk != null && (
+              {isCustomer && totalBk != null && (
                 <>
                   <dt>Số đơn đã đặt</dt>
                   <dd style={{ textAlign: "left" }}>{totalBk}</dd>
@@ -133,7 +140,8 @@ export default function ProfilePage() {
           {/* ── Cột phải ── */}
           <div className="prof__side">
 
-            {/* Card ví */}
+            {/* Card ví — chỉ customer và owner mới có ví */}
+            {(isCustomer || role === "owner") && (
             <section className="card">
               <div className="row between" style={{ marginBottom: 8 }}>
                 <span className="small muted">Số dư ví</span>
@@ -159,9 +167,10 @@ export default function ProfilePage() {
                 </div>
               ))}
             </section>
+            )}
 
-            {/* Card đơn gần đây */}
-            {bookings.length > 0 && (
+            {/* Card đơn gần đây — chỉ customer */}
+            {isCustomer && bookings.length > 0 && (
               <section className="card">
                 <div className="row between" style={{ marginBottom: 14 }}>
                   <h3 style={{ fontSize: 16, fontWeight: 500 }}>Đơn gần đây</h3>
