@@ -1,5 +1,9 @@
 """Kịch bản ghép đội 6.1 đến 6.5 (docs/test-scenarios.md mục 7). Chạy trên CSDL vừa nạp seed S2, S3.
 Mỗi ca dùng một khung giờ riêng của ngày U. Chạy lại phải nạp lại seed."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+
 from .helpers import (
     API, CUSTOMER_A, CUSTOMER_B, auth, book, day_u, deposit, new_customer, scalar, wait_for,
 )
@@ -110,6 +114,32 @@ def test_ghep_07_duyet_du_nguoi_thi_dong_bai(client):
     late = apply(client, auth(client, CUSTOMER_A), post_id)
     assert late.status_code == 400
     assert error_code(late) == "TEAM_POST_CLOSED"
+
+
+def test_ghep_07_duyet_dong_thoi_khong_vuot_so_nguoi(client):
+    """Cần khóa dòng thật nên chỉ có ở đây (MariaDB). Dùng ngày riêng để không đụng khung giờ ca khác."""
+    headers = auth(client, new_customer(client, 100000, "ghep07dt"))
+    booking_id = book(client, headers, 1, U + timedelta(days=14), [9]).json()["data"]["booking_id"]
+    assert deposit(client, headers, booking_id).status_code == 200
+    post_id = create_post(client, headers, booking_id, players_needed=1).json()["data"]["id"]
+    app_ids = [
+        apply(client, auth(client, new_customer(client, 1000, f"ghep07dt{i}")), post_id).json()["data"]["id"]
+        for i in range(4)
+    ]
+    barrier = Barrier(len(app_ids), timeout=10)
+
+    def accept(app_id):
+        barrier.wait()
+        return client.patch(
+            f"{API}/team-posts/{post_id}/applications/{app_id}", headers=headers, json={"status": "ACCEPTED"},
+        )
+
+    with ThreadPoolExecutor(max_workers=len(app_ids)) as executor:
+        responses = list(executor.map(accept, app_ids, timeout=30))
+
+    assert sorted(res.status_code for res in responses) == [200, 400, 400, 400]
+    assert {error_code(res) for res in responses if res.status_code == 400} == {"TEAM_POST_CLOSED"}
+    assert sorted(application_status(app_id) for app_id in app_ids) == ["ACCEPTED", "REJECTED", "REJECTED", "REJECTED"]
 
 
 @wait_for("SCB-209")
