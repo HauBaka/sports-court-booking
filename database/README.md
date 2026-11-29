@@ -57,7 +57,7 @@ mysql -h <host> -P <port> -u <user> -p'<password>' <database> \
 | `customer.c@scb.vn` | Customer | `TestPass123@` | 200.000đ |
 | `customer.d@scb.vn` | Customer | `TestPass123@` | 280.000đ |
 
-Đơn mẫu: 1 đơn `DEPOSITED` của `customer.b@scb.vn`, Sân Cầu Lông 1, ngày mai 08:00 đến 10:00, tổng 200.000đ, cọc 100.000đ.
+Đơn mẫu: 1 đơn `DEPOSITED` của `customer.b@scb.vn`, Sân Cầu Lông 1, ngày mai (theo giờ VN) 08:00 đến 10:00, tổng 200.000đ, cọc 100.000đ.
 
 > - Đơn mẫu và OTP còn hạn tính theo ngày giờ lúc nạp seed. Nạp lại S3 trước mỗi lần test để có dữ liệu đúng ngày.
 > - Thứ tự chạy: migrations (V1 đến V5), rồi S2, S3, S4. S3 và S4 dựa vào user, ví, sân và khung giờ của S2. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
