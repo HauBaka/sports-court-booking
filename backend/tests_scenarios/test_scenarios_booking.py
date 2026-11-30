@@ -49,13 +49,13 @@ def test_gia_10_bo_qua_so_tien_client_gui(client):
 def test_dat_01_tao_don_hop_le(client):
     a = auth(client, CUSTOMER_A)
     tx_before = scalar("SELECT COUNT(*) FROM wallet_transactions")
-    res = book(client, a, 1, T, [10])
+    res = book(client, a, 1, T, [12])
     assert res.status_code == 201
     data = res.json()["data"]
     assert data["status"] == "PENDING_DEPOSIT"
     assert data["total_amount"] == 100000
     assert data["deposit_amount_required"] == 30000
-    assert slot_status(client, a, 1, T, 10) == "HOLDING"
+    assert slot_status(client, a, 1, T, 12) == "HOLDING"
     assert balance(CUSTOMER_A) == 500000
     assert scalar("SELECT COUNT(*) FROM wallet_transactions") == tx_before
 
@@ -157,7 +157,7 @@ def test_coc_04_coc_don_het_han(client):
 def test_coc_05_gui_coc_hai_lan(client):
     a = auth(client, CUSTOMER_A)
     before = balance(CUSTOMER_A)
-    booking_id = book(client, a, 1, T, [7]).json()["data"]["booking_id"]
+    booking_id = book(client, a, 1, T, [13]).json()["data"]["booking_id"]
     assert deposit(client, a, booking_id).status_code == 200
     assert deposit(client, a, booking_id).status_code >= 400
     assert balance(CUSTOMER_A) == before - 30000
