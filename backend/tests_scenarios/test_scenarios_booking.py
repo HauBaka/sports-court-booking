@@ -6,7 +6,7 @@ import pytest
 
 from .helpers import (
     ADMIN, API, CUSTOMER_A, CUSTOMER_B, OWNER, OWNER2, auth, balance, book, day_u, deposit, execute, new_customer,
-    next_tuesday, scalar, slot_status, system_balance, today_vn, wait_for,
+    next_tuesday, scalar, slot_status, system_balance, today_vn,
 )
 
 T = next_tuesday()
@@ -87,7 +87,6 @@ def test_dat_06_chua_dang_nhap(client):
     assert res.json()["error"]["code"] == "AUTH_UNAUTHORIZED"
 
 
-@wait_for("SCB-254")
 def test_dat_07_chu_san_dat_san_co_so_khac(client):
     client.post(f"{API}/admin/wallet-topups", headers=auth(client, ADMIN), json={"user_id": 4, "amount": 100000})
     before = balance(OWNER2)
@@ -102,7 +101,6 @@ def test_dat_07_chu_san_dat_san_co_so_khac(client):
     assert balance(OWNER2) == before - 30000
 
 
-@wait_for("SCB-254")
 def test_dat_08_chu_san_dat_san_co_so_minh(client):
     bookings_before = scalar("SELECT COUNT(*) FROM bookings")
     res = book(client, auth(client, OWNER), 2, U, [22])

@@ -64,7 +64,7 @@ def deposited_booking():
         booking_id = conn.execute(text(
             "INSERT INTO bookings (user_id, court_id, play_date, start_at, status, subtotal, service_total,"
             " total_amount, deposit_amount, deposit_percent)"
-            " VALUES (4, 1, :d, :s, 'DEPOSITED', 100000, 0, 100000, 30000, 30)"), {"d": play_date, "s": start_at}).lastrowid
+            " VALUES (5, 1, :d, :s, 'DEPOSITED', 100000, 0, 100000, 30000, 30)"), {"d": play_date, "s": start_at}).lastrowid
         conn.execute(text(
             "INSERT INTO booking_slots (booking_id, court_id, play_date, time_slot_id, base_price, final_price, multiplier)"
             " VALUES (:b, 1, :d, :t, 100000, 100000, 1.00)"), {"b": booking_id, "d": play_date, "t": LAST_SLOT_ID})
