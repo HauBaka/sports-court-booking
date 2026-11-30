@@ -228,7 +228,6 @@ def test_loi_truoc_commit_thi_rollback_toan_bo(client, deposited_bookings, monke
     assert money_state(booking_id)["SETTLE"] == 1
 
 
-@pytest.mark.skipif("/api/v1/bookings/{id}/cancel" not in app.openapi()["paths"], reason="Chờ API 4.2 (SCB-204)")
 @pytest.mark.parametrize("hours, expected", [
     (-1, {"status": "COMPLETED", "SETTLE": 1, "system": -30000, "owner": 30000}),
     (30, {"status": "CANCELLED", "REFUND": 1, "FORFEIT": 1, "system": -30000, "owner": 6000, "customer": 24000}),

@@ -8,7 +8,7 @@ from app.api.v1.endpoints import bookings as bookings_api
 
 from .helpers import (
     ADMIN, API, CUSTOMER_A, CUSTOMER_B, OWNER, OWNER2, auth, balance, book, booking_status, day_u, deposit, execute,
-    new_customer, scalar, slot_status, system_balance, tx_count, wait_for,
+    new_customer, scalar, slot_status, system_balance, tx_count,
 )
 
 U = day_u()
@@ -43,7 +43,6 @@ def error_code(res):
     return res.json()["error"]["code"]
 
 
-@wait_for("SCB-204")
 def test_huy_01_huy_tu_24_gio(client):
     email, headers, booking_id = deposited(client, "huy01", 1, 18)
     owner_before, system_before = balance(OWNER), system_balance()
@@ -61,7 +60,6 @@ def test_huy_01_huy_tu_24_gio(client):
     assert slot_status(client, headers, 1, U, 18) == "AVAILABLE"
 
 
-@wait_for("SCB-204")
 @pytest.mark.parametrize("prefix, hour, hours_left, percent, refund", [
     ("huy02", 19, 18, 50, 19500),
     ("huy03", 20, 6, 0, 0),
@@ -81,7 +79,6 @@ def test_huy_02_03_muc_hoan_theo_gio(client, monkeypatch, prefix, hour, hours_le
     assert tx_count(booking_id, "FORFEIT") == 1
 
 
-@wait_for("SCB-204")
 def test_huy_06_huy_don_chua_coc(client):
     a = auth(client, CUSTOMER_A)
     before = balance(CUSTOMER_A)
@@ -95,7 +92,6 @@ def test_huy_06_huy_don_chua_coc(client):
     assert slot_status(client, a, 2, U, 10) == "AVAILABLE"
 
 
-@wait_for("SCB-204")
 def test_huy_07_huy_sau_gio_bat_dau(client, monkeypatch):
     email, headers, booking_id = deposited(client, "huy07", 2, 11)
     set_now(monkeypatch, booking_id, -1)
@@ -106,7 +102,6 @@ def test_huy_07_huy_sau_gio_bat_dau(client, monkeypatch):
     assert balance(email) == 70000
 
 
-@wait_for("SCB-204")
 def test_huy_08_huy_hai_lan(client):
     email, headers, booking_id = deposited(client, "huy08", 2, 12)
     first = cancel(client, headers, booking_id)
@@ -119,7 +114,6 @@ def test_huy_08_huy_hai_lan(client):
     assert balance(email) == 94000
 
 
-@wait_for("SCB-204")
 def test_huy_09_huy_don_nguoi_khac(client):
     booking_id = book(client, auth(client, CUSTOMER_A), 2, U, [13]).json()["data"]["booking_id"]
     res = cancel(client, auth(client, CUSTOMER_B), booking_id)
@@ -128,7 +122,6 @@ def test_huy_09_huy_don_nguoi_khac(client):
     assert booking_status(booking_id) == "PENDING_DEPOSIT"
 
 
-@wait_for("SCB-199", "SCB-204")
 def test_huy_10_huy_don_da_hoan_tat(client, monkeypatch):
     _, headers, booking_id = deposited(client, "huy10", 2, 14)
     set_now(monkeypatch, booking_id, -1)
@@ -141,7 +134,6 @@ def test_huy_10_huy_don_da_hoan_tat(client, monkeypatch):
     assert tx_count(booking_id, "REFUND") == 0
 
 
-@wait_for("SCB-204")
 def test_huy_11_xem_truoc_bang_hoan_thuc_te(client):
     _, headers, booking_id = deposited(client, "huy11", 2, 15)
     preview = client.get(f"{API}/bookings/{booking_id}/cancel-preview", headers=headers)
@@ -155,7 +147,6 @@ def test_huy_11_xem_truoc_bang_hoan_thuc_te(client):
     assert done["compensated_to_facility_wallet"] == 6000
 
 
-@wait_for("SCB-199")
 def test_kt_01_ket_toan_sau_gio_choi(client, monkeypatch):
     _, _, booking_id = deposited(client, "kt01", 2, 18)
     set_now(monkeypatch, booking_id, -1)
@@ -171,7 +162,6 @@ def test_kt_01_ket_toan_sau_gio_choi(client, monkeypatch):
     assert tx_count(booking_id, "SETTLE") == 1
 
 
-@wait_for("SCB-199")
 def test_kt_02_ket_toan_truoc_gio_choi(client):
     _, _, booking_id = deposited(client, "kt02", 2, 19)
     res = complete(client, auth(client, OWNER), booking_id)
@@ -180,7 +170,6 @@ def test_kt_02_ket_toan_truoc_gio_choi(client):
     assert booking_status(booking_id) == "DEPOSITED"
 
 
-@wait_for("SCB-199")
 def test_kt_03_don_chua_coc_hoac_da_huy(client, monkeypatch):
     a, owner = auth(client, CUSTOMER_A), auth(client, OWNER)
     pending = book(client, a, 2, U, [16]).json()["data"]["booking_id"]
@@ -198,7 +187,6 @@ def test_kt_03_don_chua_coc_hoac_da_huy(client, monkeypatch):
     assert balance(OWNER) == owner_before
 
 
-@wait_for("SCB-199")
 def test_kt_04_ket_toan_hai_lan(client, monkeypatch):
     _, _, booking_id = deposited(client, "kt04", 2, 20)
     set_now(monkeypatch, booking_id, -1)
@@ -212,7 +200,6 @@ def test_kt_04_ket_toan_hai_lan(client, monkeypatch):
     assert balance(OWNER) == owner_before + 39000
 
 
-@wait_for("SCB-199")
 def test_kt_05_chu_san_khac_ket_toan(client, monkeypatch):
     _, _, booking_id = deposited(client, "kt05", 1, 21)
     set_now(monkeypatch, booking_id, -1)
@@ -223,7 +210,6 @@ def test_kt_05_chu_san_khac_ket_toan(client, monkeypatch):
     assert tx_count(booking_id, "SETTLE") == 0
 
 
-@wait_for("SCB-199", "SCB-204")
 def test_vi_05_tong_tien_khong_doi(client, monkeypatch):
     email = new_customer(client, 100000, "vi05")
     headers = auth(client, email)

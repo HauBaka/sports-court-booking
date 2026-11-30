@@ -2,11 +2,10 @@
 Đơn seed id 1 là của Khách B, sân 1, ngày mai."""
 from datetime import timedelta
 
-from .helpers import ADMIN, API, CUSTOMER_A, OWNER, OWNER2, auth, book, day_u, today_vn, wait_for
+from .helpers import ADMIN, API, CUSTOMER_A, OWNER, OWNER2, auth, book, day_u, today_vn
 
 U = day_u()
 TOMORROW = today_vn() + timedelta(days=1)
-pytestmark = wait_for("SCB-199")
 
 
 def bookings(client, headers, **params):

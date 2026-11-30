@@ -2,7 +2,6 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from sqlalchemy import text
 
 from app.core.database import engine
@@ -45,11 +44,6 @@ def next_tuesday():
 def day_u():
     """Ngày U trong docs/test-scenarios.md mục 7: thứ Ba sau ngày T."""
     return next_tuesday() + timedelta(days=7)
-
-
-def wait_for(*tasks):
-    """Skip test khi endpoint chưa merge. Bỏ marker khi task BE đã vào dev (SCB-251)."""
-    return pytest.mark.skip(reason="Chờ " + ", ".join(tasks))
 
 
 def slot_id(hour):
