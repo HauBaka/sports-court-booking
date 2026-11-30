@@ -1353,6 +1353,11 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 ### 🟢 EPIC 6: BÀI ĐĂNG TÌM ĐỒNG ĐỘI (MATCHMAKING - PHÁC THẢO CHỨC NĂNG 4)
 
+**Tự đóng bài khi đến giờ chơi:** bài `OPEN` chỉ nhận người khi `:now < bookings.start_at`.
+* Từ thời điểm `start_at`, 6.3 và 6.4 trả `400 TEAM_POST_CLOSED`, kể cả khi bài chưa kịp đổi trạng thái.
+* Tiến trình nền (chu kỳ 60 giây, chạy cùng tác vụ 3.7) khóa bài đăng, đổi bài `OPEN` đã đến giờ chơi thành `CLOSED` và chuyển các đơn ứng tuyển `PENDING` của bài thành `REJECTED` trong cùng transaction. Vì vậy 6.1 có thể còn trả bài ở trạng thái `OPEN` cho đến lần quét kế tiếp.
+* Mốc đóng bài không phụ thuộc việc đơn đã được kết toán (4.3) hay chưa.
+
 #### 6.1 Xem danh sách bài đăng tìm đồng đội (Paginated List)
 * **Endpoint:** `GET /api/v1/team-posts`
 * **Mô tả:** Lấy danh sách các bài đăng tìm người chơi ghép trận (lọc theo trạng thái `OPEN`, `CLOSED`, `CANCELLED`).
@@ -1433,11 +1438,11 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Quyền truy cập:** `customer`.
 * **Database Transaction:** **BẮT BUỘC (KIỂM TRA CHỐNG TỰ ỨNG TUYỂN & CHỐNG ỨNG TUYỂN TRÙNG LẶP)**
   * **Các bước kiểm tra ràng buộc nghiệp vụ:**
-    1. *Kiểm tra bài đăng:* Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại hoặc `400 TEAM_POST_CLOSED` nếu trạng thái khác `OPEN`.
+    1. *Kiểm tra bài đăng:* Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại hoặc `400 TEAM_POST_CLOSED` nếu trạng thái khác `OPEN` hay đã đến giờ chơi.
     2. *Chặn tự ứng tuyển vào bài của chính mình:* Nếu `current_user.id = team_posts.user_id`, trả `400 CANNOT_APPLY_OWN_POST`.
     3. *Chặn ứng tuyển trùng lặp:* Nếu đã có đơn `PENDING` hoặc `ACCEPTED` của người gọi cho bài này, trả `409 APPLICATION_ALREADY_EXISTS`.
   * Nếu chưa có bản ghi, tạo đơn `PENDING`. Nếu đơn trước đó đã `REJECTED` và bài vẫn `OPEN`, dùng lại bản ghi theo khóa duy nhất `(post_id, user_id)`, đặt lại `status = 'PENDING'`, `message` và `created_at` theo lần gửi mới. Cả hai trường hợp trả `201`.
-* **Request Body:** `message` là chuỗi tùy chọn, có thể là `null`.
+* **Request Body:** `message` là chuỗi tùy chọn, có thể là `null`, tối đa 16.000 ký tự. Dài hơn thì trả `422 VALIDATION_ERROR` và không tạo hay sửa đơn ứng tuyển.
   ```json
   {
     "message": "Mình đánh cầu lông 2 năm, xin tham gia giao lưu nhé!"
@@ -1463,7 +1468,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Chủ bài đăng duyệt (`ACCEPTED`) hoặc từ chối (`REJECTED`) người đăng ký.
 * **Quyền truy cập:** `customer` (chủ sở hữu bài đăng).
 * **Database Transaction:** **BẮT BUỘC**.
-  1. Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại, `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ bài, hoặc `400 TEAM_POST_CLOSED` nếu trạng thái bài khác `OPEN`.
+  1. Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại, `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ bài, hoặc `400 TEAM_POST_CLOSED` nếu trạng thái bài khác `OPEN` hay đã đến giờ chơi.
   2. Khóa và kiểm tra đơn ứng tuyển. Trả `404 APPLICATION_NOT_FOUND` nếu `app_id` không tồn tại hoặc thuộc bài khác, và `400 APPLICATION_NOT_PENDING` nếu đơn có trạng thái khác `PENDING`.
   3. Cập nhật trạng thái đơn. Khi duyệt `ACCEPTED`, nếu số đơn `ACCEPTED` đạt `players_needed`, đổi bài thành `CLOSED` và chuyển mọi đơn `PENDING` còn lại thành `REJECTED` trong cùng transaction.
 * **Request Body:** `status` chỉ nhận `ACCEPTED` hoặc `REJECTED`.
@@ -1554,7 +1559,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | **6. Ghép đội & Dịch vụ** | `BOOKING_NOT_DEPOSITED` | **400** | Đơn đặt sân chưa thanh toán cọc `DEPOSITED`, không thể tạo bài tìm đồng đội. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Người tạo bài không thể tự gửi yêu cầu ứng tuyển vào bài đăng của chính mình. |
 | | `APPLICATION_ALREADY_EXISTS` | **409** | Bạn đã có đơn ứng tuyển đang chờ duyệt hoặc đã được chấp thuận cho bài này. |
-| | `TEAM_POST_CLOSED` | **400** | Chỉ có thể ứng tuyển hoặc xử lý đơn ứng tuyển khi bài ở trạng thái `OPEN`. |
+| | `TEAM_POST_CLOSED` | **400** | Chỉ có thể ứng tuyển hoặc xử lý đơn ứng tuyển khi bài ở trạng thái `OPEN` và chưa đến giờ chơi. |
 | | `TEAM_POST_NOT_FOUND` | **404** | Không tìm thấy bài đăng ghép đội. |
 | | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
 | | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |

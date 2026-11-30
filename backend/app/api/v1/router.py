@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     holidays,
     pricing_rules,
     services,
+    team_posts,
     wallets,
 )
 
@@ -22,4 +23,5 @@ api_router.include_router(pricing_rules.router, tags=["Pricing Rules"])
 api_router.include_router(holidays.router, tags=["Holidays"])
 api_router.include_router(bookings.router, tags=["Bookings"])
 api_router.include_router(wallets.router, tags=["Wallets"])
+api_router.include_router(team_posts.router, tags=["Team Posts"])
 api_router.include_router(admin.router, tags=["Admin"])

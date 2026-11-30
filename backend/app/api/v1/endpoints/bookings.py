@@ -29,6 +29,7 @@ from app.models.user import User
 from app.models.wallet import Wallet
 from app.schemas.booking import BookingCalculatePriceIn, BookingCancelIn, BookingCreateIn
 from app.services.booking_email import build_deposit_confirmation_email, send_email_safely
+from app.services.team_post_service import cancel_open_post_for_booking
 from app.services.wallet_service import get_system_wallet, get_wallet_by_user, lock_wallets, transfer
 
 logger = logging.getLogger(__name__)
@@ -1064,6 +1065,7 @@ def cancel_booking(
         db.query(BookingSlot).filter(BookingSlot.booking_id == id, BookingSlot.released_at.is_(None)).update(
             {BookingSlot.released_at: cancelled_at}, synchronize_session=False
         )
+        cancel_open_post_for_booking(db, id)  # Bước 3b
         customer_balance = _refund_cancelled_booking(db, booking, amounts)
         db.commit()
     except Exception:

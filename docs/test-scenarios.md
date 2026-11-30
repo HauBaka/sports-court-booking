@@ -235,7 +235,7 @@ Mỗi ca đặt một khung giờ riêng để các ca không đặt trùng nhau
 | --- | --- | --- | --- | --- | --- |
 | GIA-09 | Đổi bảng giá sau khi có đơn | QĐ1, QĐ2 | Khách A, chủ sân cơ sở 1 đã đăng nhập | 1. Khách A gọi 3.3 đặt sân 1, ngày T, 20:00 đến 21:00<br>2. Chủ sân gọi 2.8 đổi cao điểm thành hệ số 1,50, giữ các quy tắc khác<br>3. Khách A gọi 3.3 đặt sân 2, ngày T, 20:00 đến 21:00<br>4. Chủ sân trả bảng giá về như seed | Bước 1: `total_amount` 130.000đ, cọc 39.000đ<br>Bước 3: `total_amount` 150.000đ, cọc 45.000đ<br>Đơn bước 1 vẫn 130.000đ |
 | GIA-10 | Client tự gửi số tiền | QĐ2 | Khách A đã đăng nhập | Gọi 3.3 đặt sân 1, ngày T, 19:00 đến 20:00, body thêm `"total_amount": 1000, "deposit_amount": 300` | Server bỏ qua, `total_amount` 130.000đ, cọc 39.000đ |
-| DAT-01 | Tạo đơn hợp lệ | QĐ3, QĐ7 | Khách A đã đăng nhập, ví 500.000đ | 1. Gọi 3.3 đặt sân 1, ngày T, 10:00 đến 11:00<br>2. Gọi 3.1 sân 1 ngày T<br>3. Gọi 5.1, 5.2 | Bước 1: 201, `PENDING_DEPOSIT`, `total_amount` 100.000đ, cọc 30.000đ, `hold_expires_at` khoảng 10 phút sau lúc gọi<br>Bước 2: khung 10:00 là `HOLDING`<br>Bước 3: ví vẫn 500.000đ, không có giao dịch mới |
+| DAT-01 | Tạo đơn hợp lệ | QĐ3, QĐ7 | Khách A đã đăng nhập, ví 500.000đ | 1. Gọi 3.3 đặt sân 1, ngày T, 12:00 đến 13:00<br>2. Gọi 3.1 sân 1 ngày T<br>3. Gọi 5.1, 5.2 | Bước 1: 201, `PENDING_DEPOSIT`, `total_amount` 100.000đ, cọc 30.000đ, `hold_expires_at` khoảng 10 phút sau lúc gọi<br>Bước 2: khung 12:00 là `HOLDING`<br>Bước 3: ví vẫn 500.000đ, không có giao dịch mới |
 | DAT-02 | Hết hạn giữ chỗ | QĐ3, QĐ7 | Khách A đã đăng nhập. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 2, ngày T, 06:00 đến 07:00<br>2. Sửa DB: `hold_expires_at = NOW() - INTERVAL 1 MINUTE`<br>3. Admin gọi 3.7<br>4. Gọi 3.1 sân 2 ngày T | Bước 3: đơn chuyển `CANCELLED`<br>Bước 4: khung 06:00 là `AVAILABLE`<br>Ví A không đổi, không có giao dịch ví |
 | DAT-04 | Đặt khung giờ đã qua | QĐ3 | Khách A đã đăng nhập | Gọi 3.3 đặt sân 1, ngày hôm qua, 10:00 đến 11:00 | 400 `INVALID_BOOKING_TIME`. Không tạo đơn |
 | DAT-06 | Chưa đăng nhập | QĐ7 | Không gửi `Authorization` | Gọi 3.3 đặt sân 1, ngày T, 11:00 đến 12:00 | 401 `AUTH_UNAUTHORIZED`. Không tạo đơn |
@@ -243,7 +243,7 @@ Mỗi ca đặt một khung giờ riêng để các ca không đặt trùng nhau
 | COC-02 | Số dư đúng bằng tiền cọc | QĐ6 | Khách mới, Admin cấp 39.000đ | 1. Gọi 3.3 đặt sân 2, ngày T, 18:00 đến 19:00<br>2. Gọi 3.4 | Bước 2: `DEPOSITED`, ví còn 0đ |
 | COC-03 | Số dư thiếu 1đ | QĐ4, QĐ6 | Khách mới, Admin cấp 38.999đ | 1. Gọi 3.3 đặt sân 2, ngày T, 19:00 đến 20:00<br>2. Gọi 3.4 | Bước 2: 402 `WALLET_INSUFFICIENT_BALANCE`<br>Đơn vẫn `PENDING_DEPOSIT`, ví vẫn 38.999đ, không có giao dịch `DEPOSIT` |
 | COC-04 | Cọc đơn đã hết hạn giữ chỗ | QĐ7 | Khách A đã đăng nhập. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 1, ngày T, 06:00 đến 07:00<br>2. Sửa DB: `hold_expires_at = NOW() - INTERVAL 1 MINUTE`<br>3. Gọi 3.4 | Bước 3: 400 `CANNOT_DEPOSIT_EXPIRED_BOOKING`. Ví A không đổi |
-| COC-05 | Gửi cọc hai lần | QĐ6 | Khách A đã đăng nhập | 1. Gọi 3.3 đặt sân 1, ngày T, 07:00 đến 08:00 (100.000đ, cọc 30.000đ)<br>2. Gọi 3.4 hai lần liền | Lần 1: `DEPOSITED`, ví A giảm 30.000đ<br>Lần 2: bị từ chối, ví không giảm thêm<br>Chỉ có 1 giao dịch `DEPOSIT` cho đơn |
+| COC-05 | Gửi cọc hai lần | QĐ6 | Khách A đã đăng nhập | 1. Gọi 3.3 đặt sân 1, ngày T, 13:00 đến 14:00 (100.000đ, cọc 30.000đ)<br>2. Gọi 3.4 hai lần liền | Lần 1: `DEPOSITED`, ví A giảm 30.000đ<br>Lần 2: bị từ chối, ví không giảm thêm<br>Chỉ có 1 giao dịch `DEPOSIT` cho đơn |
 | COC-07 | Cọc đơn của người khác | QĐ7 | Khách A, Khách B đã đăng nhập | 1. Khách A gọi 3.3 đặt sân 1, ngày T, 11:00 đến 12:00<br>2. Khách B gọi 3.4 với đơn đó | 403 `AUTH_FORBIDDEN`. Ví B vẫn 200.000đ, đơn vẫn `PENDING_DEPOSIT` |
 | COC-08 | Cọc đơn đã hủy | QĐ7 | Đơn `CANCELLED` sau DAT-02 | Khách A gọi 3.4 với đơn đó | 400 `CANNOT_DEPOSIT_EXPIRED_BOOKING`. Ví A không đổi |
 | TRUNG-01 | Đặt khung đã được cọc | QĐ3 | Đơn seed id 1 | Khách A gọi 3.3 đặt sân 1, ngày mai, 08:00 đến 09:00 | 409 `SLOT_ALREADY_BOOKED`. Không tạo đơn, ví A vẫn 500.000đ |
@@ -255,7 +255,7 @@ Mỗi ca đặt một khung giờ riêng để các ca không đặt trùng nhau
 | VI-04 | Xem lịch sử giao dịch | QĐ6 | Khách B đã đăng nhập, seed vừa nạp | Gọi 5.2 | Có `TOPUP` 300.000đ và `DEPOSIT` 100.000đ của đơn 1. Không có giao dịch của ví khác. Lọc `type=DEPOSIT` chỉ còn 1 dòng |
 | VI-06 | Admin tìm người dùng | | Admin, Khách A đã đăng nhập | 1. Admin gọi 5.4 với `search=customer.a`<br>2. Khách A gọi 5.4 | Bước 1: 1 kết quả, `id` 5, `balance` 500.000đ<br>Bước 2: 403 `AUTH_FORBIDDEN` |
 
-Khung giờ đã dùng, để thêm ca mới không trùng: sân 1 ngày T dùng 06:00 đến 08:00, 10:00 đến 12:00, 18:00 đến 21:00. Sân 2 ngày T dùng 06:00 đến 07:00, 18:00 đến 21:00. Ngày mai dùng sân 1 từ 07:00 đến 11:00 và sân 2 từ 08:00 đến 09:00.
+Khung giờ đã dùng, để thêm ca mới không trùng: sân 1 ngày T dùng 06:00 đến 07:00, 11:00 đến 14:00, 18:00 đến 21:00. Sân 2 ngày T dùng 06:00 đến 07:00, 18:00 đến 21:00. Ngày mai dùng sân 1 từ 07:00 đến 11:00 và sân 2 từ 08:00 đến 09:00. Chạy vào thứ Hai thì ngày T chính là ngày mai, nên cùng một sân, khung giờ của hai ngày này không được chồng nhau.
 
 ## 7. Kịch bản lịch đặt, hủy, kết toán và ghép đội - Epic 3, 4, 6 (SCB-232)
 
