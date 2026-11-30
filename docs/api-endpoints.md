@@ -1441,7 +1441,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     2. *Chặn tự ứng tuyển vào bài của chính mình:* Nếu `current_user.id = team_posts.user_id`, trả `400 CANNOT_APPLY_OWN_POST`.
     3. *Chặn ứng tuyển trùng lặp:* Nếu đã có đơn `PENDING` hoặc `ACCEPTED` của người gọi cho bài này, trả `409 APPLICATION_ALREADY_EXISTS`.
   * Nếu chưa có bản ghi, tạo đơn `PENDING`. Nếu đơn trước đó đã `REJECTED` và bài vẫn `OPEN`, dùng lại bản ghi theo khóa duy nhất `(post_id, user_id)`, đặt lại `status = 'PENDING'`, `message` và `created_at` theo lần gửi mới. Cả hai trường hợp trả `201`.
-* **Request Body:** `message` là chuỗi tùy chọn, có thể là `null`.
+* **Request Body:** `message` là chuỗi tùy chọn, có thể là `null`, tối đa 16.000 ký tự. Dài hơn thì trả `422 VALIDATION_ERROR` và không tạo hay sửa đơn ứng tuyển.
   ```json
   {
     "message": "Mình đánh cầu lông 2 năm, xin tham gia giao lưu nhé!"

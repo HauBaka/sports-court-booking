@@ -285,6 +285,20 @@ def test_apply_rejections(team_api):
     assert application_statuses(sessions, post_id) == {APPLICANT_A: "ACCEPTED"}
 
 
+def test_apply_message_length_limit(team_api):
+    client, sessions = team_api
+    post_id = new_post(client)
+
+    assert_error(apply(client, post_id, message="x" * 16_001), 422, "VALIDATION_ERROR")
+    assert application_statuses(sessions, post_id) == {}
+
+    longest = "🏸" * 16_000  # giới hạn tính theo ký tự, không theo byte
+    response = apply(client, post_id, message=longest)
+    assert response.status_code == 201
+    with sessions() as db:
+        assert db.query(TeamPostApplication).one().message == longest
+
+
 @pytest.mark.parametrize("post_state", ["CLOSED", "CANCELLED"])
 def test_apply_to_closed_post(team_api, post_state):
     client, sessions = team_api
