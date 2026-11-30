@@ -1,0 +1,12 @@
+.team-filter { margin-bottom: 16px; }
+.team-form { margin-bottom: 24px; display: grid; gap: 16px; }
+.team-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.team-card { display: flex; flex-direction: column; gap: 8px; }
+.team-card__note { overflow-wrap: anywhere; }
+.team-card .bar { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.team-card .bar > i { display: block; height: 100%; background: var(--accent); }
+.team-card__foot { margin-top: auto; padding-top: 12px; }
+.team-applicant { padding: 10px 0; border-top: 1px solid var(--line); }
+@media (max-width: 1279px) { .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .team-grid { grid-template-columns: 1fr; } }
+.team-form .form-grid { row-gap: 18px; }

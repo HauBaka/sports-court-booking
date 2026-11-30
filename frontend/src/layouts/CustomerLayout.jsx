@@ -129,6 +129,7 @@ export default function CustomerLayout() {
             aria-label="Chính"
           >
             {(!user || role === "customer") && <NavLink to="/courts">Tìm sân</NavLink>}
+            {(!user || role === "customer") && <NavLink to="/team-posts">Ghép đội</NavLink>}
             {(!user || role === "customer" || role === "owner") && <NavLink to="/wallet">Ví</NavLink>}
           </nav>
 
@@ -183,6 +184,7 @@ export default function CustomerLayout() {
       <nav className="tabbar" aria-label="Chính">
         {[
           ...((!user || role === "customer") ? [["/courts", "search", "Tìm sân"]] : []),
+          ...((!user || role === "customer") ? [["/team-posts", "users", "Ghép đội"]] : []),
           ...((!user || role === "customer" || role === "owner") ? [["/wallet", "wallet", "Ví"]] : []),
         ].map(([to, ic, label]) => (
           <NavLink key={to} to={to}>

@@ -31,6 +31,7 @@ import FindCourtsPage from "./pages/customer/FindCourtsPage";
 import CustomerCourtDetailPage from "./pages/customer/CourtDetailPage";
 import BookingConfirmPage from "./pages/customer/BookingConfirmPage";
 import DepositPage from "./pages/customer/DepositPage";
+import TeamPostsPage from "./pages/customer/TeamPostsPage";
 
 export default function App() {
   return (
@@ -70,6 +71,7 @@ export default function App() {
             <Route element={<CustomerLayout />}>
               <Route path="unauthorized" element={<UnauthorizedPage />} />
               <Route path="health" element={<HealthCheckPage />} />
+              <Route path="team-posts" element={<TeamPostsPage />} />
 
               {/* Yêu cầu đăng nhập */}
               <Route element={<RequireAuth />}>
