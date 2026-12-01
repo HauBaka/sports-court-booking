@@ -111,7 +111,7 @@ function BookingCard({ booking }) {
         </span>
         <span className="bkc__foot">
           <span className="bkc__id small muted">
-            <span className="mono">SC-{booking.id}</span>
+            <span className="mono">#{booking.id}</span>
           </span>
           <span>
             <span className="bkc__price mono">{formatVnd(booking.total_amount)}</span>
@@ -152,16 +152,14 @@ function UpNext({ bookings }) {
 
   return (
     <section className="upnext card--flush" aria-label="Buổi sắp tới">
-      <div className="upnext__img">
+      <div className="upnext__body">
+        <span className="small muted">Buổi sắp tới</span>
         {countdown && (
-          <span className="upnext__count">
+          <span className="upnext__count" style={{ width: "fit-content" }}>
             <Icon name="clock" size={13} />
             {countdown}
           </span>
         )}
-      </div>
-      <div className="upnext__body">
-        <span className="small muted">Buổi sắp tới</span>
         <h3>{next.facility_name}</h3>
         <div className="ink2 small">
           {wd} {day}/{month}
@@ -177,7 +175,7 @@ function UpNext({ bookings }) {
         <div className="upnext-actions">
           <Link
             className={`btn btn--sm${needDeposit ? " btn--primary" : ""}`}
-            to={needDeposit ? `/bookings/${next.id}/deposit` : `/bookings/${next.id}`}
+            to={`/bookings/${next.id}`}
           >
             {needDeposit ? "Đặt cọc ngay" : "Xem đơn"}
           </Link>
@@ -236,6 +234,8 @@ export default function MyBookingsPage() {
 
   // Thống kê toàn bộ — fetch 1 lần khi mount, không phụ thuộc tab/page
   const [allBookingsMeta, setAllBookingsMeta] = useState(null);
+  // Danh sách đơn PENDING_DEPOSIT + DEPOSITED đầy đủ — dùng cho UpNext
+  const [upcomingBookings, setUpcomingBookings] = useState([]);
 
   useEffect(() => {
     // Fetch song song 4 status để lấy count chính xác + tổng deposit
@@ -256,31 +256,26 @@ export default function MyBookingsPage() {
         },
         totalDeposited,
       });
+      // Gộp PENDING + DEPOSITED để UpNext tìm buổi gần nhất chính xác
+      setUpcomingBookings([...(pending.data ?? []), ...(deposited.data ?? [])]);
     }).catch(() => {
       // Thống kê lỗi không ảnh hưởng danh sách chính
     });
   }, []);
 
-  // Đếm số đơn theo từng tab (chỉ từ trang hiện tại — sẽ tốt hơn khi có all-status count từ API)
-  const countFor = useCallback((key) => {
-    if (key === "ALL") return meta?.total ?? bookings.length;
-    return bookings.filter((b) => b.status === key).length;
-  }, [bookings, meta]);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const fetchBookings = useCallback(async (currentTab, currentPage) => {
-    setStatus("loading");
-    try {
-      const params = { page: currentPage, limit: PAGE_SIZE };
-      if (currentTab !== "ALL") params.status = currentTab;
-      const res = await listBookings(params);
-      setBookings(res.data ?? []);
-      setMeta(res.meta ?? null);
-      setStatus("ready");
-    } catch (err) {
-      setErrorMsg(err.message || "Không tải được danh sách đặt sân.");
-      setStatus("error");
-    }
-  }, []);
+  // Đếm số đơn theo từng tab từ allBookingsMeta (fetch riêng, chính xác toàn bộ)
+  const countFor = useCallback((key) => {
+    if (!allBookingsMeta) return null;
+    const { byStatus } = allBookingsMeta;
+    if (key === "ALL")
+      return (byStatus.PENDING_DEPOSIT ?? 0)
+           + (byStatus.DEPOSITED       ?? 0)
+           + (byStatus.COMPLETED       ?? 0)
+           + (byStatus.CANCELLED       ?? 0);
+    return byStatus[key] ?? 0;
+  }, [allBookingsMeta]);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,7 +295,7 @@ export default function MyBookingsPage() {
         setStatus("error");
       });
     return () => { cancelled = true; };
-  }, [tab, page]);
+  }, [tab, page, reloadKey]);
 
   const handleTabChange = (key) => {
     setTab(key);
@@ -336,7 +331,7 @@ export default function MyBookingsPage() {
                   onClick={() => handleTabChange(key)}
                 >
                   {label}
-                  {status === "ready" && (
+                  {allBookingsMeta && (
                     <span className="mybk-count">{countFor(key)}</span>
                   )}
                 </button>
@@ -357,7 +352,7 @@ export default function MyBookingsPage() {
                 <button
                   className="btn btn--sm"
                   type="button"
-                  onClick={() => fetchBookings(tab, page)}
+                  onClick={() => setReloadKey((k) => k + 1)}
                 >
                   Thử lại
                 </button>
@@ -424,7 +419,7 @@ export default function MyBookingsPage() {
 
           {/* ── Sidebar ── */}
           <aside className="mybk__side">
-            <UpNext bookings={bookings} />
+            <UpNext bookings={upcomingBookings} />
             <QuickStats allBookingsMeta={allBookingsMeta} />
           </aside>
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Icon from "../../components/ui/Icon";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -16,22 +16,14 @@ function longDay(iso) {
   return `${WD_LONG[date.getDay()]}, ${d}/${m}/${y}`;
 }
 
-function shortDateTime(iso) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleString("vi-VN", {
-    day: "2-digit", month: "2-digit", year: "numeric",
-    hour: "2-digit", minute: "2-digit",
-  });
-}
-
 // ─── Thanh hoàn cọc (dữ liệu từ API cancel-preview) ─────────
 function RefundTrack({ hoursUntilStart, refundPct }) {
   const hours = hoursUntilStart ?? 0;
   const pos = Math.min(1, Math.max(0, hours / 48));
   const zones = [
-    { label: "0%",  flex: 12, activeWhen: hours < 12 },
-    { label: "50%", flex: 12, activeWhen: hours >= 12 && hours < 24 },
-    { label: "80%", flex: 24, activeWhen: hours >= 24 },
+    { label: "0%",  flex: 12, activeWhen: refundPct === 0  },
+    { label: "50%", flex: 12, activeWhen: refundPct === 50 },
+    { label: "80%", flex: 24, activeWhen: refundPct === 80 },
   ];
 
   return (
@@ -51,11 +43,15 @@ function RefundTrack({ hoursUntilStart, refundPct }) {
 
       <div className="rtrack__bar">
         {zones.map((z, i) => (
-          <span key={i} className={`rtrack__zone${z.activeWhen ? " on" : ""}`} style={{ flex: z.flex }}>
-            {z.label}
-          </span>
+          <span key={i} className={`rtrack__zone${z.activeWhen ? " on" : ""}`} style={{ flex: z.flex }} />
         ))}
         <i className="rtrack__knob" style={{ left: `${pos * 100}%` }} />
+      </div>
+
+      <div className="rtrack__labels">
+        {zones.map((z, i) => (
+          <span key={i} className={z.activeWhen ? "on" : ""} style={{ flex: z.flex }}>{z.label}</span>
+        ))}
       </div>
 
       <div className="rtrack__ticks">
@@ -76,12 +72,19 @@ function CancelModal({ bookingId, depositStatus, onClose, onDone }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
+  const [previewError, setPreviewError] = useState("");
+
   // Fetch cancel-preview khi modal mở
   useEffect(() => {
     let cancelled = false;
     getCancelPreview(bookingId)
       .then((res) => { if (!cancelled) { setPreview(res.data); setPreviewStatus("ready"); } })
-      .catch(() => { if (!cancelled) setPreviewStatus("error"); });
+      .catch((err) => {
+        if (!cancelled) {
+          setPreviewError(err.message || "Không tải được thông tin hoàn cọc.");
+          setPreviewStatus("error");
+        }
+      });
     return () => { cancelled = true; };
   }, [bookingId]);
 
@@ -99,17 +102,38 @@ function CancelModal({ bookingId, depositStatus, onClose, onDone }) {
     }
   };
 
+  // Esc đóng modal + focus trap
+  const modalRef = useRef(null);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    // Chuyển focus vào modal khi mở
+    modalRef.current?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
     <div
       className="mybk-modal-back"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="mybk-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+      <div
+        className="mybk-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-title"
+        ref={modalRef}
+        tabIndex={-1}
+        style={{ outline: "none" }}
+      >
         <h2 id="cancel-title">Hủy đặt sân?</h2>
 
         {/* Preview loading / error */}
         {previewStatus === "loading" && <p className="muted small">Đang tính chính sách hoàn cọc...</p>}
-        {previewStatus === "error"   && <p className="muted small">Không tải được thông tin hoàn cọc.</p>}
+        {previewStatus === "error" && (
+          <p className="small" style={{ color: "var(--danger)" }} role="alert">{previewError}</p>
+        )}
 
         {/* Preview ready */}
         {previewStatus === "ready" && preview && depositStatus === "DEPOSITED" && (
@@ -166,7 +190,7 @@ function CancelModal({ bookingId, depositStatus, onClose, onDone }) {
             className="btn btn--danger"
             type="button"
             onClick={handleConfirm}
-            disabled={submitting || !reason.trim()}
+            disabled={submitting || !reason.trim() || previewStatus === "error"}
           >
             {submitting ? "Đang xử lý..." : "Xác nhận hủy"}
           </button>
@@ -243,19 +267,15 @@ export default function BookingDetailPage() {
     : "";
 
   const steps = [
-    { label: "Tạo đơn", done: true, at: shortDateTime(booking.created_at) },
+    { label: "Tạo đơn", done: true },
     {
       label: "Đặt cọc 30% từ ví",
-      done: ["DEPOSITED", "COMPLETED"].includes(status)
-        || (status === "CANCELLED" && booking.pricing_summary?.deposit_amount > 0),
+      done: ["DEPOSITED", "COMPLETED"].includes(status),
     },
     status === "CANCELLED"
       ? { label: booking.cancel_reason ? `Đã hủy · ${booking.cancel_reason}` : "Đã hủy", bad: true }
       : { label: "Chơi xong, chủ sân xác nhận", done: status === "COMPLETED" },
   ];
-
-  // Địa chỉ: API không trả address riêng trong booking detail, dùng facility_name + district nếu có
-  const address = booking.facility_address ?? "";
 
   return (
     <main className="page">
@@ -369,14 +389,6 @@ export default function BookingDetailPage() {
                 ))}
               </ol>
             </div>
-
-            {/* Địa điểm */}
-            <div className="bkd-card" style={{ marginTop: 14 }}>
-              <h3>Địa điểm</h3>
-              <p className="bkd-addr">
-                {address || booking.facility_name}
-              </p>
-            </div>
           </aside>
         </div>
 
@@ -388,12 +400,15 @@ export default function BookingDetailPage() {
             onClose={() => setCancelOpen(false)}
             onDone={() => {
               setCancelOpen(false);
-              fetchUser();          // cập nhật số dư ví trên navbar
-              // Reload lại booking để hiện trạng thái CANCELLED
-              setFetchStatus("loading");
+              fetchUser(); // cập nhật số dư ví trên navbar
+              // Cập nhật status local ngay, reload lại từ API
+              setBooking((b) => ({ ...b, status: "CANCELLED" }));
               getBookingDetail(id)
                 .then((res) => { setBooking(res.data); setFetchStatus("ready"); })
-                .catch(() => navigate("/bookings"));
+                .catch(() => {
+                  // Reload lỗi nhưng hủy đã thành công — giữ nguyên trang với status đã cập nhật
+                  setFetchStatus("ready");
+                });
             }}
           />
         )}

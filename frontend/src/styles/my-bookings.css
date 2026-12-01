@@ -14,8 +14,7 @@
 .mybk__side  { display: grid; gap: 16px; }
 
 @media (max-width: 1023px) {
-  .mybk { grid-template-columns: 1fr; }
-  .mybk__side { order: -1; }
+  .mybk { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ── Page head ── */
@@ -37,8 +36,7 @@
   overflow-x: auto;
   scrollbar-width: none;
   flex-wrap: nowrap;
-  flex: none;
-  align-self: flex-start;
+  max-width: 100%;
 }
 .mybk-seg::-webkit-scrollbar { display: none; }
 .mybk-seg button {
@@ -153,11 +151,9 @@
 .bkc__name {
   font-size: 15px;
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;        /* cho phép truncate trong flex */
+  min-width: 0;
   flex: 1;
+  word-break: break-word;
 }
 .bkc__sub {
   font-size: 13px;
@@ -258,19 +254,15 @@
   object-fit: cover;
 }
 .upnext__count {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--accent);
   font-size: 12.5px;
   font-weight: 500;
-  box-shadow: var(--shadow-sm);
 }
 .upnext__body {
   display: grid;
@@ -514,15 +506,8 @@
   flex: 1;
   height: 100%;
   background: rgba(22,40,28,.1);
-  font-size: 11px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(22,40,28,.5);
-  overflow: hidden;
-  white-space: nowrap;
 }
-.rtrack__zone.on { background: var(--accent); color: transparent; }
+.rtrack__zone.on { background: var(--accent); }
 .rtrack__knob {
   position: absolute;
   top: 50%;
@@ -543,6 +528,18 @@
 .rtrack__ticks span { position: absolute; transform: translateX(-50%); }
 .rtrack__ticks span:first-child { left: 0; transform: none; }
 .rtrack__ticks span:last-child  { left: 100%; transform: translateX(-100%); }
+/* nhãn % hiển thị bên dưới thanh, dùng data-label */
+.rtrack__labels {
+  display: flex;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  gap: 2px;
+}
+.rtrack__labels span { flex: 1; text-align: center; }
+.rtrack__labels span:first-child { text-align: left; }
+.rtrack__labels span:last-child  { text-align: right; }
+.rtrack__labels span.on { color: var(--accent); font-weight: 600; }
 
 /* ── Modal hủy ── */
 .mybk-modal-back {

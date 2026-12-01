@@ -10,7 +10,7 @@
 export const BOOKING_STATUS = {
   PENDING_DEPOSIT: { label: "Chờ đặt cọc", cls: "badge--pending" },
   DEPOSITED:       { label: "Đã đặt cọc",  cls: "badge--deposited" },
-  COMPLETED:       { label: "Hoàn tất",             cls: "badge--completed" },
+  COMPLETED:       { label: "Đã thanh toán hoàn tất", cls: "badge--completed" },
   CANCELLED:       { label: "Đã hủy",      cls: "badge--cancelled" },
 };
 
