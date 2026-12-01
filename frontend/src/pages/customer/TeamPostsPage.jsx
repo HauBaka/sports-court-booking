@@ -51,9 +51,14 @@ export default function TeamPostsPage() {
     if (mine)
       return <button className="btn btn--sm" onClick={() => setReviewing(p)}>Người đăng ký</button>;
     if (!localStorage.getItem("access_token"))
-      return <Link className="btn btn--primary btn--sm" to="/login">Xin tham gia</Link>;
+      return (
+        <Link className="btn btn--primary btn--sm" to="/login" state={{ from: "/team-posts" }}>
+          Xin tham gia
+        </Link>
+      );
     if (role !== "customer") return null; // 6.3 chỉ cho customer
-    if (p.user_id === user?.id)
+    if (!user) return null; // chưa biết bài có phải của mình không
+    if (p.user_id === user.id)
       return <button className="btn btn--sm" onClick={() => changeView("mine")}>Bài của bạn</button>;
     return (
       <button className="btn btn--primary btn--sm" disabled={hasStarted(p.start_at)}
