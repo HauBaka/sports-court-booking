@@ -1,59 +1,90 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { depositBooking } from "../../services/bookingService";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
+import { depositBooking, getBookingDetail } from "../../services/bookingService";
 import { useUser } from "../../context/UserContext";
 import { formatVnd } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
+import BookingSteps from "../../components/ui/BookingSteps";
 
-/* ── Helpers ──────────────────────────────────────────────────── */
-function fmtDate(str) {
-  if (!str) return "";
-  const d = new Date(str + "T00:00:00");
-  const WD = ["CN","T2","T3","T4","T5","T6","T7"];
-  return `${WD[d.getDay()]}, ${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+function secondsUntil(isoStr) {
+  return Math.max(0, Math.floor((new Date(isoStr) - Date.now()) / 1000));
 }
-function secondsUntil(iso) {
-  return Math.max(0, Math.floor((new Date(iso) - Date.now()) / 1000));
-}
-function fmtCountdown(s) {
-  return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+function formatCountdown(secs) {
+  const m = String(Math.floor(secs / 60)).padStart(2, "0");
+  const s = String(secs % 60).padStart(2, "0");
+  return `${m}:${s}`;
 }
 
-function Steps({ at }) {
-  return (
-    <ol className="steps" aria-label="Các bước">
-      {["Xác nhận","Đặt cọc","Xong"].map((s,i) => (
-        <li key={s} className={i <= at ? "on" : ""} aria-current={i===at?"step":undefined}>{s}</li>
-      ))}
-    </ol>
-  );
-}
+// Đổi response chi tiết đơn (spec 3.6) về cùng dạng với response tạo đơn (spec 3.3)
+const toBooking = (d) => ({
+  booking_id: d.id,
+  court_name: d.court_name,
+  facility_name: d.facility_name,
+  play_date: d.play_date,
+  status: d.status,
+  total_amount: d.pricing_summary.total_amount,
+  deposit_amount_required: d.pricing_summary.deposit_amount,
+  hold_expires_at: d.hold_expires_at,
+});
 
-/* ── Main ─────────────────────────────────────────────────────── */
 export default function DepositPage() {
-  const { id }      = useParams();
-  const navigate    = useNavigate();
-  const { state }   = useLocation();
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { state } = useLocation();
   const { fetchUser } = useUser();
 
-  const booking  = state?.booking;
-  const priceData = state?.priceData;
+  // Dữ liệu đơn và giá truyền từ BookingConfirmPage qua navigate state
+  const stateBooking = state?.booking;    // response data từ POST /bookings (3.3)
+  const priceData = state?.priceData;     // response data từ POST /bookings/calculate-price (3.2)
+
+  // Mở link trực tiếp (không có state) → lấy đơn từ API
+  const [fetched, setFetched] = useState({ id: null, booking: null, error: "" });
+
+  useEffect(() => {
+    if (stateBooking) return;
+    let cancelled = false;
+    getBookingDetail(id)
+      .then((res) => {
+        if (!cancelled) setFetched({ id, booking: toBooking(res.data), error: "" });
+      })
+      .catch((err) => {
+        if (!cancelled) setFetched({ id, booking: null, error: err.message || "Không tải được đơn đặt sân." });
+      });
+    return () => { cancelled = true; };
+  }, [id, stateBooking]);
+
+  const current = fetched.id === id ? fetched : null;
+  const booking = stateBooking ?? current?.booking;
 
   if (!booking) {
     return (
-      <main className="page"><div className="wrap" style={{ maxWidth:560 }}>
-        <div className="notice notice--danger">
-          <Icon name="alert" size={16} />Không có thông tin đặt sân. Vui lòng đặt lại.
+      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+        {current?.error ? (
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />{current.error}
+          </div>
+        ) : (
+          <p className="muted" aria-busy="true">Đang tải đơn đặt sân...</p>
+        )}
+        <p><Link to="/courts" className="link">Về trang tìm sân</Link></p>
+      </div></main>
+    );
+  }
+
+  if (booking.status && booking.status !== "PENDING_DEPOSIT") {
+    return (
+      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+        <div className="notice notice--warn" role="alert">
+          <Icon name="alert" size={16} />Đơn #{booking.booking_id} không còn ở trạng thái chờ cọc.
         </div>
-        <Link className="link" to="/courts" style={{ marginTop:12, display:"inline-block" }}>
-          ← Về trang tìm sân
-        </Link>
+        <p><Link to="/courts" className="link">Về trang tìm sân</Link></p>
       </div></main>
     );
   }
 
   return (
     <DepositFlow
+      key={id}
       bookingId={Number(id)}
       booking={booking}
       priceData={priceData}
@@ -63,146 +94,156 @@ export default function DepositPage() {
   );
 }
 
+// Tách ra để tránh hooks trong conditional render
 function DepositFlow({ bookingId, booking, priceData, navigate, fetchUser }) {
-  /* Countdown */
-  const [secs,    setSecs]    = useState(() => secondsUntil(booking.hold_expires_at));
+  // ── Countdown giữ chỗ ──
+  const [countdown, setCountdown] = useState(() => secondsUntil(booking.hold_expires_at));
   const timerRef = useRef(null);
+
   useEffect(() => {
     clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => setSecs(secondsUntil(booking.hold_expires_at)), 1000);
+    timerRef.current = setInterval(() => {
+      setCountdown(secondsUntil(booking.hold_expires_at));
+    }, 1000);
     return () => clearInterval(timerRef.current);
   }, [booking.hold_expires_at]);
 
-  /* Đặt cọc */
-  const [status, setStatus] = useState("idle");
-  const [result, setResult] = useState(null);
-  const [err,    setErr]    = useState("");
+  // ── Thanh toán cọc ──
+  const [depositStatus, setDepositStatus] = useState("idle"); // idle | loading | success | error
+  const [depositResult, setDepositResult] = useState(null);
+  const [depositError, setDepositError] = useState("");
 
   const handleDeposit = useCallback(async () => {
-    setStatus("loading"); setErr("");
+    setDepositStatus("loading");
+    setDepositError("");
     try {
-      const r = await depositBooking(bookingId);
-      setResult(r.data);
-      setStatus("success");
+      const res = await depositBooking(bookingId);
+      setDepositResult(res.data);
+      setDepositStatus("success");
+      // Cập nhật số dư ví trên navbar
       await fetchUser();
-    } catch(e) {
-      setErr(e.message || "Thanh toán cọc thất bại.");
-      setStatus("error");
+    } catch (err) {
+      setDepositError(err.message || "Thanh toán cọc thất bại. Vui lòng thử lại.");
+      setDepositStatus("error");
     }
   }, [bookingId, fetchUser]);
 
-  const expired = secs === 0;
-  const deposit = booking.deposit_amount_required;
-  const total   = booking.total_amount;
+  const isExpired = countdown === 0;
 
-  /* Thành công */
-  if (status === "success" && result) {
+  // ── Render: đặt cọc thành công ──
+  if (depositStatus === "success" && depositResult) {
     return (
-      <main className="page"><div className="wrap" style={{ maxWidth:560 }}>
-        <Steps at={2} />
+      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+        <BookingSteps at={2} />
         <div className="success">
           <div className="success__icon" aria-hidden="true">
-            <svg viewBox="0 0 52 52">
-              <circle className="sc-ring" cx="26" cy="26" r="24" />
-              <path className="sc-check" d="M15.5 27l7 7 14-15" />
-            </svg>
+            <svg viewBox="0 0 52 52"><circle className="sc-ring" cx="26" cy="26" r="24" /><path className="sc-check" d="M15.5 27l7 7 14-15" /></svg>
           </div>
-          <h2 className="fade-in">Đã đặt cọc!</h2>
+          <h2>Đặt cọc thành công!</h2>
           <p className="muted">Lịch đặt sân đã được xác nhận</p>
 
-          <div className="ticket" style={{ marginTop:24 }}>
-            <div style={{ padding:"20px 24px" }}>
-              <div className="row between">
-                <span className="mono muted">#{result.booking_id}</span>
-                <span className="badge badge--deposited">Đã cọc</span>
-              </div>
-              <h3 style={{ marginTop:8 }}>{priceData?.facility_name ?? "—"}</h3>
-              <div className="small ink2" style={{ marginTop:4 }}>{priceData?.court_name}</div>
-            </div>
-            <div className="ticket__cut" />
-            <div className="grid-2" style={{ padding:"20px 24px", gap:14 }}>
-              <div><div className="small muted">Đã cọc</div><div className="mono" style={{ color:"var(--accent)" }}>{formatVnd(result.deposit_amount_paid)}</div></div>
-              <div><div className="small muted">Trả tại sân</div><div className="mono">{formatVnd(result.remaining_amount_due_at_court)}</div></div>
-              <div><div className="small muted">Số dư ví</div><div className="mono">{formatVnd(result.wallet_balance_remaining)}</div></div>
-              <div><div className="small muted">Trạng thái</div><span className="badge badge--deposited">Đã đặt cọc</span></div>
-            </div>
+          <div className="card" style={{ marginTop: 24, textAlign: "left" }}>
+            <dl className="kv">
+              <dt>Mã đặt sân</dt><dd className="mono">#{depositResult.booking_id}</dd>
+              <dt>Trạng thái</dt><dd><span className="badge badge--deposited">Đã đặt cọc</span></dd>
+              <dt>Tiền cọc đã thanh toán</dt><dd className="num">{formatVnd(depositResult.deposit_amount_paid)}</dd>
+              <dt>Còn thanh toán tại sân</dt><dd className="num">{formatVnd(depositResult.remaining_amount_due_at_court)}</dd>
+              <dt>Số dư ví hiện tại</dt><dd className="num">{formatVnd(depositResult.wallet_balance_remaining)}</dd>
+            </dl>
           </div>
 
-          <div className="row" style={{ justifyContent:"center", marginTop:20, "--gap":"10px" }}>
-            <button className="btn btn--primary" onClick={() => navigate("/")}>Về trang chủ</button>
-            <button className="btn btn--ghost" onClick={() => navigate("/courts")}>Tìm sân khác</button>
+          <div className="row" style={{ justifyContent: "center", marginTop: 20 }}>
+            <button className="btn btn--primary" type="button" onClick={() => navigate("/")}>
+              Về trang chủ
+            </button>
+            <button className="btn" type="button" onClick={() => navigate("/courts")}>
+              Tìm sân khác
+            </button>
           </div>
         </div>
       </div></main>
     );
   }
 
-  /* Form đặt cọc */
+  // ── Render: form đặt cọc ──
+  const depositAmount = booking.deposit_amount_required;
+  const totalAmount   = booking.total_amount;
+  const remaining     = totalAmount - depositAmount;
+  const facilityName  = priceData?.facility_name ?? booking.facility_name;
+
   return (
-    <main className="page"><div className="wrap" style={{ maxWidth:560 }}>
-      <nav className="crumbs">
-        <button className="link" style={{ background:"none", border:0, padding:0, cursor:"pointer" }}
-          onClick={() => navigate(-1)}>← Quay lại</button>
-        <span>·</span><span className="ink2">Thanh toán cọc</span>
-      </nav>
-      <Steps at={1} />
+    <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+      <div className="crumbs">
+        <button className="link" type="button" onClick={() => navigate(-1)}>← Quay lại</button>
+      </div>
+      <BookingSteps at={1} />
 
       <div className="card">
-        {/* Thông tin đơn */}
-        <dl className="kv" style={{ marginBottom:18 }}>
-          <dt>Mã đặt sân</dt><dd className="mono">#{booking.booking_id}</dd>
-          <dt>Sân</dt><dd>{booking.court_name ?? priceData?.court_name ?? "—"}</dd>
-          {priceData?.facility_name && <><dt>Cơ sở</dt><dd>{priceData.facility_name}</dd></>}
-          <dt>Ngày chơi</dt><dd>{fmtDate(booking.play_date)}</dd>
-        </dl>
+        <h2>Thanh toán tiền cọc</h2>
 
-        {/* Bill */}
+        {/* Thông tin đơn */}
+        <dl className="kv" style={{ marginTop: 16 }}>
+          <dt>Mã đặt sân</dt><dd className="mono">#{booking.booking_id}</dd>
+          <dt>Sân</dt><dd>{booking.court_name ?? priceData?.court_name}</dd>
+          {facilityName && <><dt>Cơ sở</dt><dd>{facilityName}</dd></>}
+          <dt>Ngày chơi</dt><dd>{booking.play_date}</dd>
+        </dl>
+        <hr className="divider" />
+
+        {/* Bảng kê tiền */}
         <div className="bill-row">
           <span>Tổng tiền</span>
-          <span className="num">{formatVnd(total)}</span>
+          <span className="num">{formatVnd(totalAmount)}</span>
         </div>
         <div className="bill-row">
-          <span>Tiền cọc (30%)</span>
-          <span className="num" style={{ color:"var(--accent)", fontWeight:600 }}>{formatVnd(deposit)}</span>
+          <span>Còn lại thanh toán tại sân</span>
+          <span className="num">{formatVnd(remaining)}</span>
         </div>
-        <div className="bill-row">
-          <span>Thanh toán tại sân</span>
-          <span className="num">{formatVnd(total - deposit)}</span>
-        </div>
-
-        {/* Deposit box */}
-        <div className="deposit-box" style={{ marginTop:16 }}>
-          <span>Cọc ngay</span>
-          <b>{formatVnd(deposit)}</b>
+        <div className="deposit-box">
+          <span>Tiền cọc cần thanh toán (30%)</span>
+          <b>{formatVnd(depositAmount)}</b>
         </div>
 
         {/* Countdown */}
-        <div className={"timer" + (expired || secs <= 60 ? " urgent" : "")}
-          style={{ margin:"16px 0", display:"inline-flex" }}>
+        <div className={"timer" + (isExpired || countdown <= 60 ? " urgent" : "")} style={{ margin: "16px 0" }}>
           <i />
-          {expired ? "Đã hết thời gian giữ chỗ" : `Hết hạn sau ${fmtCountdown(secs)}`}
+          {isExpired ? "Đã hết thời gian giữ chỗ" : `Hết hạn sau ${formatCountdown(countdown)}`}
         </div>
 
-        {/* Lỗi */}
-        {expired && (
-          <div className="notice notice--danger">
-            <Icon name="alert" size={16} />Thời gian giữ chỗ đã hết. Vui lòng đặt lại.
+        {/* Thông báo lỗi */}
+        {isExpired && (
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />Thời gian giữ chỗ đã hết. Vui lòng quay lại chọn sân và đặt lại.
           </div>
         )}
-        {status === "error" && err && (
-          <div className="notice notice--danger" style={{ marginTop:8 }}>
-            <Icon name="alert" size={16} />{err}
+        {depositStatus === "error" && depositError && (
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />{depositError}
           </div>
         )}
 
-        {/* Nút */}
-        {!expired ? (
-          <button className="btn btn--primary btn--block btn--lg" style={{ marginTop:16 }}
-            onClick={handleDeposit} disabled={status === "loading"}>
-            {status === "loading" ? "Đang xử lý…" : `Xác nhận đặt cọc ${formatVnd(deposit)}`}
+        {/* Nút đặt cọc — khóa khi đang xử lý hoặc đã hết hạn */}
+        {!isExpired && (
+          <button
+            className="btn btn--primary btn--block btn--lg"
+            style={{ marginTop: 16 }}
+            type="button"
+            onClick={handleDeposit}
+            disabled={depositStatus === "loading"}
+          >
+            {depositStatus === "loading"
+              ? "Đang xử lý..."
+              : `Xác nhận đặt cọc ${formatVnd(depositAmount)}`}
           </button>
-        ) : (
-          <button className="btn btn--block" style={{ marginTop:16 }} onClick={() => navigate("/courts")}>
+        )}
+
+        {isExpired && (
+          <button
+            className="btn btn--block"
+            type="button"
+            onClick={() => navigate("/courts")}
+            style={{ marginTop: 16 }}
+          >
             Chọn lại sân
           </button>
         )}
