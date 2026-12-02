@@ -163,7 +163,7 @@ def list_team_posts(
 @router.post("/team-posts", status_code=status.HTTP_201_CREATED, summary="Tạo bài đăng tìm đồng đội")
 def create_team_post(
     body: TeamPostCreateIn,
-    current_user: User = Depends(require_role("customer")),
+    current_user: User = Depends(require_role("customer", "owner")),
     db: Session = Depends(get_db),
 ):
     user_id = current_user.id
@@ -234,7 +234,7 @@ def create_team_post(
 def apply_to_team_post(
     id: int,
     body: TeamPostApplicationCreateIn,
-    current_user: User = Depends(require_role("customer")),
+    current_user: User = Depends(require_role("customer", "owner")),
     db: Session = Depends(get_db),
 ):
     user_id = current_user.id
@@ -294,7 +294,7 @@ def review_team_post_application(
     id: int,
     app_id: int,
     body: TeamPostApplicationReviewIn,
-    current_user: User = Depends(require_role("customer")),
+    current_user: User = Depends(require_role("customer", "owner")),
     db: Session = Depends(get_db),
 ):
     user_id = current_user.id

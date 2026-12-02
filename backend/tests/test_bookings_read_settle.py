@@ -187,7 +187,7 @@ class TestListBookings:
             "success": True,
             "message": "Lấy danh sách lịch đặt sân thành công.",
             "data": [{
-                "id": bid, "facility_id": FACILITY_A_ID, "facility_name": "Cơ sở A",
+                "id": bid, "user_id": CUSTOMER_ID, "facility_id": FACILITY_A_ID, "facility_name": "Cơ sở A",
                 "court_id": COURT_A, "court_name": "Sân A1", "play_date": "2026-11-10",
                 "start_at": "2026-11-10T09:00:00Z", "end_at": "2026-11-10T11:00:00Z",
                 "customer_name": "Khách hàng", "customer_phone": "0900000003",
@@ -195,6 +195,14 @@ class TestListBookings:
                 "status": "DEPOSITED", "created_at": "2026-11-10T07:30:00Z",
             }],
             "meta": {"page": 1, "limit": 10, "total": 1, "total_pages": 1},
+        }
+
+    def test_moi_item_tra_user_id_nguoi_dat(self, client):
+        at_my_facility = make_booking(court_id=COURT_A)
+        my_booking_elsewhere = make_booking(user_id=OWNER_A_ID, court_id=COURT_B)
+        data = client.get("/api/v1/bookings", headers=auth_header(OWNER_A_ID)).json()["data"]
+        assert {item["id"]: item["user_id"] for item in data} == {
+            at_my_facility: CUSTOMER_ID, my_booking_elsewhere: OWNER_A_ID,
         }
 
     def test_customer_khong_nhan_thong_tin_lien_he(self, client):
