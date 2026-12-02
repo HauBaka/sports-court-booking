@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import BookingDetailPage from "./BookingDetailPage";
 import { getBookingDetail, getCancelPreview, cancelBooking } from "../../services/bookingService";
@@ -60,6 +60,13 @@ function setup(id = "7") {
     </MemoryRouter>
   );
 }
+
+// Cố định "hôm nay" để ngày 2027 trong dữ liệu mẫu luôn là tương lai
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+});
+afterEach(() => { vi.useRealTimers(); });
 
 // ─── Tests ────────────────────────────────────────────────────
 

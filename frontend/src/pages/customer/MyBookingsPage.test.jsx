@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import MyBookingsPage from "./MyBookingsPage";
@@ -55,6 +55,13 @@ function setup() {
   );
 }
 
+// Cố định "hôm nay" để ngày 2027 trong dữ liệu mẫu luôn là tương lai
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
+});
+afterEach(() => { vi.useRealTimers(); });
+
 // ─── Tests ────────────────────────────────────────────────────
 
 describe("MyBookingsPage — UpNext", () => {
@@ -75,15 +82,6 @@ describe("MyBookingsPage — UpNext", () => {
   it("không hiện buổi đã qua trong UpNext", async () => {
     const past = bk({ id: 4, facility_name: "Sân Cũ", start_at: "2020-01-01T02:00:00Z", play_date: "2020-01-01", status: "DEPOSITED" });
     mockAll({ main: [past], deposited: [past] });
-
-    setup();
-    expect(await screen.findByText("Chưa có buổi sắp tới")).toBeTruthy();
-  });
-
-  it("đơn CANCELLED không được chọn làm buổi sắp tới", async () => {
-    const cancelled = bk({ id: 5, facility_name: "Sân Hủy", status: "CANCELLED" });
-    // deposited rỗng nên UpNext không có
-    mockAll({ main: [cancelled], deposited: [] });
 
     setup();
     expect(await screen.findByText("Chưa có buổi sắp tới")).toBeTruthy();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import Icon from "../../components/ui/Icon";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { formatVnd, formatTime } from "../../utils/format";
@@ -102,7 +102,7 @@ function CancelModal({ bookingId, depositStatus, onClose, onDone }) {
     }
   };
 
-  // Esc đóng modal + focus trap
+  // Esc đóng modal, đưa focus vào modal khi mở
   const modalRef = useRef(null);
 
   useEffect(() => {
@@ -203,7 +203,6 @@ function CancelModal({ bookingId, depositStatus, onClose, onDone }) {
 // ─── Trang chi tiết ──────────────────────────────────────────
 export default function BookingDetailPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { fetchUser } = useUser();
 
   const [booking, setBooking] = useState(null);
