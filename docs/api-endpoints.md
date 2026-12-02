@@ -965,7 +965,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Query Params:** `status`, `facility_id`, `court_id`, `from_date`, `to_date`, `page=1`, `limit=10`.
   * `from_date` và `to_date` dùng định dạng `YYYY-MM-DD` và lọc trực tiếp theo `play_date` (ngày chơi theo giờ Việt Nam), bao gồm cả hai đầu mốc. Có thể truyền từng mốc riêng. Nếu `from_date > to_date`, trả `400 INVALID_REQUEST`.
 * **Sắp xếp mặc định:** `play_date DESC, start_at DESC, id DESC`, trước khi phân trang.
-* **Trường trả về:** `end_at` là thời điểm kết thúc khung giờ cuối của đơn (kể cả khung giờ đã nhả khi hủy), chuyển sang UTC theo quy tắc múi giờ tại 3.3. Chỉ phản hồi cho `owner` và `admin` mới có `customer_name` và `customer_phone` lấy từ hồ sơ người đặt.
+* **Trường trả về:** `user_id` là ID người đặt đơn, trả cho mọi vai trò để client lọc các đơn do chính người dùng đặt (ví dụ `owner` thấy cả đơn của khách tại cơ sở mình). `end_at` là thời điểm kết thúc khung giờ cuối của đơn (kể cả khung giờ đã nhả khi hủy), chuyển sang UTC theo quy tắc múi giờ tại 3.3. Chỉ phản hồi cho `owner` và `admin` mới có `customer_name` và `customer_phone` lấy từ hồ sơ người đặt.
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List chuẩn 2.1.B, ví dụ cho `owner` hoặc `admin`):**
   ```json
@@ -975,6 +975,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "data": [
       {
         "id": 105,
+        "user_id": 12,
         "facility_id": 1,
         "facility_name": "Cơ Sở Cầu Lông & Pickleball Kỳ Hòa",
         "court_id": 101,
@@ -1400,7 +1401,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 6.2 Tạo bài đăng tìm đồng đội
 * **Endpoint:** `POST /api/v1/team-posts`
 * **Mô tả:** Người chơi đã đặt sân (`booking_id`) tạo bài đăng tìm đồng đội chia sẻ chi phí/giao lưu.
-* **Quyền truy cập:** `customer` (chủ sở hữu đơn đặt sân).
+* **Quyền truy cập:** `customer` hoặc `owner` (chủ sở hữu đơn đặt sân, kể cả đơn `owner` đặt ở cơ sở khác).
 * **Database Transaction:** **BẮT BUỘC (KIỂM TRA QUYỀN SỞ HỮU & TRẠNG THÁI ĐƠN)**
   * **Các bước kiểm tra ràng buộc nghiệp vụ:**
     1. *Kiểm tra quyền sở hữu đơn đặt:* Khóa hàng đơn đặt (`SELECT ... FOR UPDATE`). Trả `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại hoặc `403 AUTH_FORBIDDEN` nếu `bookings.user_id` khác `current_user.id`.
@@ -1435,7 +1436,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 6.3 Đăng ký ứng tuyển tham gia ghép đội
 * **Endpoint:** `POST /api/v1/team-posts/{id}/applications`
 * **Mô tả:** Người chơi gửi yêu cầu đăng ký tham gia vào trận đấu ghép đội.
-* **Quyền truy cập:** `customer`.
+* **Quyền truy cập:** `customer` hoặc `owner`.
 * **Database Transaction:** **BẮT BUỘC (KIỂM TRA CHỐNG TỰ ỨNG TUYỂN & CHỐNG ỨNG TUYỂN TRÙNG LẶP)**
   * **Các bước kiểm tra ràng buộc nghiệp vụ:**
     1. *Kiểm tra bài đăng:* Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại hoặc `400 TEAM_POST_CLOSED` nếu trạng thái khác `OPEN` hay đã đến giờ chơi.
@@ -1466,7 +1467,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 6.4 Phê duyệt ứng viên tham gia ghép đội
 * **Endpoint:** `PATCH /api/v1/team-posts/{id}/applications/{app_id}`
 * **Mô tả:** Chủ bài đăng duyệt (`ACCEPTED`) hoặc từ chối (`REJECTED`) người đăng ký.
-* **Quyền truy cập:** `customer` (chủ sở hữu bài đăng).
+* **Quyền truy cập:** `customer` hoặc `owner` (chủ sở hữu bài đăng).
 * **Database Transaction:** **BẮT BUỘC**.
   1. Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại, `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ bài, hoặc `400 TEAM_POST_CLOSED` nếu trạng thái bài khác `OPEN` hay đã đến giờ chơi.
   2. Khóa và kiểm tra đơn ứng tuyển. Trả `404 APPLICATION_NOT_FOUND` nếu `app_id` không tồn tại hoặc thuộc bài khác, và `400 APPLICATION_NOT_PENDING` nếu đơn có trạng thái khác `PENDING`.
