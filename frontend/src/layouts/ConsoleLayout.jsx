@@ -31,7 +31,9 @@ const SIDE = {
       { to: "/owner/pricing",              icon: "tag",    label: "Bảng giá và hệ số" },
       { to: "/owner/wallet",                   icon: "wallet", label: "Ví chủ sân" },
     ],
-    customerItems: [],
+    customerItems: [
+      { to: "/courts", icon: "search", label: "Tìm sân" },
+    ],
   },
   admin: {
     title: "Quản trị",
