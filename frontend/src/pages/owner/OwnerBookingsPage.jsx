@@ -61,7 +61,10 @@ function timeRange(startAt, endAt) {
   return e ? `${s}–${e}` : s;
 }
 
-/** Kiểm tra đã đến giờ chơi chưa (start_at là UTC ISO string) */
+/** Kiểm tra đã đến giờ chơi chưa (start_at là UTC ISO string).
+ *  Dùng giờ máy khách — có thể lệch với now_vn() phía BE nếu đồng hồ client sai.
+ *  Chỉ ảnh hưởng UI (hiện/ẩn nút); BE vẫn chặn độc lập bằng CANNOT_SETTLE_BEFORE_START.
+ */
 function playStarted(startAt) {
   if (!startAt) return false;
   return new Date(startAt) <= new Date();
@@ -181,7 +184,7 @@ function BookingDetailModal({ booking, onClose, onComplete }) {
         <dt>Tổng tiền</dt>
         <dd className="mono">{formatVnd(booking.total_amount)}</dd>
 
-        <dt>Tiền cọc (30%)</dt>
+        <dt>Tiền cọc</dt>
         <dd className="mono">{formatVnd(booking.deposit_amount)}</dd>
 
         <dt>Thu tại sân</dt>
@@ -202,33 +205,18 @@ function BookingDetailModal({ booking, onClose, onComplete }) {
 
 // ─── Hàng bảng ────────────────────────────────────────────────────────────────
 
-function BookingRow({ booking, onOpen, onComplete }) {
+function BookingRow({ booking, onOpen }) {
   const isCancelled = booking.status === "CANCELLED";
   const isCompleted = booking.status === "COMPLETED";
   const range       = timeRange(booking.start_at, booking.end_at);
   const showDone    = booking.status === "DEPOSITED" && playStarted(booking.start_at);
-  const [completing, setCompleting] = useState(false);
-
-  const handleComplete = async (e) => {
-    e.stopPropagation(); // không mở modal
-    setCompleting(true);
-    try {
-      const res = await completeBooking(booking.id);
-      const amount = res.data?.settled_deposit_amount ?? booking.deposit_amount;
-      onComplete(booking.id, amount);
-    } catch {
-      // lỗi để modal xử lý, row chỉ reset state
-    } finally {
-      setCompleting(false);
-    }
-  };
 
   return (
     <tr
       className={"obk-row" + (isCancelled ? " obk-row--cancelled" : "") + (isCompleted ? " obk-row--completed" : "")}
       onClick={() => onOpen(booking)}
       tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && onOpen(booking)}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && onOpen(booking)}
       role="button"
       aria-label={`Xem đơn #${booking.id}`}
     >
@@ -248,16 +236,15 @@ function BookingRow({ booking, onOpen, onComplete }) {
       <td>
         <StatusBadge status={booking.status} />
       </td>
-      <td className="obk-cell--action" onClick={(e) => e.stopPropagation()}>
+      <td className="obk-cell--action">
         {showDone && (
           <button
             className="btn btn--sm btn--primary obk-done-btn"
-            disabled={completing}
-            onClick={handleComplete}
-            title="Xác nhận hoàn tất buổi chơi"
+            onClick={(e) => { e.stopPropagation(); onOpen(booking); }}
+            title="Mở chi tiết để xác nhận hoàn tất"
           >
             <Icon name="check" size={13} />
-            {completing ? "…" : "Hoàn tất"}
+            Hoàn tất
           </button>
         )}
       </td>
@@ -291,7 +278,7 @@ function CourtGroup({ courtName, bookings, onOpen, onComplete }) {
           </thead>
           <tbody>
             {bookings.map((b) => (
-              <BookingRow key={b.id} booking={b} onOpen={onOpen} onComplete={onComplete} />
+              <BookingRow key={b.id} booking={b} onOpen={onOpen} />
             ))}
           </tbody>
         </table>
@@ -308,6 +295,7 @@ export default function OwnerBookingsPage() {
   /* Danh sách cơ sở */
   const [facilities,     setFacilities]     = useState([]);
   const [facilityStatus, setFacilityStatus] = useState("loading"); // "loading"|"ready"|"error"
+  const [facilityReload, setFacilityReload] = useState(0);
 
   /* Bộ lọc */
   const [facilityId, setFacilityId] = useState(null);
@@ -323,7 +311,7 @@ export default function OwnerBookingsPage() {
   /* Modal chi tiết */
   const [selected, setSelected] = useState(null);
 
-  /* Toast thông báo hoàn tất */
+  const [truncated, setTruncated] = useState(false);
   const [toast, setToast] = useState("");
   const toastTimer = useRef(null);
 
@@ -333,12 +321,17 @@ export default function OwnerBookingsPage() {
     toastTimer.current = setTimeout(() => setToast(""), 4000);
   };
 
-  /* Callback khi complete thành công — cập nhật status tại chỗ, không refetch */
-  const handleComplete = (bookingId, settledAmount) => {
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  /* Callback khi complete thành công hoặc thất bại — cập nhật state tại chỗ */
+  const handleComplete = (bookingId, settledAmount, errorMsg) => {
+    if (errorMsg) {
+      showToast(`✕ ${errorMsg}`);
+      return;
+    }
     setBookings((prev) =>
       prev.map((b) => b.id === bookingId ? { ...b, status: "COMPLETED" } : b)
     );
-    // Cập nhật luôn trong modal nếu đang mở
     setSelected((prev) =>
       prev?.id === bookingId ? { ...prev, status: "COMPLETED" } : prev
     );
@@ -367,7 +360,7 @@ export default function OwnerBookingsPage() {
         if (!mounted.current) return;
         setFacilityStatus("error");
       });
-  }, [user?.id]);
+  }, [user?.id, facilityReload]);
 
   // Tải đơn đặt sân khi thay đổi cơ sở hoặc ngày (không reload trang)
   useEffect(() => {
@@ -375,6 +368,8 @@ export default function OwnerBookingsPage() {
 
     let cancelled = false;
     setPageState("loading");
+    setBookings([]);
+    setTruncated(false);
     setErrorMsg("");
 
     listBookings({
@@ -385,7 +380,9 @@ export default function OwnerBookingsPage() {
     })
       .then((res) => {
         if (cancelled) return;
-        setBookings(res.data ?? []);
+        const data = res.data ?? [];
+        setBookings(data);
+        setTruncated(data.length === 100);
         setPageState("ready");
       })
       .catch((err) => {
@@ -410,7 +407,7 @@ export default function OwnerBookingsPage() {
 
   // Group theo court_id, sort theo start_at bên trong mỗi nhóm
   const groups = filtered.reduce((acc, b) => {
-    if (!acc[b.court_id]) acc[b.court_id] = { courtName: b.court_name, bookings: [] };
+    if (!acc[b.court_id]) acc[b.court_id] = { courtId: b.court_id, courtName: b.court_name, bookings: [] };
     acc[b.court_id].bookings.push(b);
     return acc;
   }, {});
@@ -422,9 +419,11 @@ export default function OwnerBookingsPage() {
   );
 
   // ── Thống kê tóm tắt ngày ─────────────────────────────────────────────────
-  const activeBks = bookings.filter((b) => b.status !== "CANCELLED");
-  const totalRevenue = activeBks.reduce((s, b) => s + b.total_amount, 0);
-  const totalDeposit = activeBks.reduce((s, b) => s + b.deposit_amount, 0);
+  const activeBks    = bookings.filter((b) => b.status !== "CANCELLED");
+  const depositedBks = bookings.filter((b) => b.status === "DEPOSITED" || b.status === "COMPLETED");
+  const totalRevenue  = activeBks.reduce((s, b) => s + b.total_amount, 0);
+  const totalDeposit  = depositedBks.reduce((s, b) => s + b.deposit_amount, 0);
+  const totalAtCourt  = depositedBks.reduce((s, b) => s + (b.total_amount - b.deposit_amount), 0);
 
   // ── Điều hướng ngày ───────────────────────────────────────────────────────
   const shiftDate = (n) => {
@@ -499,10 +498,10 @@ export default function OwnerBookingsPage() {
       {pageState === "ready" && bookings.length > 0 && (
         <div className="obk-summary">
           {[
-            ["Tổng đơn",       activeBks.length,          false],
-            ["Tiền sân dự kiến", formatVnd(totalRevenue),  true],
-            ["Cọc đã giữ",    formatVnd(totalDeposit),    true],
-            ["Thu tại sân",   formatVnd(totalRevenue - totalDeposit), true],
+            ["Tổng đơn (chưa hủy)",  activeBks.length,        false],
+            ["Tiền sân (chưa hủy)",  formatVnd(totalRevenue),  true],
+            ["Cọc đã giữ (đã cọc)",  formatVnd(totalDeposit),  true],
+            ["Thu tại sân (đã cọc)", formatVnd(totalAtCourt),  true],
           ].map(([label, value]) => (
             <div key={label} className="obk-summary__item">
               <span className="small muted">{label}</span>
@@ -523,7 +522,7 @@ export default function OwnerBookingsPage() {
       )}
       {facilityStatus === "error" && (
         <div className="notice notice--danger" role="alert">
-          Không tải được danh sách cơ sở. <button className="btn btn--ghost btn--sm" onClick={() => window.location.reload()}>Thử lại</button>
+          Không tải được danh sách cơ sở. <button className="btn btn--ghost btn--sm" onClick={() => setFacilityReload((k) => k + 1)}>Thử lại</button>
         </div>
       )}
       {facilityStatus === "ready" && facilities.length === 0 && (
@@ -583,16 +582,23 @@ export default function OwnerBookingsPage() {
             </div>
           )}
 
+          {/* Cảnh báo khi kết quả bị cắt tại 100 đơn */}
+          {pageState === "ready" && truncated && (
+            <div className="notice notice--danger" role="alert" style={{ marginBottom: 16 }}>
+              <Icon name="alert" size={15} />
+              {" "}Ngày này có hơn 100 đơn — danh sách chỉ hiển thị 100 đơn đầu. Thống kê có thể chưa đầy đủ.
+            </div>
+          )}
+
           {/* Danh sách group theo sân */}
           {pageState === "ready" && groupList.length > 0 && (
             <div className="obk-groups">
               {groupList.map((g) => (
                 <CourtGroup
-                  key={g.courtName}
+                  key={g.courtId}
                   courtName={g.courtName}
                   bookings={g.bookings}
                   onOpen={setSelected}
-                  onComplete={handleComplete}
                 />
               ))}
             </div>
@@ -611,7 +617,11 @@ export default function OwnerBookingsPage() {
 
       {/* ── Toast ─────────────────────────────────────────────────────────── */}
       {toast && (
-        <div className="obk-toast" role="status" aria-live="polite">
+        <div
+          className={"obk-toast" + (toast.startsWith("✕") ? " obk-toast--err" : "")}
+          role="status"
+          aria-live="polite"
+        >
           {toast}
         </div>
       )}
