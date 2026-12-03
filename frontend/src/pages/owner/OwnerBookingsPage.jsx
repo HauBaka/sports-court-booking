@@ -10,6 +10,8 @@ import "../../styles/owner-bookings.css";
 
 const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
+const BOOKINGS_LIMIT = 100;
+
 const STATUS_FILTERS = [
   { key: "ALL",             label: "Tất cả" },
   { key: "PENDING_DEPOSIT", label: "Chờ đặt cọc" },
@@ -216,7 +218,12 @@ function BookingRow({ booking, onOpen }) {
       className={"obk-row" + (isCancelled ? " obk-row--cancelled" : "") + (isCompleted ? " obk-row--completed" : "")}
       onClick={() => onOpen(booking)}
       tabIndex={0}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && onOpen(booking)}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+          e.preventDefault();
+          onOpen(booking);
+        }
+      }}
       role="button"
       aria-label={`Xem đơn #${booking.id}`}
     >
@@ -254,7 +261,7 @@ function BookingRow({ booking, onOpen }) {
 
 // ─── Bảng theo sân ────────────────────────────────────────────────────────────
 
-function CourtGroup({ courtName, bookings, onOpen, onComplete }) {
+function CourtGroup({ courtName, bookings, onOpen }) {
   return (
     <section className="obk-group">
       <h3 className="obk-group__name">
@@ -323,12 +330,8 @@ export default function OwnerBookingsPage() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  /* Callback khi complete thành công hoặc thất bại — cập nhật state tại chỗ */
-  const handleComplete = (bookingId, settledAmount, errorMsg) => {
-    if (errorMsg) {
-      showToast(`✕ ${errorMsg}`);
-      return;
-    }
+  /* Callback khi complete thành công — cập nhật state tại chỗ */
+  const handleComplete = (bookingId, settledAmount) => {
     setBookings((prev) =>
       prev.map((b) => b.id === bookingId ? { ...b, status: "COMPLETED" } : b)
     );
@@ -376,13 +379,13 @@ export default function OwnerBookingsPage() {
       facility_id: facilityId,
       from_date: date,
       to_date: date,
-      limit: 100,
+      limit: BOOKINGS_LIMIT,
     })
       .then((res) => {
         if (cancelled) return;
         const data = res.data ?? [];
         setBookings(data);
-        setTruncated(data.length === 100);
+        setTruncated(data.length === BOOKINGS_LIMIT);
         setPageState("ready");
       })
       .catch((err) => {
@@ -617,11 +620,7 @@ export default function OwnerBookingsPage() {
 
       {/* ── Toast ─────────────────────────────────────────────────────────── */}
       {toast && (
-        <div
-          className={"obk-toast" + (toast.startsWith("✕") ? " obk-toast--err" : "")}
-          role="status"
-          aria-live="polite"
-        >
+        <div className="obk-toast" role="status" aria-live="polite">
           {toast}
         </div>
       )}
