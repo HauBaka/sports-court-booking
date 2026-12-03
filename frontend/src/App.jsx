@@ -31,6 +31,8 @@ import FindCourtsPage from "./pages/customer/FindCourtsPage";
 import CustomerCourtDetailPage from "./pages/customer/CourtDetailPage";
 import BookingConfirmPage from "./pages/customer/BookingConfirmPage";
 import DepositPage from "./pages/customer/DepositPage";
+import MyBookingsPage from "./pages/customer/MyBookingsPage";
+import BookingDetailPage from "./pages/customer/BookingDetailPage";
 
 export default function App() {
   return (
@@ -83,6 +85,8 @@ export default function App() {
                 <Route path="courts" element={<FindCourtsPage />} />
                 <Route path="courts/:id" element={<CustomerCourtDetailPage />} />
                 <Route path="booking/confirm" element={<BookingConfirmPage />} />
+                <Route path="bookings" element={<MyBookingsPage />} />
+                <Route path="bookings/:id" element={<BookingDetailPage />} />
                 <Route path="bookings/:id/deposit" element={<DepositPage />} />
               </Route>
 
