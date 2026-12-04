@@ -1231,6 +1231,7 @@ button.sel { text-align: left; cursor: pointer; }
 .fmap .leaflet-container { width: 100%; height: 100%; }
 .fboard .legend { margin-top: 0; }
 .fboard .slots-scroll { -webkit-mask: none; mask: none; }
+.slot--pick:hover:not([disabled]) { background: var(--accent); }
 .stepper { display: inline-flex; align-items: center; gap: 10px; }
 .stepper .btn { width: 34px; padding: 0; }
 .stepper b { min-width: 20px; text-align: center; font: 500 15px var(--mono); }
