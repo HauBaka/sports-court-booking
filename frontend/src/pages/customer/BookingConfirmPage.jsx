@@ -102,6 +102,8 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
     } catch (err) {
       if (err.code === "SLOT_ALREADY_BOOKED") {
         setBookingError("SLOT_ALREADY_BOOKED");
+      } else if (err.code === "CANNOT_BOOK_OWN_FACILITY") {
+        setBookingError("Bạn không thể đặt sân tại cơ sở của chính mình. Hãy chọn sân ở cơ sở khác.");
       } else {
         setBookingError(err.message || "Đặt sân thất bại. Vui lòng thử lại.");
       }
