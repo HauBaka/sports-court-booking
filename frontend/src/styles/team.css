@@ -1,5 +1,5 @@
 .team-filter { margin-bottom: 16px; }
-.team-form { margin-bottom: 24px; display: grid; gap: 16px; }
+.team-form { margin-bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .team-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .team-card { display: flex; flex-direction: column; gap: 8px; }
 .team-card__note { overflow-wrap: anywhere; }
@@ -10,3 +10,4 @@
 @media (max-width: 1279px) { .team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 639px) { .team-grid { grid-template-columns: 1fr; } }
 .team-form .form-grid { row-gap: 18px; }
+.team-new { margin-bottom: 16px; }

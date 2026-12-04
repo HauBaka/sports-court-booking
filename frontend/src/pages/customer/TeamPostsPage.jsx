@@ -24,6 +24,7 @@ export default function TeamPostsPage() {
   const [result, setResult] = useState({ loading: true, items: [], total: 0, pages: 0, error: "" });
   const [applying, setApplying] = useState(null);
   const [reviewing, setReviewing] = useState(null);
+  const [showForm, setShowForm] = useState(false);
   const mine = tab === "mine";
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export default function TeamPostsPage() {
     setTab(nextTab);
     setStatus(nextStatus);
     setPage(0);
+    setShowForm(false);
   };
 
   const action = (p) => {
@@ -62,7 +64,9 @@ export default function TeamPostsPage() {
       return <button className="btn btn--sm" onClick={() => changeView("mine")}>Bài của bạn</button>;
     return (
       <button className="btn btn--primary btn--sm" disabled={hasStarted(p.start_at)}
-        onClick={() => setApplying(p)}>Xin tham gia</button>
+        onClick={() => setApplying(p)}>
+        {hasStarted(p.start_at) ? "Đã tới giờ chơi" : "Xin tham gia"}
+      </button>
     );
   };
 
@@ -80,7 +84,13 @@ export default function TeamPostsPage() {
 
         {mine && (
           <>
-            <CreatePostForm onCreated={() => { changeView("mine"); reload(); }} />
+            {showForm ? (
+              <CreatePostForm onCreated={() => { changeView("mine"); reload(); }} />
+            ) : (
+              <button className="btn btn--primary team-new" onClick={() => setShowForm(true)}>
+                Đăng bài mới
+              </button>
+            )}
             <div className="chips team-filter">
               {Object.entries(STATUS).map(([value, label]) => (
                 <button key={value} className={"chip" + (status === value ? " on" : "")}

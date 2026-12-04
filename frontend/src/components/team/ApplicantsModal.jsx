@@ -4,6 +4,7 @@ import { listApplications, reviewApplication } from "../../services/teamPostServ
 import { hasStarted } from "../../utils/teamPost";
 
 const LABEL = { PENDING: "Chờ duyệt", ACCEPTED: "Đã nhận", REJECTED: "Đã từ chối" };
+const BADGE = { PENDING: "badge--pending", ACCEPTED: "badge--deposited", REJECTED: "badge--cancelled" };
 const LIMIT = 10;
 
 export default function ApplicantsModal({ post, onClose, onChanged }) {
@@ -44,6 +45,9 @@ export default function ApplicantsModal({ post, onClose, onChanged }) {
     <Modal title="Người đăng ký" onClose={onClose}
       footer={<button className="btn btn--ghost" onClick={onClose}>Đóng</button>}>
       <p className="muted small">{accepted}/{post.players_needed} người đã nhận</p>
+      {accepted >= post.players_needed && (
+        <p className="notice">Bài đã đủ người và tự đóng, các đơn còn lại đã bị từ chối.</p>
+      )}
       {error && <p className="notice notice--danger" role="alert">{error}</p>}
       {!data && !error && <p>Đang tải...</p>}
       {data?.data.length === 0 && <p className="muted">Chưa có ai đăng ký.</p>}
@@ -61,7 +65,7 @@ export default function ApplicantsModal({ post, onClose, onChanged }) {
                 onClick={() => decide(a.id, "REJECTED")}>Từ chối</button>
             </span>
           ) : (
-            <span className="badge">{LABEL[a.status]}</span>
+            <span className={`badge ${BADGE[a.status] ?? ""}`}>{LABEL[a.status]}</span>
           )}
         </div>
       ))}
