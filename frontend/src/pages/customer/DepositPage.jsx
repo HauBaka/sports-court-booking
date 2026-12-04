@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
-import { depositBooking } from "../../services/bookingService";
+import { depositBooking, getBookingDetail } from "../../services/bookingService";
 import { useUser } from "../../context/UserContext";
-import "../../styles/court-detail.css";
-
-const fmtVnd = (n) => Number(n ?? 0).toLocaleString("vi-VN") + " ₫";
+import { formatVnd } from "../../utils/format";
+import Icon from "../../components/ui/Icon";
+import BookingSteps from "../../components/ui/BookingSteps";
 
 function secondsUntil(isoStr) {
   return Math.max(0, Math.floor((new Date(isoStr) - Date.now()) / 1000));
@@ -15,6 +15,18 @@ function formatCountdown(secs) {
   return `${m}:${s}`;
 }
 
+// Đổi response chi tiết đơn (spec 3.6) về cùng dạng với response tạo đơn (spec 3.3)
+const toBooking = (d) => ({
+  booking_id: d.id,
+  court_name: d.court_name,
+  facility_name: d.facility_name,
+  play_date: d.play_date,
+  status: d.status,
+  total_amount: d.pricing_summary.total_amount,
+  deposit_amount_required: d.pricing_summary.deposit_amount,
+  hold_expires_at: d.hold_expires_at,
+});
+
 export default function DepositPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -22,23 +34,57 @@ export default function DepositPage() {
   const { fetchUser } = useUser();
 
   // Dữ liệu đơn và giá truyền từ BookingConfirmPage qua navigate state
-  const booking = state?.booking;    // response data từ POST /bookings (3.3)
-  const priceData = state?.priceData; // response data từ POST /bookings/calculate-price (3.2)
+  const stateBooking = state?.booking;    // response data từ POST /bookings (3.3)
+  const priceData = state?.priceData;     // response data từ POST /bookings/calculate-price (3.2)
 
-  // Nếu truy cập trực tiếp không có state → yêu cầu đi qua flow đặt sân
+  // Mở link trực tiếp (không có state) → lấy đơn từ API
+  const [fetched, setFetched] = useState({ id: null, booking: null, error: "" });
+
+  useEffect(() => {
+    if (stateBooking) return;
+    let cancelled = false;
+    getBookingDetail(id)
+      .then((res) => {
+        if (!cancelled) setFetched({ id, booking: toBooking(res.data), error: "" });
+      })
+      .catch((err) => {
+        if (!cancelled) setFetched({ id, booking: null, error: err.message || "Không tải được đơn đặt sân." });
+      });
+    return () => { cancelled = true; };
+  }, [id, stateBooking]);
+
+  const current = fetched.id === id ? fetched : null;
+  const booking = stateBooking ?? current?.booking;
+
   if (!booking) {
     return (
-      <div className="cd-page">
-        <div className="cd-state-center">
-          <p className="cd-error-msg">Không có thông tin đặt sân. Vui lòng đặt lại từ đầu.</p>
-          <Link to="/courts" className="cd-btn-retry">Về trang tìm sân</Link>
+      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+        {current?.error ? (
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />{current.error}
+          </div>
+        ) : (
+          <p className="muted" aria-busy="true">Đang tải đơn đặt sân...</p>
+        )}
+        <p><Link to="/courts" className="link">Về trang tìm sân</Link></p>
+      </div></main>
+    );
+  }
+
+  if (booking.status && booking.status !== "PENDING_DEPOSIT") {
+    return (
+      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+        <div className="notice notice--warn" role="alert">
+          <Icon name="alert" size={16} />Đơn #{booking.booking_id} không còn ở trạng thái chờ cọc.
         </div>
-      </div>
+        <p><Link to="/courts" className="link">Về trang tìm sân</Link></p>
+      </div></main>
     );
   }
 
   return (
     <DepositFlow
+      key={id}
       bookingId={Number(id)}
       booking={booking}
       priceData={priceData}
@@ -87,57 +133,35 @@ function DepositFlow({ bookingId, booking, priceData, navigate, fetchUser }) {
   // ── Render: đặt cọc thành công ──
   if (depositStatus === "success" && depositResult) {
     return (
-      <div className="cd-page">
-        <div className="cd-booking-area">
-          <div className="cd-booked">
-            <div className="cd-booked-icon">✓</div>
-            <h2 className="cd-booked-title">Đặt cọc thành công!</h2>
-            <p className="cd-booked-sub">Lịch đặt sân đã được xác nhận</p>
+      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+        <BookingSteps at={2} />
+        <div className="success">
+          <div className="success__icon" aria-hidden="true">
+            <svg viewBox="0 0 52 52"><circle className="sc-ring" cx="26" cy="26" r="24" /><path className="sc-check" d="M15.5 27l7 7 14-15" /></svg>
+          </div>
+          <h2>Đặt cọc thành công!</h2>
+          <p className="muted">Lịch đặt sân đã được xác nhận</p>
 
-            <div className="cd-booked-info">
-              <div className="cd-confirm-row">
-                <span>Mã đặt sân</span>
-                <strong>#{depositResult.booking_id}</strong>
-              </div>
-              <div className="cd-confirm-row">
-                <span>Trạng thái</span>
-                <strong style={{ color: "#15803d" }}>Đã đặt cọc</strong>
-              </div>
-              <div className="cd-confirm-row">
-                <span>Tiền cọc đã thanh toán</span>
-                <strong>{fmtVnd(depositResult.deposit_amount_paid)}</strong>
-              </div>
-              <div className="cd-confirm-row">
-                <span>Còn thanh toán tại sân</span>
-                <strong>{fmtVnd(depositResult.remaining_amount_due_at_court)}</strong>
-              </div>
-              <div className="cd-confirm-row">
-                <span>Số dư ví hiện tại</span>
-                <strong style={{ color: "#059669" }}>
-                  {fmtVnd(depositResult.wallet_balance_remaining)}
-                </strong>
-              </div>
-            </div>
+          <div className="card" style={{ marginTop: 24, textAlign: "left" }}>
+            <dl className="kv">
+              <dt>Mã đặt sân</dt><dd className="mono">#{depositResult.booking_id}</dd>
+              <dt>Trạng thái</dt><dd><span className="badge badge--deposited">Đã đặt cọc</span></dd>
+              <dt>Tiền cọc đã thanh toán</dt><dd className="num">{formatVnd(depositResult.deposit_amount_paid)}</dd>
+              <dt>Còn thanh toán tại sân</dt><dd className="num">{formatVnd(depositResult.remaining_amount_due_at_court)}</dd>
+              <dt>Số dư ví hiện tại</dt><dd className="num">{formatVnd(depositResult.wallet_balance_remaining)}</dd>
+            </dl>
+          </div>
 
-            <div className="cd-booked-actions">
-              <button
-                className="cd-btn-book"
-                type="button"
-                onClick={() => navigate("/")}
-              >
-                Về trang chủ
-              </button>
-              <button
-                className="cd-btn-outline-sm"
-                type="button"
-                onClick={() => navigate("/courts")}
-              >
-                Tìm sân khác
-              </button>
-            </div>
+          <div className="row" style={{ justifyContent: "center", marginTop: 20 }}>
+            <button className="btn btn--primary" type="button" onClick={() => navigate("/")}>
+              Về trang chủ
+            </button>
+            <button className="btn" type="button" onClick={() => navigate("/courts")}>
+              Tìm sân khác
+            </button>
           </div>
         </div>
-      </div>
+      </div></main>
     );
   }
 
@@ -145,109 +169,85 @@ function DepositFlow({ bookingId, booking, priceData, navigate, fetchUser }) {
   const depositAmount = booking.deposit_amount_required;
   const totalAmount   = booking.total_amount;
   const remaining     = totalAmount - depositAmount;
+  const facilityName  = priceData?.facility_name ?? booking.facility_name;
 
   return (
-    <div className="cd-page">
-      <div className="cd-breadcrumb">
-        <button
-          className="cd-back-link"
-          style={{ background: "none", border: "none", cursor: "pointer" }}
-          type="button"
-          onClick={() => navigate(-1)}
-        >
-          ← Quay lại
-        </button>
+    <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+      <div className="crumbs">
+        <button className="link" type="button" onClick={() => navigate(-1)}>← Quay lại</button>
       </div>
+      <BookingSteps at={1} />
 
-      <div className="cd-booking-area">
-        <h2 className="cd-section-title">Thanh toán tiền cọc</h2>
+      <div className="card">
+        <h2>Thanh toán tiền cọc</h2>
 
         {/* Thông tin đơn */}
-        <div className="cd-confirm-meta">
-          <div className="cd-confirm-row">
-            <span>Mã đặt sân</span>
-            <strong>#{booking.booking_id}</strong>
-          </div>
-          <div className="cd-confirm-row">
-            <span>Sân</span>
-            <strong>{booking.court_name ?? priceData?.court_name}</strong>
-          </div>
-          {priceData?.facility_name && (
-            <div className="cd-confirm-row">
-              <span>Cơ sở</span>
-              <strong>{priceData.facility_name}</strong>
-            </div>
-          )}
-          <div className="cd-confirm-row">
-            <span>Ngày chơi</span>
-            <strong>{booking.play_date}</strong>
-          </div>
-        </div>
+        <dl className="kv" style={{ marginTop: 16 }}>
+          <dt>Mã đặt sân</dt><dd className="mono">#{booking.booking_id}</dd>
+          <dt>Sân</dt><dd>{booking.court_name ?? priceData?.court_name}</dd>
+          {facilityName && <><dt>Cơ sở</dt><dd>{facilityName}</dd></>}
+          <dt>Ngày chơi</dt><dd>{booking.play_date}</dd>
+        </dl>
+        <hr className="divider" />
 
         {/* Bảng kê tiền */}
-        <div className="cd-confirm-totals" style={{ marginBottom: 16 }}>
-          <div className="cd-confirm-row" style={{ padding: "9px 14px" }}>
-            <span>Tổng tiền</span>
-            <span>{fmtVnd(totalAmount)}</span>
-          </div>
-          <div className="cd-confirm-row cd-confirm-row--deposit" style={{ padding: "9px 14px" }}>
-            <span>Tiền cọc cần thanh toán (30%)</span>
-            <strong>{fmtVnd(depositAmount)}</strong>
-          </div>
-          <div className="cd-confirm-row cd-confirm-row--remain" style={{ padding: "9px 14px" }}>
-            <span>Còn lại thanh toán tại sân</span>
-            <span>{fmtVnd(remaining)}</span>
-          </div>
+        <div className="bill-row">
+          <span>Tổng tiền</span>
+          <span className="num">{formatVnd(totalAmount)}</span>
+        </div>
+        <div className="bill-row">
+          <span>Còn lại thanh toán tại sân</span>
+          <span className="num">{formatVnd(remaining)}</span>
+        </div>
+        <div className="deposit-box">
+          <span>Tiền cọc cần thanh toán (30%)</span>
+          <b>{formatVnd(depositAmount)}</b>
         </div>
 
         {/* Countdown */}
-        <div
-          className={`cd-countdown${isExpired || countdown <= 60 ? " urgent" : ""}`}
-          style={{ marginBottom: 16 }}
-        >
-          <span className="cd-countdown-label">
-            {isExpired ? "Đã hết thời gian giữ chỗ" : "Hết hạn sau"}
-          </span>
-          <span className="cd-countdown-value">
-            {isExpired ? "00:00" : formatCountdown(countdown)}
-          </span>
+        <div className={"timer" + (isExpired || countdown <= 60 ? " urgent" : "")} style={{ margin: "16px 0" }}>
+          <i />
+          {isExpired ? "Đã hết thời gian giữ chỗ" : `Hết hạn sau ${formatCountdown(countdown)}`}
         </div>
 
         {/* Thông báo lỗi */}
         {isExpired && (
-          <div className="cd-booking-error">
-            Thời gian giữ chỗ đã hết. Vui lòng quay lại chọn sân và đặt lại.
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />Thời gian giữ chỗ đã hết. Vui lòng quay lại chọn sân và đặt lại.
           </div>
         )}
         {depositStatus === "error" && depositError && (
-          <div className="cd-booking-error">{depositError}</div>
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />{depositError}
+          </div>
         )}
 
         {/* Nút đặt cọc — khóa khi đang xử lý hoặc đã hết hạn */}
         {!isExpired && (
           <button
-            className="cd-btn-book"
+            className="btn btn--primary btn--block btn--lg"
+            style={{ marginTop: 16 }}
             type="button"
             onClick={handleDeposit}
             disabled={depositStatus === "loading"}
           >
             {depositStatus === "loading"
               ? "Đang xử lý..."
-              : `Xác nhận đặt cọc ${fmtVnd(depositAmount)}`}
+              : `Xác nhận đặt cọc ${formatVnd(depositAmount)}`}
           </button>
         )}
 
         {isExpired && (
           <button
-            className="cd-btn-outline-sm"
+            className="btn btn--block"
             type="button"
             onClick={() => navigate("/courts")}
-            style={{ width: "100%", marginTop: 8 }}
+            style={{ marginTop: 16 }}
           >
             Chọn lại sân
           </button>
         )}
       </div>
-    </div>
+    </div></main>
   );
 }

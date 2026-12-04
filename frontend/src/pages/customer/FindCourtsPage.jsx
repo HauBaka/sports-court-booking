@@ -5,7 +5,9 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { listFacilities } from "../../services/facilityService";
 import { formatVnd } from "../../utils/format";
-import "../../styles/find-courts.css";
+import Icon from "../../components/ui/Icon";
+import Pager from "../../components/ui/Pager";
+import Select from "../../components/ui/Select";
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -65,7 +67,7 @@ export default function FindCourtsPage() {
   const goToPage = (pg) => {
     setPage(pg);
     fetchFacilities(applied, pg);
-    document.querySelector(".fc-main")?.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSearch = () => {
@@ -75,216 +77,161 @@ export default function FindCourtsPage() {
     fetchFacilities(params, 1);
   };
 
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter") handleSearch();
-  };
-
   return (
-    <div className="fc-page">
-      {/* Hero */}
-      <div className="fc-hero">
-        <div className="fc-hero-inner">
-          <h1 className="fc-hero-title">Tìm sân thể thao</h1>
-          <p className="fc-hero-sub">Tìm sân gần bạn, đặt ngay trong vài giây</p>
-        </div>
-      </div>
+    <main className="page">
+      <div className="wrap">
+        <h1 className="sr-only">Tìm sân thể thao</h1>
 
-      {/* Filter bar */}
-      <div className="fc-filter-bar" onKeyDown={handleKeyDown}>
-        <div className="fc-filter-group fc-filter-group--search">
-          <label className="fc-filter-label">Tên cơ sở</label>
-          <div className="fc-search-wrap">
+        {/* Bộ lọc */}
+        <form
+          className="sbar sbar--3"
+          role="search"
+          onSubmit={(e) => { e.preventDefault(); handleSearch(); }}
+        >
+          <div className="sbar__seg sbar__seg--q">
+            <span>Tên cơ sở</span>
             <input
-              className="fc-search-input"
               type="text"
+              aria-label="Tên cơ sở"
               placeholder="Nhập tên sân..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
             {search && (
-              <button className="fc-search-clear" type="button" onClick={() => setSearch("")} title="Xóa">✕</button>
+              <button className="sbar__clear" type="button" aria-label="Xóa tên cơ sở" onClick={() => setSearch("")}>
+                <Icon name="x" size={12} />
+              </button>
             )}
           </div>
-        </div>
 
-        <div className="fc-filter-group">
-          <label className="fc-filter-label">Thành phố</label>
-          <div className="fc-search-wrap">
+          <div className="sbar__seg">
+            <span>Thành phố</span>
             <input
-              className="fc-search-input"
               type="text"
+              aria-label="Thành phố"
               placeholder="VD: Hồ Chí Minh"
               value={city}
               onChange={(e) => setCity(e.target.value)}
             />
             {city && (
-              <button className="fc-search-clear" type="button" onClick={() => setCity("")} title="Xóa">✕</button>
+              <button className="sbar__clear" type="button" aria-label="Xóa thành phố" onClick={() => setCity("")}>
+                <Icon name="x" size={12} />
+              </button>
             )}
           </div>
-        </div>
 
-        <div className="fc-filter-group">
-          <label className="fc-filter-label">Môn thể thao</label>
-          <select
-            className="fc-select"
-            value={sportId}
-            onChange={(e) => setSportId(e.target.value === "" ? "" : Number(e.target.value))}
-          >
-            {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </div>
+          <div className="sbar__seg">
+            <span>Môn thể thao</span>
+            <Select
+              className="sbar__sel"
+              aria-label="Môn thể thao"
+              value={sportId}
+              onChange={(e) => setSportId(e.target.value === "" ? "" : Number(e.target.value))}
+            >
+              {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select>
+          </div>
 
-        <div className="fc-filter-action">
-          <label className="fc-filter-label">&nbsp;</label>
-          <button className="fc-btn-search" type="button" onClick={handleSearch}>
-            Tìm sân
+          <button className="sbar__go" type="submit">
+            <Icon name="search" size={18} />Tìm sân
           </button>
-        </div>
-      </div>
+        </form>
 
-      {/* Body: danh sách + bản đồ */}
-      <div className="fc-body">
+        {status === "ready" && (
+          <div className="result-bar">
+            <span className="muted small">
+              <strong>{total}</strong> sân phù hợp
+              {totalPages > 1 && <> · Trang {page}/{totalPages}</>}
+            </span>
+          </div>
+        )}
 
-        {/* Cột trái */}
-        <div className="fc-main">
-          {status === "loading" && (
-            <div className="fc-state-box">
-              <div className="fc-spinner" />
-              <p>Đang tải danh sách sân...</p>
-            </div>
-          )}
-
-          {status === "error" && (
-            <div className="fc-state-box">
-              <p className="fc-error-msg">{errorMsg}</p>
-              <button className="fc-btn-search" type="button" onClick={() => fetchFacilities(applied, page)}>
-                Thử lại
-              </button>
-            </div>
-          )}
-
-          {status === "ready" && (
-            <>
-              {/* Result bar: chỉ còn số kết quả */}
-              <div className="fc-result-bar">
-                <span className="fc-result-count">
-                  <strong>{total}</strong> sân phù hợp
-                  {totalPages > 1 && (
-                    <span className="fc-result-page"> · Trang {page}/{totalPages}</span>
-                  )}
-                </span>
+        {/* Danh sách + bản đồ */}
+        <div className="split split--search">
+          <div className="results">
+            {status === "loading" && (
+              <div className="fac-grid" aria-busy="true" aria-label="Đang tải danh sách sân">
+                {[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 150 }} />)}
               </div>
+            )}
 
-              {items.length === 0 ? (
-                <div className="fc-empty">
-                  <div className="fc-empty-icon">🏟️</div>
-                  <p>Chưa có cơ sở nào.</p>
+            {status === "error" && (
+              <div className="notice notice--danger" role="alert">
+                <Icon name="alert" size={16} />
+                <span>{errorMsg}</span>
+                <button className="btn btn--sm" type="button" onClick={() => fetchFacilities(applied, page)}>
+                  Thử lại
+                </button>
+              </div>
+            )}
+
+            {status === "ready" && items.length === 0 && (
+              <div className="empty">
+                <p>Chưa có cơ sở nào.</p>
+              </div>
+            )}
+
+            {status === "ready" && items.length > 0 && (
+              <>
+                <div className="fac-grid">
+                  {items.map((facility) => <FacilityCard key={facility.id} facility={facility} />)}
                 </div>
-              ) : (
-                <ul className="fc-list">
-                  {items.map((facility, idx) => (
-                    <CourtCard
-                      key={facility.id}
-                      facility={facility}
-                      index={(page - 1) * PAGE_LIMIT + idx}
-                    />
-                  ))}
-                </ul>
-              )}
+                {/* Pager đếm trang từ 0, API đếm từ 1 */}
+                <Pager
+                  page={page - 1}
+                  pages={totalPages}
+                  size={PAGE_LIMIT}
+                  total={total}
+                  onPage={(n) => goToPage(n + 1)}
+                />
+              </>
+            )}
+          </div>
 
-              {/* Phân trang */}
-              {totalPages > 1 && (
-                <div className="fc-pagination">
-                  <button
-                    className="fc-page-btn"
-                    type="button"
-                    disabled={page <= 1}
-                    onClick={() => goToPage(page - 1)}
-                  >
-                    ← Trang trước
-                  </button>
-                  <span className="fc-page-info">{page} / {totalPages}</span>
-                  <button
-                    className="fc-page-btn"
-                    type="button"
-                    disabled={page >= totalPages}
-                    onClick={() => goToPage(page + 1)}
-                  >
-                    Trang sau →
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+          <div className="map">
+            <FacilitiesMap facilities={items} />
+          </div>
         </div>
-
-        {/* Cột phải: bản đồ */}
-        <div className="fc-map-col">
-          <FacilitiesMap facilities={items} />
-        </div>
-
       </div>
-    </div>
+    </main>
   );
 }
 
 // ─────────────────────────────────────────────────────────────────
 //  Card sân
 // ─────────────────────────────────────────────────────────────────
-function CourtCard({ facility, index }) {
+function FacilityCard({ facility }) {
   const address  = [facility.district, facility.city].filter(Boolean).join(", ");
   const hasPrice = facility.min_price != null;
 
   return (
-    <li className="fc-card">
-      <div className="fc-card-img">
-        <div className="fc-card-img-placeholder">
-          <span className="fc-placeholder-icon">🏟️</span>
-        </div>
-        <span className="fc-card-index">#{index + 1}</span>
-      </div>
-
-      <div className="fc-card-body">
-        <div className="fc-card-top">
-          <div>
-            <h2 className="fc-card-name">{facility.name}</h2>
-            <p className="fc-card-address">{address || facility.address}</p>
-          </div>
+    <Link className="card fac fac--noimg" to={`/courts/${facility.id}`}>
+      <div className="fac__body">
+        <h3>{facility.name}</h3>
+        <div className="fac__addr small ink2">
+          <Icon name="pin" size={14} />{address || facility.address}
         </div>
 
-        <div className="fc-card-tags">
-          {facility.total_courts != null && (
-            <span className="fc-tag fc-tag-courts">{facility.total_courts} sân</span>
-          )}
-          {facility.city && (
-            <span className="fc-tag fc-tag-courts">{facility.city}</span>
-          )}
-        </div>
-
-        <div className="fc-card-footer">
-          <div className="fc-card-price">
+        <div className="fac__foot">
+          <div className="price">
             {hasPrice ? (
               <>
-                <span className="fc-price-label">Từ</span>
-                <span className="fc-price-value">{formatVnd(facility.min_price)}</span>
+                {formatVnd(facility.min_price)}
                 {facility.max_price != null && facility.max_price !== facility.min_price && (
-                  <>
-                    <span className="fc-price-sep">–</span>
-                    <span className="fc-price-max">{formatVnd(facility.max_price)}</span>
-                  </>
+                  <> – {formatVnd(facility.max_price)}</>
                 )}
-                <span className="fc-price-unit">/giờ</span>
+                <small>/giờ</small>
               </>
             ) : (
-              <span className="fc-price-na">Liên hệ để biết giá</span>
+              <small>Liên hệ để biết giá</small>
             )}
           </div>
-          <Link className="fc-btn-detail" to={`/courts/${facility.id}`}>
-            Xem chi tiết
-          </Link>
+          {facility.total_courts != null && (
+            <span className="badge badge--deposited">{facility.total_courts} sân</span>
+          )}
         </div>
       </div>
-    </li>
+    </Link>
   );
 }
 
@@ -304,7 +251,7 @@ function FacilitiesMap({ facilities }) {
     : DEFAULT_CENTER;
 
   return (
-    <MapContainer center={center} zoom={DEFAULT_ZOOM} className="fc-map" key={center.join(",")}>
+    <MapContainer center={center} zoom={DEFAULT_ZOOM} key={center.join(",")}>
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
@@ -312,13 +259,13 @@ function FacilitiesMap({ facilities }) {
       {pinned.map((f) => (
         <Marker key={f.id} position={[f.latitude, f.longitude]}>
           <Popup>
-            <div className="fc-map-popup">
-              <strong className="fc-map-popup-name">{f.name}</strong>
-              <p className="fc-map-popup-addr">{f.address}</p>
+            <div>
+              <strong>{f.name}</strong>
+              <p>{f.address}</p>
               {[f.district, f.city].filter(Boolean).length > 0 && (
-                <p className="fc-map-popup-addr">{[f.district, f.city].filter(Boolean).join(", ")}</p>
+                <p>{[f.district, f.city].filter(Boolean).join(", ")}</p>
               )}
-              <a className="fc-map-popup-link" href={`/courts/${f.id}`}>Xem chi tiết →</a>
+              <a className="link" href={`/courts/${f.id}`}>Xem chi tiết →</a>
             </div>
           </Popup>
         </Marker>
