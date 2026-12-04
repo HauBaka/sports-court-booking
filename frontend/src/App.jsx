@@ -27,6 +27,7 @@ import FacilityCreatePage from "./pages/owner/FacilityCreatePage";
 import FacilityDetailPage from "./pages/owner/FacilityDetailPage";
 import CourtDetailPage from "./pages/owner/CourtDetailPage";
 import CourtEditPage from "./pages/owner/CourtEditPage";
+import OwnerBookingsPage from "./pages/owner/OwnerBookingsPage";
 import FindCourtsPage from "./pages/customer/FindCourtsPage";
 import CustomerCourtDetailPage from "./pages/customer/CourtDetailPage";
 import BookingConfirmPage from "./pages/customer/BookingConfirmPage";
@@ -55,6 +56,7 @@ export default function App() {
                 <Route path="owner/facilities/:id" element={<FacilityDetailPage />} />
                 <Route path="owner/courts/:courtId" element={<CourtDetailPage />} />
                 <Route path="owner/courts/:courtId/edit" element={<CourtEditPage />} />
+                <Route path="owner/bookings" element={<OwnerBookingsPage />} />
                 <Route path="owner/pricing" element={<OwnerPricingPage />} />
                 <Route path="owner/wallet" element={<OwnerWalletPage />} />
               </Route>
