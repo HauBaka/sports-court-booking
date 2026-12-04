@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Field from "./Field";
+import Select from "./ui/Select";
 import { getHolidays, getPricingRules, savePricingRules } from "../services/pricingService";
 import "../styles/facility.css";
 import "../styles/pricing.css";
@@ -268,16 +269,15 @@ export default function PricingRulesSection({ facilityId }) {
 
                 {/* Loại */}
                 <Field label="Loại quy tắc" htmlFor={`rule_type_${index}`}>
-                  <select
+                  <Select
                     id={`rule_type_${index}`}
-                    className="input"
                     value={rule.rule_type}
                     onChange={(e) => updateRule(rule._key, "rule_type", e.target.value)}
                   >
                     {RULE_TYPES.map((t) => (
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
 
                 {/* Hệ số */}
@@ -325,9 +325,9 @@ export default function PricingRulesSection({ facilityId }) {
                 {/* WEEKEND: day_of_week */}
                 {rule.rule_type === "WEEKEND" && (
                   <Field label="Thứ trong tuần" htmlFor={`rule_dow_${index}`} error={fieldErr(index, "day_of_week")}>
-                    <select
+                    <Select
                       id={`rule_dow_${index}`}
-                      className={`input${fieldErr(index, "day_of_week") ? " invalid" : ""}`}
+                      aria-invalid={!!fieldErr(index, "day_of_week")}
                       value={rule.day_of_week}
                       onChange={(e) => updateRule(rule._key, "day_of_week", e.target.value)}
                     >
@@ -335,27 +335,25 @@ export default function PricingRulesSection({ facilityId }) {
                       {DAY_OF_WEEK_OPTIONS.map((d) => (
                         <option key={d.value} value={d.value}>{d.label}</option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
                 )}
 
                 {/* HOLIDAY: holiday_id */}
                 {rule.rule_type === "HOLIDAY" && (
                   <Field label="Ngày lễ" htmlFor={`rule_hol_${index}`} error={fieldErr(index, "holiday_id")}>
-                    <select
+                    <Select
                       id={`rule_hol_${index}`}
-                      className={`input${fieldErr(index, "holiday_id") ? " invalid" : ""}`}
+                      aria-invalid={!!fieldErr(index, "holiday_id")}
                       value={rule.holiday_id}
                       onChange={(e) => updateRule(rule._key, "holiday_id", e.target.value)}
                       disabled={loadingHolidays}
                     >
                       <option value="">-- Chọn ngày lễ --</option>
                       {holidays.map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name} ({h.holiday_date})
-                        </option>
+                        <option key={h.id} value={h.id}>{`${h.name} (${h.holiday_date})`}</option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
                 )}
               </div>

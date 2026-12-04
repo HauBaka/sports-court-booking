@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { createFacility } from "../../services/facilityService";
 import { EMPTY_FORM, toFacilityPayload, validateFacility } from "../../utils/facilityForm";
 import Icon from "../../components/ui/Icon";
+import Select from "../../components/ui/Select";
 
 const HOURS = Array.from({ length: 24 }, (_, h) =>
   `${String(h).padStart(2, "0")}:00`
@@ -181,22 +182,22 @@ export default function FacilityCreatePage() {
               <div className="grid-2" style={{ gap:12, marginTop:12 }}>
                 <div className="field">
                   <label htmlFor="fc-open">Giờ mở cửa</label>
-                  <select id="fc-open" className="select mono"
+                  <Select id="fc-open" className="select mono"
                     value={form.open_time} onChange={set("open_time")}
                     aria-invalid={!!errors.open_time}>
                     <option value="">-- Chọn giờ --</option>
                     {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-                  </select>
+                  </Select>
                   {errors.open_time && <span className="field__err">{errors.open_time}</span>}
                 </div>
                 <div className="field">
                   <label htmlFor="fc-close">Giờ đóng cửa</label>
-                  <select id="fc-close" className="select mono"
+                  <Select id="fc-close" className="select mono"
                     value={form.close_time} onChange={set("close_time")}
                     aria-invalid={!!errors.close_time}>
                     <option value="">-- Chọn giờ --</option>
                     {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-                  </select>
+                  </Select>
                   {errors.close_time && <span className="field__err">{errors.close_time}</span>}
                 </div>
               </div>

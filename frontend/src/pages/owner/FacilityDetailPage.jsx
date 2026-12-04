@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams } from "rea
 import { createCourt, getFacility } from "../../services/facilityService";
 import { formatTime } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
+import Select from "../../components/ui/Select";
 import Modal from "../../components/ui/Modal";
 import api from "../../services/api";
 
@@ -262,15 +263,15 @@ export default function FacilityDetailPage() {
             <div className="grid-2" style={{ gap:12, marginTop:12 }}>
               <div className="field">
                 <label htmlFor="fe-open">Mở</label>
-                <select id="fe-open" className="select mono" value={form.open_time} onChange={setF("open_time")} disabled>
+                <Select id="fe-open" className="select mono" value={form.open_time} onChange={setF("open_time")} disabled>
                   {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-                </select>
+                </Select>
               </div>
               <div className="field">
                 <label htmlFor="fe-close">Đóng</label>
-                <select id="fe-close" className="select mono" value={form.close_time} onChange={setF("close_time")} disabled>
+                <Select id="fe-close" className="select mono" value={form.close_time} onChange={setF("close_time")} disabled>
                   {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-                </select>
+                </Select>
               </div>
             </div>
           </section>
@@ -376,13 +377,13 @@ export default function FacilityDetailPage() {
             {/* Môn */}
             <div className="field">
               <label htmlFor="cn-sport">Môn</label>
-              <select id="cn-sport" className="select"
+              <Select id="cn-sport" className="select"
                 value={courtForm.sport_id}
                 onChange={(e) => setCourtForm((f) => ({ ...f, sport_id: e.target.value }))}
                 aria-invalid={!!courtErrors.sport_id}>
                 <option value="">Chọn môn</option>
                 {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
+              </Select>
               {courtErrors.sport_id && <span className="field__err">{courtErrors.sport_id}</span>}
             </div>
 
@@ -412,26 +413,26 @@ export default function FacilityDetailPage() {
             {/* Giờ mở */}
             <div className="field">
               <label htmlFor="cn-open">Mở</label>
-              <select id="cn-open" className="select mono"
+              <Select id="cn-open" className="select mono"
                 value={courtForm.open_time}
                 onChange={(e) => setCourtForm((f) => ({ ...f, open_time: e.target.value }))}
                 aria-invalid={!!courtErrors.open_time}>
                 <option value="">Chọn</option>
                 {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </select>
+              </Select>
               {courtErrors.open_time && <span className="field__err">{courtErrors.open_time}</span>}
             </div>
 
             {/* Giờ đóng */}
             <div className="field">
               <label htmlFor="cn-close">Đóng</label>
-              <select id="cn-close" className="select mono"
+              <Select id="cn-close" className="select mono"
                 value={courtForm.close_time}
                 onChange={(e) => setCourtForm((f) => ({ ...f, close_time: e.target.value }))}
                 aria-invalid={!!courtErrors.close_time}>
                 <option value="">Chọn</option>
                 {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </select>
+              </Select>
               {courtErrors.close_time && <span className="field__err">{courtErrors.close_time}</span>}
             </div>
 
@@ -482,9 +483,9 @@ export default function FacilityDetailPage() {
             {/* Môn — read only */}
             <div className="field">
               <label>Môn</label>
-              <select className="select" value={editForm.sport_id} disabled>
+              <Select className="select" value={editForm.sport_id} disabled>
                 {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
+              </Select>
             </div>
 
             {/* Mặt sân — read only */}
@@ -510,24 +511,24 @@ export default function FacilityDetailPage() {
             {/* Giờ mở */}
             <div className="field">
               <label htmlFor="ed-open">Mở</label>
-              <select id="ed-open" className="select mono"
+              <Select id="ed-open" className="select mono"
                 value={editForm.open_time}
                 onChange={(e) => setEditForm((f) => ({ ...f, open_time: e.target.value }))}
                 aria-invalid={!!editErrors.open_time}>
                 {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </select>
+              </Select>
               {editErrors.open_time && <span className="field__err">{editErrors.open_time}</span>}
             </div>
 
             {/* Giờ đóng */}
             <div className="field">
               <label htmlFor="ed-close">Đóng</label>
-              <select id="ed-close" className="select mono"
+              <Select id="ed-close" className="select mono"
                 value={editForm.close_time}
                 onChange={(e) => setEditForm((f) => ({ ...f, close_time: e.target.value }))}
                 aria-invalid={!!editErrors.close_time}>
                 {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </select>
+              </Select>
               {editErrors.close_time && <span className="field__err">{editErrors.close_time}</span>}
             </div>
           </div>
