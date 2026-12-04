@@ -81,6 +81,11 @@ function UserMenu() {
             Hồ sơ <Icon name="user" size={16} />
           </Link>
           {role === "customer" && (
+            <Link to="/bookings" onClick={() => setOpen(false)}>
+              Lịch đặt của tôi <Icon name="list" size={16} />
+            </Link>
+          )}
+          {role === "customer" && (
             <Link to="/wallet" onClick={() => setOpen(false)}>
               Ví và giao dịch <Icon name="wallet" size={16} />
             </Link>
@@ -129,6 +134,7 @@ export default function CustomerLayout() {
             aria-label="Chính"
           >
             {(!user || role === "customer" || role === "owner") && <NavLink to="/courts">Tìm sân</NavLink>}
+            {role === "customer" && <NavLink to="/bookings">Lịch đặt</NavLink>}
             {(!user || role === "customer" || role === "owner") && <NavLink to="/wallet">Ví</NavLink>}
           </nav>
 
@@ -183,6 +189,7 @@ export default function CustomerLayout() {
       <nav className="tabbar" aria-label="Chính">
         {[
           ...((!user || role === "customer" || role === "owner") ? [["/courts", "search", "Tìm sân"]] : []),
+          ...((role === "customer") ? [["/bookings", "calendar", "Lịch đặt"]] : []),
           ...((!user || role === "customer" || role === "owner") ? [["/wallet", "wallet", "Ví"]] : []),
         ].map(([to, ic, label]) => (
           <NavLink key={to} to={to}>

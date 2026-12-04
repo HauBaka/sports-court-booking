@@ -27,9 +27,10 @@ const SIDE = {
   owner: {
     title: "Quản lý sân",
     items: [
-      { to: "/owner/facilities", end: true, icon: "home",   label: "Cơ sở của tôi" },
-      { to: "/owner/pricing",              icon: "tag",    label: "Bảng giá và hệ số" },
-      { to: "/owner/wallet",                   icon: "wallet", label: "Ví chủ sân" },
+      { to: "/owner/facilities", end: true, icon: "home",     label: "Cơ sở của tôi" },
+      { to: "/owner/bookings",             icon: "calendar", label: "Lịch đặt theo ngày" },
+      { to: "/owner/pricing",              icon: "tag",      label: "Bảng giá và hệ số" },
+      { to: "/owner/wallet",               icon: "wallet",   label: "Ví chủ sân" },
     ],
     customerItems: [
       { to: "/courts", icon: "search", label: "Tìm sân" },

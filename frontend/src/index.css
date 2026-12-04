@@ -176,7 +176,7 @@ a.card:hover, .card--link:hover { transform: translateY(-2px); box-shadow: var(-
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge--pending { background: var(--warn-soft); color: var(--warn); }
 .badge--deposited { background: var(--accent-soft); color: var(--accent); }
-.badge--completed { background: var(--info-soft); color: var(--info); }
+.badge--completed { background: var(--info-soft); color: var(--info); font-size: 11px; padding: 3px 8px; }
 .badge--cancelled { background: var(--surface-3); color: var(--muted); }
 .badge--danger { background: var(--danger-soft); color: var(--danger); }
 .tag { display: inline-flex; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
