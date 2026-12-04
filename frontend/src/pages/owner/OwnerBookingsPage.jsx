@@ -16,7 +16,7 @@ const STATUS_FILTERS = [
   { key: "ALL",             label: "Tất cả" },
   { key: "PENDING_DEPOSIT", label: "Chờ đặt cọc" },
   { key: "DEPOSITED",       label: "Đã đặt cọc" },
-  { key: "COMPLETED",       label: "Đã hoàn tất" },
+  { key: "COMPLETED",       label: "Đã thanh toán hoàn tất" },
   { key: "CANCELLED",       label: "Đã hủy" },
 ];
 
@@ -197,7 +197,7 @@ function BookingDetailModal({ booking, onClose, onComplete }) {
         <p className="small muted obk-modal__hint">Xác nhận được khi đến giờ chơi.</p>
       )}
       {doneMsg && (
-        <p className={`small obk-modal__done${doneMsg.startsWith("Đã") ? " obk-modal__done--ok" : " obk-modal__done--err"}`}>
+        <p className={`small obk-modal__done${booking.status === "COMPLETED" ? " obk-modal__done--ok" : " obk-modal__done--err"}`}>
           {doneMsg}
         </p>
       )}
@@ -217,17 +217,17 @@ function BookingRow({ booking, onOpen }) {
     <tr
       className={"obk-row" + (isCancelled ? " obk-row--cancelled" : "") + (isCompleted ? " obk-row--completed" : "")}
       onClick={() => onOpen(booking)}
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-          e.preventDefault();
-          onOpen(booking);
-        }
-      }}
-      role="button"
-      aria-label={`Xem đơn #${booking.id}`}
     >
-      <td className="mono obk-cell--id">#{booking.id}</td>
+      <td className="mono obk-cell--id">
+        <button
+          type="button"
+          className="obk-id-link"
+          onClick={(e) => { e.stopPropagation(); onOpen(booking); }}
+          aria-label={`Xem đơn #${booking.id}`}
+        >
+          #{booking.id}
+        </button>
+      </td>
       <td className="mono obk-cell--time">{range || "—"}</td>
       <td>{booking.court_name}</td>
       <td>
@@ -385,7 +385,7 @@ export default function OwnerBookingsPage() {
         if (cancelled) return;
         const data = res.data ?? [];
         setBookings(data);
-        setTruncated(data.length === BOOKINGS_LIMIT);
+        setTruncated((res.meta?.total ?? data.length) > BOOKINGS_LIMIT);
         setPageState("ready");
       })
       .catch((err) => {

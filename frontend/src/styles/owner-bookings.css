@@ -24,7 +24,7 @@
   gap: 0;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-2);
   background: var(--surface);
 }
 
@@ -40,7 +40,7 @@
 }
 
 .obk-day-nav button:hover {
-  background: var(--hover);
+  background: var(--surface-2);
 }
 
 .obk-day-label {
@@ -49,12 +49,12 @@
   white-space: nowrap;
   min-width: 150px;
   justify-content: center;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--line-2);
+  border-right: 1px solid var(--line-2);
 }
 
 .obk-day-label.on {
-  color: var(--primary);
+  color: var(--accent);
 }
 
 .obk-date-input {
@@ -78,7 +78,7 @@
   min-width: 140px;
   padding: 14px 16px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-2);
   border-radius: 10px;
   display: flex;
   flex-direction: column;
@@ -104,7 +104,7 @@
   gap: 6px;
   padding: 6px 14px;
   border-radius: 20px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-2);
   background: var(--surface);
   font-size: 0.82rem;
   cursor: pointer;
@@ -114,13 +114,13 @@
 }
 
 .obk-chip:hover {
-  background: var(--hover);
+  background: var(--surface-2);
 }
 
 .obk-chip.on {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .obk-chip__count {
@@ -145,7 +145,7 @@
 
 .obk-group {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line-2);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -158,8 +158,8 @@
   margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-raised, var(--surface));
+  border-bottom: 1px solid var(--line-2);
+  background: var(--surface-2);
 }
 
 .obk-group__count {
@@ -188,15 +188,15 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--ink2, var(--muted));
-  background: var(--surface-raised, var(--surface));
-  border-bottom: 1px solid var(--border);
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line-2);
   white-space: nowrap;
 }
 
 .obk-table td {
   padding: 11px 14px;
-  border-bottom: 1px solid var(--border-subtle, var(--border));
+  border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
 
@@ -211,11 +211,11 @@
 }
 
 .obk-row:hover {
-  background: var(--hover);
+  background: var(--surface-2);
 }
 
 .obk-row:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -226,9 +226,12 @@
 
 /* Columns */
 .obk-cell--id     { white-space: nowrap; color: var(--muted); font-size: 0.82rem; }
+.obk-id-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.obk-id-link:hover { text-decoration: underline; }
+.obk-id-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .obk-cell--time   { white-space: nowrap; }
-.obk-cell--price  { text-align: right; }
-.obk-cell--deposit { text-align: right; }
+.obk-cell--price  { text-align: right; white-space: nowrap; }
+.obk-cell--deposit { text-align: right; white-space: nowrap; }
 
 /* Thông tin khách hàng */
 .obk-customer {
@@ -242,7 +245,7 @@
 }
 
 .obk-phone {
-  color: var(--primary);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -260,7 +263,7 @@
   display: inline-block;
   height: 13px;
   border-radius: 6px;
-  background: var(--skel, #e8e8e8);
+  background: var(--surface-3);
   animation: obk-pulse 1.4s ease-in-out infinite;
 }
 
@@ -280,8 +283,8 @@
 .obk-spinner {
   width: 28px;
   height: 28px;
-  border: 3px solid var(--border);
-  border-top-color: var(--primary);
+  border: 3px solid var(--line-2);
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: obk-spin 0.7s linear infinite;
   display: inline-block;
@@ -397,7 +400,7 @@
   font-weight: 500;
 }
 
-.obk-modal__done--ok  { color: var(--primary); }
+.obk-modal__done--ok  { color: var(--accent); }
 .obk-modal__done--err { color: var(--danger, #e53e3e); }
 
 /* ── Toast ──────────────────────────────────────────────────────────────── */
