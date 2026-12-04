@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { listMyFacilities } from "../../services/facilityService";
 import { getHolidays, getPricingRules, savePricingRules } from "../../services/pricingService";
 import Icon from "../../components/ui/Icon";
+import Select from "../../components/ui/Select";
 
 /* ── Constants ─────────────────────────────────────────────────── */
 const RULE_TYPES = [
@@ -121,10 +122,10 @@ export default function OwnerPricingPage() {
         <h1>Bảng giá và hệ số</h1>
         <div className="row" style={{ "--gap":"10px" }}>
           {/* Dropdown chọn cơ sở */}
-          <select className="select" style={{ width:240 }}
+          <Select className="select" style={{ width:240 }}
             value={facId ?? ""} onChange={(e) => setFacId(Number(e.target.value))}>
             {facilities.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
+          </Select>
           <button className="btn btn--primary" type="submit" disabled={saving}>
             {saving ? "Đang lưu…" : "Lưu bảng giá"}
           </button>
@@ -153,25 +154,25 @@ export default function OwnerPricingPage() {
           <ul className="rules">
             {rules.map((r) => (
               <li key={r._key} className="rule">
-                <select className="select select--sm" value={r.rule_type}
+                <Select className="select select--sm" value={r.rule_type}
                   onChange={(e) => upd(r._key, "rule_type", e.target.value)}>
                   {RULE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
+                </Select>
 
                 <div className="rule__when">
                   {r.rule_type === "PEAK_HOUR" && (
                     <>
-                      <select className="select select--sm mono" style={{ width:88 }}
+                      <Select className="select select--sm mono" style={{ width:88 }}
                         value={r.start_time}
                         onChange={(e) => upd(r._key, "start_time", e.target.value)}>
                         {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
-                      </select>
+                      </Select>
                       <span className="muted">–</span>
-                      <select className="select select--sm mono" style={{ width:88 }}
+                      <Select className="select select--sm mono" style={{ width:88 }}
                         value={r.end_time}
                         onChange={(e) => upd(r._key, "end_time", e.target.value)}>
                         {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
-                      </select>
+                      </Select>
                     </>
                   )}
                   {r.rule_type === "WEEKEND" && (

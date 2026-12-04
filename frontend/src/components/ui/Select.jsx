@@ -80,6 +80,8 @@ export default function Select({ value, onChange, children, className = "select"
       e.preventDefault();
       open ? pick(opts[hi]) : show();
     } else if (e.key === "Escape" || e.key === "Tab") {
+      // Escape khi đang mở chỉ đóng danh sách, không để Modal bên ngoài đóng theo.
+      if (open && e.key === "Escape") e.stopPropagation();
       setPos(null);
     } else if (e.key.length === 1) {
       const i = opts.findIndex((o) =>
