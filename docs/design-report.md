@@ -530,7 +530,7 @@ Cột Ràng buộc dùng ký hiệu: PK là khóa chính, FK là khóa ngoại, 
 
 # 5 Thiết kế giao diện
 
-Wireframe 17 màn hình `P01` đến `P17` nằm ở mục 5 của tài liệu phân tích (PA02). Từ wireframe, nhóm làm bản mẫu giao diện hoàn chỉnh `docs/ui-prototype`: một app React chạy bằng dữ liệu mẫu, không gọi API. Giao diện thật trong `frontend/` lấy bố cục, thành phần và CSS từ bản mẫu này (SCB-243), còn dữ liệu và số tiền lấy từ API. Ảnh ở mục 5.3 chụp từ giao diện thật ngày 05/12/2026, chạy với dữ liệu seed, gồm các PR giao diện SCB-247, SCB-266, SCB-274 và SCB-227 sắp merge vào `dev`.
+Wireframe 17 màn hình `P01` đến `P17` nằm ở mục 5 của tài liệu phân tích (PA02). Từ wireframe, nhóm làm bản mẫu giao diện hoàn chỉnh `docs/ui-prototype`: một app React chạy bằng dữ liệu mẫu, không gọi API. Giao diện thật trong `frontend/` lấy bố cục, thành phần và CSS từ bản mẫu này (SCB-243), còn dữ liệu và số tiền lấy từ API. Ảnh ở mục 5.3 chụp từ giao diện thật, chạy với dữ liệu seed.
 
 #### 5.1 Luồng màn hình
 
@@ -633,7 +633,7 @@ Chủ bài nhận hoặc từ chối từng người đăng ký. Đủ số ngư
 
 #### 5.4 Màn hình và đường dẫn
 
-Bản mẫu có một số phần chưa có API, ví dụ biểu đồ số dư, ảnh và đánh giá cơ sở. Giao diện thật không làm các phần này. Đường dẫn lấy theo `frontend/` ngày 05/12/2026, gồm các PR giao diện nêu ở đầu mục 5.
+Bản mẫu có một số phần chưa có API, ví dụ biểu đồ số dư, ảnh và đánh giá cơ sở. Giao diện thật không làm các phần này.
 
 | Mã | Màn hình | Đường dẫn | Trạng thái |
 | --- | --- | --- | --- |
