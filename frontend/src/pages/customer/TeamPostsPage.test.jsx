@@ -16,9 +16,9 @@ const post = (over = {}) => ({
   players_needed: 2, accepted_count: 0, ...over,
 });
 
-const show = async (p, { token = true, user = { id: 1 } } = {}) => {
+const show = async (p, { token = true, user = { id: 1 }, role = "customer" } = {}) => {
   if (token) localStorage.setItem("access_token", "x");
-  useRole.mockReturnValue({ role: "customer" });
+  useRole.mockReturnValue({ role });
   useUser.mockReturnValue({ user });
   listTeamPosts.mockResolvedValue({ data: [p], meta: { total: 1, total_pages: 1 } });
   render(<MemoryRouter><TeamPostsPage /></MemoryRouter>);
@@ -48,5 +48,15 @@ describe("TeamPostsPage - nút trên thẻ", () => {
   it("bài còn hạn thì nút Xin tham gia dùng được", async () => {
     await show(post());
     expect(screen.getByRole("button", { name: "Xin tham gia" }).disabled).toBe(false);
+  });
+
+  it("owner cũng thấy nút Xin tham gia", async () => {
+    await show(post(), { role: "owner" });
+    expect(screen.getByRole("button", { name: "Xin tham gia" })).toBeTruthy();
+  });
+
+  it("admin không thấy nút Xin tham gia", async () => {
+    await show(post(), { role: "admin" });
+    expect(screen.queryByRole("button", { name: "Xin tham gia" })).toBeNull();
   });
 });

@@ -4,9 +4,11 @@ import Empty from "../Empty";
 import { Select } from "../ui";
 import { listBookings } from "../../services/bookingService";
 import { createTeamPost } from "../../services/teamPostService";
+import { useUser } from "../../context/UserContext";
 import { formatDate, formatHour, hasStarted } from "../../utils/teamPost";
 
 export default function CreatePostForm({ onCreated }) {
+  const { user } = useUser();
   const [bookings, setBookings] = useState(null); // null = đang tải
   const [bookingId, setBookingId] = useState("");
   const [title, setTitle] = useState("");
@@ -15,15 +17,17 @@ export default function CreatePostForm({ onCreated }) {
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    if (!user) return;
     listBookings({ status: "DEPOSITED", limit: 100 })
       .then((res) => {
-        // 6.2 chỉ nhận đơn chưa tới giờ chơi
-        const list = res.data.filter((b) => !hasStarted(b.start_at));
+        // 6.2 chỉ nhận đơn của chính người gọi và chưa tới giờ chơi
+        // (owner gọi 3.5 còn nhận cả đơn của khách tại cơ sở mình)
+        const list = res.data.filter((b) => b.user_id === user.id && !hasStarted(b.start_at));
         setBookings(list);
         if (list.length) setBookingId(String(list[0].id));
       })
       .catch((err) => { setBookings([]); setError(err.message); });
-  }, []);
+  }, [user]);
 
   const submit = async (e) => {
     e.preventDefault();

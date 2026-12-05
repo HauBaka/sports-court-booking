@@ -58,7 +58,7 @@ export default function TeamPostsPage() {
           Xin tham gia
         </Link>
       );
-    if (role !== "customer") return null; // 6.3 chỉ cho customer
+    if (role !== "customer" && role !== "owner") return null; // 6.3 cho customer và owner, admin không dùng ghép đội
     if (!user) return null; // chưa biết bài có phải của mình không
     if (p.user_id === user.id)
       return <button className="btn btn--sm" onClick={() => changeView("mine")}>Bài của bạn</button>;

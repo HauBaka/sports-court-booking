@@ -27,11 +27,14 @@ import FacilityCreatePage from "./pages/owner/FacilityCreatePage";
 import FacilityDetailPage from "./pages/owner/FacilityDetailPage";
 import CourtDetailPage from "./pages/owner/CourtDetailPage";
 import CourtEditPage from "./pages/owner/CourtEditPage";
+import OwnerBookingsPage from "./pages/owner/OwnerBookingsPage";
 import FindCourtsPage from "./pages/customer/FindCourtsPage";
 import CustomerCourtDetailPage from "./pages/customer/CourtDetailPage";
 import BookingConfirmPage from "./pages/customer/BookingConfirmPage";
 import DepositPage from "./pages/customer/DepositPage";
 import TeamPostsPage from "./pages/customer/TeamPostsPage";
+import MyBookingsPage from "./pages/customer/MyBookingsPage";
+import BookingDetailPage from "./pages/customer/BookingDetailPage";
 
 export default function App() {
   return (
@@ -54,6 +57,7 @@ export default function App() {
                 <Route path="owner/facilities/:id" element={<FacilityDetailPage />} />
                 <Route path="owner/courts/:courtId" element={<CourtDetailPage />} />
                 <Route path="owner/courts/:courtId/edit" element={<CourtEditPage />} />
+                <Route path="owner/bookings" element={<OwnerBookingsPage />} />
                 <Route path="owner/pricing" element={<OwnerPricingPage />} />
                 <Route path="owner/wallet" element={<OwnerWalletPage />} />
               </Route>
@@ -85,6 +89,8 @@ export default function App() {
                 <Route path="courts" element={<FindCourtsPage />} />
                 <Route path="courts/:id" element={<CustomerCourtDetailPage />} />
                 <Route path="booking/confirm" element={<BookingConfirmPage />} />
+                <Route path="bookings" element={<MyBookingsPage />} />
+                <Route path="bookings/:id" element={<BookingDetailPage />} />
                 <Route path="bookings/:id/deposit" element={<DepositPage />} />
               </Route>
 

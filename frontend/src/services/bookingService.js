@@ -16,6 +16,18 @@ export const getBookingDetail = (bookingId) =>
 export const depositBooking = (bookingId) =>
   api.post(`/bookings/${bookingId}/deposit`);
 
+// GET /api/v1/bookings/{id}/cancel-preview — xem trước hoàn cọc (spec 4.1).
+export const getCancelPreview = (bookingId) =>
+  api.get(`/bookings/${bookingId}/cancel-preview`);
+
+// POST /api/v1/bookings/{id}/cancel — hủy đơn (spec 4.2).
+export const cancelBooking = (bookingId, cancelReason) =>
+  api.post(`/bookings/${bookingId}/cancel`, { cancel_reason: cancelReason });
+
 // GET /api/v1/bookings — danh sách lịch đặt (spec 3.5). Customer tự động thấy đơn của mình.
 export const listBookings = (params = {}) =>
   api.get("/bookings", { params });
+
+// POST /api/v1/bookings/:id/complete — chủ sân xác nhận hoàn tất buổi chơi, kết toán cọc (spec 4.3).
+export const completeBooking = (bookingId) =>
+  api.post(`/bookings/${bookingId}/complete`);
