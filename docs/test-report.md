@@ -27,13 +27,13 @@
 
 # 1 Bảng đánh giá thành viên
 
-| **MSSV** | **Họ Tên** | **% đóng góp (tối đa 100%)** | **Chữ ký** |
-| --- | --- | --- | --- |
-| 24120307 | Vòng Sau Hậu | 100% | |
-| 24120264 | Nguyễn Huỳnh Gia Bảo | 100% | |
-| 24120230 | Dương Danh Toàn | 100% | |
-| 24120278 | Võ Văn Khánh Đăng | 100% | |
-| 24120236 | Bùi Đặng Khả Tuân | 100% | |
+| **MSSV** | **Họ Tên** | **% đóng góp (tối đa 100%)** |
+| --- | --- | --- |
+| 24120307 | Vòng Sau Hậu | 100% |
+| 24120264 | Nguyễn Huỳnh Gia Bảo | 100% |
+| 24120230 | Dương Danh Toàn | 100% |
+| 24120278 | Võ Văn Khánh Đăng | 100% |
+| 24120236 | Bùi Đặng Khả Tuân | 100% |
 
 # 2 Kế hoạch kiểm thử
 

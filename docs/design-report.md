@@ -29,13 +29,13 @@
 
 # 1 Bảng đánh giá thành viên
 
-| **MSSV** | **Họ Tên** | **% đóng góp (tối đa 100%)** | **Chữ ký** |
-| --- | --- | --- | --- |
-| 24120307 | Vòng Sau Hậu | 100% | |
-| 24120264 | Nguyễn Huỳnh Gia Bảo | 100% | |
-| 24120230 | Dương Danh Toàn | 100% | |
-| 24120278 | Võ Văn Khánh Đăng | 100% | |
-| 24120236 | Bùi Đặng Khả Tuân | 100% | |
+| **MSSV** | **Họ Tên** | **% đóng góp (tối đa 100%)** |
+| --- | --- | --- |
+| 24120307 | Vòng Sau Hậu | 100% |
+| 24120264 | Nguyễn Huỳnh Gia Bảo | 100% |
+| 24120230 | Dương Danh Toàn | 100% |
+| 24120278 | Võ Văn Khánh Đăng | 100% |
+| 24120236 | Bùi Đặng Khả Tuân | 100% |
 
 # 2 Mô hình quan niệm
 
@@ -47,12 +47,12 @@ Mô hình EER chỉ gồm các thực thể nghiệp vụ. Thuộc tính gạch 
 erDiagram
   NGUOI_DUNG ||--|| VI : co
   VI ||--o{ GIAO_DICH_VI : ghi
-  ADMIN ||--o{ GIAO_DICH_VI : cap_tien
+  ADMIN |o--o{ GIAO_DICH_VI : cap_tien
   GIAO_DICH_VI }o--o| DON_DAT_SAN : lien_quan
   CHU_SAN ||--o{ CO_SO : so_huu
   KHACH_HANG ||--o{ DON_DAT_SAN : dat
   KHACH_HANG }o--o{ BAI_GHEP_DOI : dang_ky
-  DON_DAT_SAN ||--o| BAI_GHEP_DOI : mo
+  DON_DAT_SAN ||--o{ BAI_GHEP_DOI : mo
   DON_DAT_SAN ||--o| DANH_GIA : co
   CO_SO ||--o{ QUY_TAC_GIA : ap_dung
   QUY_TAC_GIA }o--o| NGAY_LE : theo
@@ -67,9 +67,9 @@ erDiagram
 
 | Thực thể | Ý nghĩa | Use case |
 | --- | --- | --- |
-| Người dùng | Tài khoản đăng nhập bằng email. Chuyên biệt hóa chồng lấp thành Khách hàng, Chủ sân, Admin: một người có thể giữ nhiều vai trò. | U001–U004 |
+| Người dùng | Tài khoản đăng nhập bằng email. Chuyên biệt hóa chồng lấp thành Khách hàng, Chủ sân, Admin: một người có thể giữ nhiều vai trò. Chủ sân cũng đặt sân của cơ sở khác và ghép đội như khách hàng. | U001–U004 |
 | Ví | Mỗi người dùng có đúng một ví. Hệ thống có thêm một ví riêng giữ tiền cọc. Số dư không âm (QĐ6). | U019 |
-| Giao dịch ví | Một lần tiền chuyển giữa hai ví, loại `TOPUP`, `DEPOSIT`, `REFUND`, `FORFEIT` hoặc `SETTLE`. | U016–U020 |
+| Giao dịch ví | Một lần tiền chuyển giữa hai ví, loại `TOPUP`, `DEPOSIT`, `REFUND`, `FORFEIT` hoặc `SETTLE`. Chỉ giao dịch `TOPUP` có Admin cấp tiền. | U016–U020 |
 | Cơ sở | Một cụm sân của chủ sân, có địa chỉ, tọa độ, giờ mở cửa. | U005, U011 |
 | Sân con | Một sân cụ thể trong cơ sở, thuộc một môn. | U006, U007 |
 | Môn thể thao | Cầu lông, pickleball, bóng đá mini. | U011 |
@@ -77,9 +77,9 @@ erDiagram
 | Quy tắc giá | Hệ số giờ cao điểm, cuối tuần, ngày lễ của một cơ sở (QĐ1). | U008 |
 | Ngày lễ | Danh mục ngày lễ dùng chung, do Admin quản lý. | U009 |
 | Dịch vụ | Dịch vụ đi kèm của cơ sở: thuê vợt, nước, bóng. | U010 |
-| Đơn đặt sân | Một lần đặt của khách cho một sân con trong một ngày, đi qua các trạng thái ở QĐ7. | U013–U018, U021 |
+| Đơn đặt sân | Một lần đặt của khách cho một sân con trong một ngày, đi qua các trạng thái ở QĐ7. Chủ sân không đặt được sân của cơ sở mình. | U013–U018, U021 |
 | Đánh giá | Số sao và bình luận cho một đơn đã hoàn tất. | FR-29 |
-| Bài ghép đội | Bài tìm đồng đội gắn với một đơn đã cọc. | FR-26–FR-28 |
+| Bài ghép đội | Bài tìm đồng đội gắn với một đơn đã cọc. Một đơn có thể có nhiều bài theo thời gian, nhưng chỉ một bài đang mở. | FR-26–FR-28 |
 
 Bốn quan hệ nhiều-nhiều có thuộc tính riêng nên tách thành bảng ở mục 4:
 
@@ -129,9 +129,9 @@ flowchart LR
 
 | Module | Nhiệm vụ | Use case |
 | --- | --- | --- |
-| Trang khách hàng | Tìm sân, xem lịch trống, xác nhận đặt, đặt cọc, xem lịch đặt, hủy | U011–U017 |
+| Trang khách hàng | Tìm sân, xem lịch trống, xác nhận đặt, đặt cọc, xem lịch đặt, hủy, ghép đội | U011–U017, FR-26–FR-28 |
 | Trang chủ sân | Quản lý cơ sở, sân con, giờ mở cửa, bảng giá, dịch vụ, lịch đặt theo ngày | U005–U008, U010, U015, U018 |
-| Trang Admin | Cấp tiền vào ví | U020 |
+| Trang Admin | Cấp tiền vào ví, danh mục ngày lễ | U009, U020 |
 | Dùng chung | Đăng ký có OTP, đăng nhập, hồ sơ, ví, chặn trang theo vai trò | U001–U004, U019 |
 | Xác thực và phân quyền | Đăng ký, OTP, đăng nhập, cấp JWT, kiểm vai trò và quyền sở hữu | U001–U004 |
 | Sân và bảng giá | Cơ sở, sân con, khung giờ, quy tắc giá, ngày lễ, dịch vụ | U005–U012 |
@@ -151,7 +151,7 @@ flowchart LR
   B -->|HTTPS| OSM["OpenStreetMap"]
 ```
 
-- Một tiến trình Python trên hosting Pterodactyl phục vụ cả API lẫn giao diện đã build, nên trình duyệt chỉ gọi một địa chỉ.
+- Một tiến trình Python trên hosting Pterodactyl phục vụ cả API lẫn giao diện đã build, nên trình duyệt chỉ gọi một địa chỉ. Môi trường dev chạy HTTP. Bản chính thức ở Sprint 5 chạy HTTPS theo NFR-05 của PA02.
 - Mỗi PR vào `dev` chạy GitHub Actions: kiểm tra code, unit test trên SQLite, test kịch bản trên MariaDB, build giao diện.
 - Khi `dev` được cập nhật, CircleCI build giao diện thành `dist.zip`, đưa lên GitHub Release `dev-latest` rồi khởi động lại server. Lúc khởi động, server tải bản giao diện mới.
 
@@ -211,7 +211,7 @@ sequenceDiagram
 
 #### 4.1 Sơ đồ dữ liệu
 
-CSDL MariaDB 10.11 gồm 25 bảng, tạo bằng các file migration `database/migrations/V1` đến `V5`. Tất cả dùng InnoDB, bảng mã `utf8mb4`. Mọi khóa ngoại đặt `ON DELETE RESTRICT`, nghĩa là không xóa được bản ghi cha khi còn bản ghi con. Số tiền lưu kiểu `BIGINT`, đơn vị đồng. Giờ lưu theo UTC.
+CSDL MariaDB 10.11 gồm 25 bảng, tạo bằng các file migration `database/migrations/V1` đến `V5`. Tất cả dùng InnoDB, bảng mã `utf8mb4`. Mọi khóa ngoại đặt `ON DELETE RESTRICT`, nghĩa là không xóa được bản ghi cha khi còn bản ghi con. Số tiền lưu kiểu `BIGINT`, đơn vị đồng. Các cột `created_at` và thời hạn OTP lưu UTC. Các mốc nghiệp vụ của đơn (`start_at`, `hold_expires_at`, `cancelled_at`, `released_at`) lưu giờ Việt Nam, và API đổi sang UTC khi trả về.
 
 ![Sơ đồ dữ liệu 25 bảng (vẽ bằng dbdiagram.io từ docs/images/d06-erd.dbml)](images/d06-erd.jpg)
 
@@ -441,15 +441,15 @@ Cột Ràng buộc dùng ký hiệu: PK là khóa chính, FK là khóa ngoại, 
 | `user_id` | BIGINT | NN, FK → `users` | Khách đặt |
 | `court_id` | BIGINT | NN, FK → `courts` | Sân |
 | `play_date` | DATE | NN, bằng ngày của `start_at` | Ngày chơi |
-| `start_at` | DATETIME | NN | Giờ bắt đầu chơi, làm mốc tính hoàn cọc (QĐ5) |
+| `start_at` | DATETIME | NN | Giờ bắt đầu chơi theo giờ Việt Nam, làm mốc tính hoàn cọc (QĐ5) |
 | `status` | ENUM | NN, mặc định `PENDING_DEPOSIT` | `PENDING_DEPOSIT`, `DEPOSITED`, `COMPLETED`, `CANCELLED` (QĐ7) |
 | `subtotal` | BIGINT | NN, ≥ 0 | Tiền sân sau hệ số |
 | `service_total` | BIGINT | NN, ≥ 0 | Tiền dịch vụ |
 | `total_amount` | BIGINT | NN, = `subtotal` + `service_total` | Tổng tiền (QĐ2) |
 | `deposit_percent` | TINYINT | NN, 1–100 | Phần trăm cọc lúc đặt, hiện là 30 |
 | `deposit_amount` | BIGINT | NN, = tổng × phần trăm, làm tròn xuống | Tiền cọc (QĐ4) |
-| `hold_expires_at` | DATETIME | | Hạn giữ chỗ: 10 phút sau khi tạo đơn, nhưng không quá giờ chơi |
-| `cancelled_at` | DATETIME | Có khi và chỉ khi `CANCELLED` | Thời điểm hủy |
+| `hold_expires_at` | DATETIME | | Hạn giữ chỗ theo giờ Việt Nam: 10 phút sau khi tạo đơn, nhưng không quá giờ chơi |
+| `cancelled_at` | DATETIME | Có khi và chỉ khi `CANCELLED` | Thời điểm hủy, giờ Việt Nam |
 | `cancel_reason` | TEXT | | Lý do hủy |
 | `created_at` | DATETIME | NN, mặc định lúc thêm | Thời điểm tạo đơn |
 
@@ -464,7 +464,7 @@ Cột Ràng buộc dùng ký hiệu: PK là khóa chính, FK là khóa ngoại, 
 | `base_price` | BIGINT | NN, ≥ 0 | Giá cơ sở lúc đặt |
 | `multiplier` | DECIMAL(4,2) | NN, mặc định 1,00, 1,00–1,50 | Hệ số đã áp dụng |
 | `final_price` | BIGINT | NN, = giá cơ sở × hệ số, làm tròn | Giá cuối của khung giờ |
-| `released_at` | DATETIME | | Thời điểm nhả khung giờ, khi đơn bị hủy hoặc hết hạn giữ chỗ |
+| `released_at` | DATETIME | | Thời điểm nhả khung giờ (giờ Việt Nam), khi đơn bị hủy hoặc hết hạn giữ chỗ |
 | `active_key` | TINYINT | Cột sinh | 1 khi chưa nhả, NULL khi đã nhả. Thuộc khóa `uq_no_double_booking` |
 
 ##### booking_services - Dịch vụ của đơn
@@ -486,7 +486,7 @@ Cột Ràng buộc dùng ký hiệu: PK là khóa chính, FK là khóa ngoại, 
 | --- | --- | --- | --- |
 | `id` | BIGINT | PK, tự tăng | Mã bài |
 | `user_id` | BIGINT | NN, FK → `users` | Người đăng |
-| `booking_id` | BIGINT | NN, FK → `bookings` | Đơn đã đặt dùng để ghép |
+| `booking_id` | BIGINT | NN, FK → `bookings` | Đơn đã đặt dùng để ghép. Một đơn có nhiều bài theo thời gian, Backend chỉ cho một bài `OPEN` (lỗi 409 `TEAM_POST_ALREADY_EXISTS`) |
 | `title` | VARCHAR(500) | NN | Tiêu đề |
 | `players_needed` | INT | NN, ≥ 1 | Số người cần thêm |
 | `status` | ENUM | NN, mặc định `OPEN` | `OPEN`, `CLOSED`, `CANCELLED` |
@@ -497,7 +497,7 @@ Cột Ràng buộc dùng ký hiệu: PK là khóa chính, FK là khóa ngoại, 
 | Thuộc tính | Kiểu | Ràng buộc | Diễn giải |
 | --- | --- | --- | --- |
 | `id` | BIGINT | PK, tự tăng | Mã |
-| `post_id` | BIGINT | NN, FK → `team_posts`, UQ cùng `user_id` | Bài ghép đội. Mỗi người đăng ký một bài một lần |
+| `post_id` | BIGINT | NN, FK → `team_posts`, UQ cùng `user_id` | Bài ghép đội. Mỗi người có một bản ghi cho mỗi bài. Đơn `REJECTED` được gửi lại khi bài còn mở: bản ghi cũ được dùng lại và đặt về `PENDING` |
 | `user_id` | BIGINT | NN, FK → `users` | Người đăng ký |
 | `status` | ENUM | NN, mặc định `PENDING` | `PENDING`, `ACCEPTED`, `REJECTED` |
 | `message` | TEXT | | Lời nhắn |
@@ -530,7 +530,7 @@ Cột Ràng buộc dùng ký hiệu: PK là khóa chính, FK là khóa ngoại, 
 
 # 5 Thiết kế giao diện
 
-Wireframe 17 màn hình `P01` đến `P17` nằm ở mục 5 của tài liệu phân tích (PA02). Từ wireframe, nhóm làm bản mẫu giao diện hoàn chỉnh `docs/ui-prototype`: một app React chạy bằng dữ liệu mẫu, không gọi API. Giao diện thật trong `frontend/` lấy bố cục, thành phần và CSS từ bản mẫu này (SCB-243), còn dữ liệu và số tiền lấy từ API. Ảnh ở mục 5.3 chụp từ giao diện thật trên nhánh `dev` ngày 30/11/2026, chạy với dữ liệu seed. Riêng P08 và P14 chưa có giao diện thật nên dùng ảnh bản mẫu.
+Wireframe 17 màn hình `P01` đến `P17` nằm ở mục 5 của tài liệu phân tích (PA02). Từ wireframe, nhóm làm bản mẫu giao diện hoàn chỉnh `docs/ui-prototype`: một app React chạy bằng dữ liệu mẫu, không gọi API. Giao diện thật trong `frontend/` lấy bố cục, thành phần và CSS từ bản mẫu này (SCB-243), còn dữ liệu và số tiền lấy từ API. Ảnh ở mục 5.3 chụp từ giao diện thật ngày 05/12/2026, chạy với dữ liệu seed, gồm các PR giao diện SCB-247, SCB-266, SCB-274 và SCB-227 sắp merge vào `dev`.
 
 #### 5.1 Luồng màn hình
 
@@ -561,7 +561,7 @@ Quy định đầy đủ ở `docs/ui-prototype/DESIGN.md`. Các màn liên quan
 | Bố cục | Từ màn 1024×600 trở lên mỗi trang nằm trọn một màn hình, danh sách dài thì chia trang. Đặt sân mở trong ngăn trượt bên phải (Dịch vụ, Cọc, Xong), không chuyển trang |
 | Số tiền | Giao diện không tự tính tiền. Mọi số tiền (giá, cọc, tiền hoàn, số dư) lấy từ response của API |
 
-Giao diện thật hiện khác bản mẫu ở hai chỗ: lưới giờ hiện từng sân con một (chọn sân bằng thẻ phía trên), và xác nhận đặt sân là một trang riêng `/booking/confirm` thay cho ngăn trượt.
+Giao diện thật khác bản mẫu ở ba chỗ: lưới giờ hiện từng sân con một (chọn sân bằng thẻ phía trên), xác nhận đặt sân là một trang riêng `/booking/confirm` thay cho ngăn trượt, và hủy đặt sân là hộp thoại trong trang chi tiết đơn.
 
 #### 5.3 Màn hình chính
 
@@ -583,9 +583,15 @@ Giá từng khung giờ kèm quy tắc và hệ số, dịch vụ đã chọn, t
 
 ![P05 Xác nhận đặt sân](images/d10-xac-nhan-dat-san.jpg)
 
+##### P07 - Lịch đặt của tôi
+
+Danh sách đơn chia tab theo trạng thái, thẻ buổi sắp tới kèm thời gian còn lại, số cọc đang giữ. Bấm một đơn để xem chi tiết.
+
+![P07 Lịch đặt của tôi](images/d16-lich-dat-cua-toi.jpg)
+
 ##### P08 - Hủy đặt sân
 
-Ảnh bản mẫu. Thanh mốc hoàn cọc 0%, 50%, 80% theo số giờ còn lại trước giờ chơi (QĐ5), kèm số tiền hoàn vào ví và phần chuyển cho chủ sân.
+Hộp thoại trong trang chi tiết đơn `/bookings/:id`. Thanh mốc hoàn cọc 0%, 50%, 80% theo số giờ còn lại trước giờ chơi (QĐ5), kèm số tiền hoàn vào ví, phần chuyển cho chủ sân và ô lý do hủy bắt buộc.
 
 ![P08 Hủy đặt sân](images/d11-huy-dat-san.jpg)
 
@@ -603,7 +609,7 @@ Chọn cơ sở, thêm hoặc sửa quy tắc giờ cao điểm, cuối tuần, 
 
 ##### P14 - Lịch đặt theo ngày
 
-Ảnh bản mẫu. Chủ sân xem lưới sân × giờ của một ngày và danh sách đơn bên phải.
+Chủ sân chọn cơ sở và ngày, xem số đơn, tiền sân, tiền cọc đã giữ và danh sách đơn theo từng sân, lọc theo trạng thái. Sau giờ chơi, chủ sân bấm xác nhận hoàn tất để nhận tiền cọc (U018).
 
 ![P14 Lịch đặt theo ngày](images/d14-lich-dat-chu-san.jpg)
 
@@ -613,9 +619,21 @@ Tìm và lọc người dùng theo vai trò, nhập số tiền hoặc chọn nh
 
 ![P16 Admin cấp tiền](images/d15-admin-cap-tien.jpg)
 
+##### Ghép đội - Danh sách bài tìm đồng đội
+
+Không nằm trong wireframe P01 đến P17. Khách hàng và chủ sân xem bài của mọi người hoặc bài của mình, xin tham gia, đăng bài mới từ đơn đã cọc (FR-26, FR-27). Thanh tiến độ cho biết bài đã nhận bao nhiêu người.
+
+![Ghép đội, danh sách bài](images/d17-ghep-doi.jpg)
+
+##### Duyệt ghép đội - Người đăng ký
+
+Chủ bài nhận hoặc từ chối từng người đăng ký. Đủ số người cần thì bài tự đóng (FR-28).
+
+![Ghép đội, duyệt người đăng ký](images/d18-ghep-doi-ung-vien.jpg)
+
 #### 5.4 Màn hình và đường dẫn
 
-Bản mẫu có một số phần chưa có API, ví dụ biểu đồ số dư, ảnh và đánh giá cơ sở. Giao diện thật không làm các phần này. Đường dẫn lấy theo `frontend/` trên nhánh `dev` ngày 30/11/2026.
+Bản mẫu có một số phần chưa có API, ví dụ biểu đồ số dư, ảnh và đánh giá cơ sở. Giao diện thật không làm các phần này. Đường dẫn lấy theo `frontend/` ngày 05/12/2026, gồm các PR giao diện nêu ở đầu mục 5.
 
 | Mã | Màn hình | Đường dẫn | Trạng thái |
 | --- | --- | --- | --- |
@@ -625,14 +643,16 @@ Bản mẫu có một số phần chưa có API, ví dụ biểu đồ số dư,
 | P04 | Chi tiết sân và lịch trống | `/courts/:id` | Đã có |
 | P05 | Xác nhận đặt sân | `/booking/confirm`, `/bookings/:id/deposit` | Đã có |
 | P06 | Kết quả đặt cọc | `/bookings/:id/deposit` (sau khi cọc xong) | Đã có |
-| P07 | Lịch đặt của tôi | | Chưa có giao diện, API đã có |
-| P08 | Hủy đặt sân | | Chưa có giao diện, API đã có |
+| P07 | Lịch đặt của tôi | `/bookings` | Đã có |
+| P08 | Hủy đặt sân | `/bookings/:id` (hộp thoại hủy) | Đã có |
 | P09 | Ví của khách | `/wallet` | Đã có |
 | P10 | Danh sách cụm sân | `/owner/facilities` | Đã có |
 | P11 | Tạo và sửa cụm sân, sân con | `/owner/facilities/new`, `/owner/facilities/:id`, `/owner/courts/:courtId/edit` | Đã có |
 | P12 | Giờ mở cửa | `/owner/facilities/:id`, `/owner/courts/:courtId/edit` | Đã có |
 | P13 | Bảng giá và hệ số | `/owner/pricing` | Đã có |
-| P14 | Lịch đặt theo ngày | | Chưa có giao diện, API đã có |
+| P14 | Lịch đặt theo ngày | `/owner/bookings` | Đã có |
 | P15 | Ví của chủ sân | `/owner/wallet` | Đã có |
 | P16 | Admin cấp tiền | `/admin` | Đã có |
 | P17 | Danh sách giao dịch | | Chưa làm |
+| Ngoài wireframe | Ghép đội | `/team-posts` | Đã có |
+| Ngoài wireframe | Danh mục ngày lễ (U009) | `/admin/holidays` | Đã có |
