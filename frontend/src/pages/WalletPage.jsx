@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getMyWallet, getMyTransactions } from "../services/walletService";
 import { TX_TYPE_LABEL } from "../utils/wallet";
 import { formatVnd } from "../utils/format";
-import "../styles/wallet.css";
+import Icon from "../components/ui/Icon";
 
 const LIMIT = 10;
 const PREVIEW = 3; // mặc định chỉ hiện 3 giao dịch mới nhất
@@ -16,7 +16,7 @@ const ICON_PATHS = {
   SETTLE: "m5 12 5 5 9-10",
 };
 
-function Icon({ d, size = 20 }) {
+function TxIcon({ d, size = 16 }) {
   return (
     <svg
       width={size}
@@ -33,8 +33,6 @@ function Icon({ d, size = 20 }) {
     </svg>
   );
 }
-
-const WALLET_ICON = "M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2zM16 14h.01";
 
 const formatDateTime = (iso) =>
   new Date(iso).toLocaleString("vi-VN", {
@@ -85,97 +83,104 @@ export default function WalletPage() {
   const chips = [["", "Tất cả"], ...Object.entries(TX_TYPE_LABEL)];
 
   return (
-    <div className="wallet-page">
-      <div className="wallet-head">
-        <h1>Ví của tôi</h1>
-        <p>Số dư và lịch sử giao dịch của bạn.</p>
-      </div>
-
-      <section className="balance-card" aria-label="Số dư ví">
-        <div>
-          <div className="balance-label"><span className="dot" />Số dư hiện tại</div>
-          <div className="balance-amount">{wallet ? formatVnd(wallet.balance) : "—"}</div>
-          <p className="balance-note">Dùng để đặt cọc sân và nhận hoàn cọc.</p>
-        </div>
-        <div className="balance-icon"><Icon d={WALLET_ICON} size={26} /></div>
-      </section>
-
-      <section className="history-card" aria-label="Lịch sử giao dịch">
-        <div className="history-head">
-          <h2>Lịch sử giao dịch</h2>
-          {status === "ready" && meta && <span className="history-total">{meta.total} giao dịch</span>}
-        </div>
-
-        <div className="filter-chips" role="group" aria-label="Lọc theo loại giao dịch">
-          {chips.map(([value, label]) => (
-            <button
-              key={value || "all"}
-              type="button"
-              className="chip"
-              aria-pressed={type === value}
-              onClick={() => chooseType(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {status === "loading" && <p className="wallet-state" aria-busy="true">Đang tải...</p>}
-
-        {status === "error" && (
-          <div className="wallet-state">
-            <p className="wallet-error" role="alert">{error}</p>
-            <button className="wallet-retry" type="button" onClick={() => setReloadKey((k) => k + 1)}>
-              Thử lại
-            </button>
+    <main className="page">
+      <div className="wrap">
+        <div className="page-head">
+          <div>
+            <h1>Ví của tôi</h1>
+            <p>Số dư và lịch sử giao dịch của bạn.</p>
           </div>
-        )}
+        </div>
 
-        {status === "ready" && items.length === 0 && (
-          <p className="wallet-state">Chưa có giao dịch nào.</p>
-        )}
+        <div className="wallet">
+          <section className="card wallet__board" aria-label="Số dư ví">
+            <div className="wallet__top">
+              <div>
+                <div className="wallet__label">Số dư hiện tại</div>
+                <div className="wallet__bal mono">{wallet ? formatVnd(wallet.balance) : "—"}</div>
+              </div>
+              <Icon name="wallet" size={26} />
+            </div>
+            <p className="muted small">Dùng để đặt cọc sân và nhận hoàn cọc.</p>
+          </section>
 
-        {status === "ready" && items.length > 0 && (
-          <>
-            <ul className="tx-list">
-              {visible.map((t) => (
-                <li key={t.id} className="tx-row">
-                  <span className={`tx-icon ${t.type}`}>
-                    <Icon d={ICON_PATHS[t.type] ?? ICON_PATHS.TOPUP} />
-                  </span>
-                  <div className="tx-main">
-                    <div className="tx-type">{TX_TYPE_LABEL[t.type] ?? t.type}</div>
-                    <div className="tx-meta">
-                      {formatDateTime(t.created_at)}
-                      {t.related_booking_id != null && <> · Đơn #{t.related_booking_id}</>}
-                    </div>
-                  </div>
-                  <div className="tx-money">
-                    <div className="tx-amount">{formatVnd(t.amount)}</div>
-                    <div className="tx-after">Số dư sau: {formatVnd(t.balance_after)}</div>
-                  </div>
-                </li>
+          <section className="card wallet__list" aria-label="Lịch sử giao dịch">
+            <div className="row between" style={{ marginBottom: 12 }}>
+              <h2>Lịch sử giao dịch</h2>
+              {status === "ready" && meta && <span className="muted small">{meta.total} giao dịch</span>}
+            </div>
+
+            <div className="chips" role="group" aria-label="Lọc theo loại giao dịch" style={{ marginBottom: 8 }}>
+              {chips.map(([value, label]) => (
+                <button
+                  key={value || "all"}
+                  type="button"
+                  className={"chip" + (type === value ? " on" : "")}
+                  aria-pressed={type === value}
+                  onClick={() => chooseType(value)}
+                >
+                  {label}
+                </button>
               ))}
-            </ul>
+            </div>
 
-            {collapsed && (
-              <div className="pager">
-                <button type="button" onClick={() => setExpanded(true)}>
-                  Xem thêm ({meta.total - PREVIEW})
+            {status === "loading" && <p className="muted" aria-busy="true">Đang tải...</p>}
+
+            {status === "error" && (
+              <div className="notice notice--danger">
+                <Icon name="alert" size={16} />
+                <span role="alert">{error}</span>
+                <button className="btn btn--sm" type="button" onClick={() => setReloadKey((k) => k + 1)}>
+                  Thử lại
                 </button>
               </div>
             )}
 
-            {!collapsed && meta.total_pages > 1 && (
-              <div className="pager">
-                <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Trước</button>
-                <span>Trang {meta.page} / {meta.total_pages}</span>
-                <button type="button" disabled={page >= meta.total_pages} onClick={() => setPage((p) => p + 1)}>Sau</button>
-              </div>
+            {status === "ready" && items.length === 0 && (
+              <p className="empty">Chưa có giao dịch nào.</p>
             )}
-          </>
-        )}
-      </section>
-    </div>
+
+            {status === "ready" && items.length > 0 && (
+              <>
+                <ul className="txl">
+                  {visible.map((t) => (
+                    <li key={t.id}>
+                      <i className={t.type === "DEPOSIT" ? "out" : "in"}>
+                        <TxIcon d={ICON_PATHS[t.type] ?? ICON_PATHS.TOPUP} />
+                      </i>
+                      <div className="txl__main">
+                        <div>{TX_TYPE_LABEL[t.type] ?? t.type}</div>
+                        <div className="small muted">
+                          {formatDateTime(t.created_at)}
+                          {t.related_booking_id != null && <> · Đơn #{t.related_booking_id}</>}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: "right" }}>
+                        <b className="mono">{formatVnd(t.amount)}</b>
+                        <div className="small muted">Số dư sau: {formatVnd(t.balance_after)}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                {collapsed && (
+                  <button className="btn btn--ghost btn--block" type="button" onClick={() => setExpanded(true)}>
+                    Xem thêm ({meta.total - PREVIEW})
+                  </button>
+                )}
+
+                {!collapsed && meta.total_pages > 1 && (
+                  <div className="pager">
+                    <span className="pager__count mono">Trang {meta.page} / {meta.total_pages}</span>
+                    <button className="pager__btn" type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Trước</button>
+                    <button className="pager__btn" type="button" disabled={page >= meta.total_pages} onClick={() => setPage((p) => p + 1)}>Sau</button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </main>
   );
 }

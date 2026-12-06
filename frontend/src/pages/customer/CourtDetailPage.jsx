@@ -6,8 +6,10 @@ import "leaflet/dist/leaflet.css";
 import { getFacility, getFacilityServices } from "../../services/facilityService";
 import { getCourtSlots } from "../../services/courtService";
 import { calculatePrice } from "../../services/bookingService";
-import { formatTime } from "../../utils/format";
-import "../../styles/court-detail.css";
+import { formatTime, formatVnd } from "../../utils/format";
+import Icon from "../../components/ui/Icon";
+import DayStrip from "../../components/DayStrip";
+import SlotGrid, { SlotLegend } from "../../components/SlotGrid";
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -19,8 +21,6 @@ L.Icon.Default.mergeOptions({
 // ─────────────────────────────────────────────────────────────────
 //  Helpers
 // ─────────────────────────────────────────────────────────────────
-const fmtVnd = (n) => Number(n ?? 0).toLocaleString("vi-VN") + " ₫";
-
 function getTodayStr() {
   const d = new Date();
   const yyyy = d.getFullYear();
@@ -32,11 +32,6 @@ function addDays(dateStr, n) {
   const d = new Date(dateStr);
   d.setDate(d.getDate() + n);
   return d.toISOString().slice(0, 10);
-}
-function formatDateLabel(dateStr) {
-  const d = new Date(dateStr + "T00:00:00");
-  const days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-  return { dow: days[d.getDay()], short: `${d.getDate()}/${d.getMonth() + 1}` };
 }
 function timeToMin(t) {
   if (!t) return 0;
@@ -214,20 +209,19 @@ export default function CourtDetailPage() {
   // ── Render guards ──
   if (facilityStatus === "loading") {
     return (
-      <div className="cd-page">
-        <div className="cd-state-center"><div className="fc-spinner" /><p>Đang tải thông tin cơ sở...</p></div>
-      </div>
+      <main className="page"><div className="wrap" aria-busy="true" aria-label="Đang tải thông tin cơ sở">
+        <div className="skel" style={{ height: 220 }} />
+      </div></main>
     );
   }
   if (facilityStatus === "error") {
     return (
-      <div className="cd-page">
-        <div className="cd-breadcrumb"><Link to="/courts" className="cd-back-link">← Quay lại tìm sân</Link></div>
-        <div className="cd-state-center">
-          <p className="cd-error-msg">{facilityError}</p>
-          <Link to="/courts" className="cd-btn-retry">← Quay lại tìm sân</Link>
+      <main className="page"><div className="wrap">
+        <div className="notice notice--danger" role="alert">
+          <Icon name="alert" size={16} />{facilityError}
         </div>
-      </div>
+        <p><Link to="/courts" className="link">← Quay lại tìm sân</Link></p>
+      </div></main>
     );
   }
 
@@ -237,206 +231,152 @@ export default function CourtDetailPage() {
     .map((sid) => slots.find((s) => s.time_slot_id === sid)).filter(Boolean);
   const startTimeFmt = selectedSlotObjs.length ? formatTime(selectedSlotObjs[0].start_time) : "";
   const endTimeFmt   = selectedSlotObjs.length ? formatTime(selectedSlotObjs[selectedSlotObjs.length - 1].end_time) : "";
+  const hasLocation  = facility.latitude != null && facility.longitude != null;
 
   return (
-    <div className="cd-page">
-      {/* Breadcrumb */}
-      <div className="cd-breadcrumb">
-        <Link to="/courts" className="cd-back-link">← Quay lại tìm sân</Link>
-      </div>
-
-      {/* Header cơ sở */}
-      <div className="cd-header">
-        <div className="cd-header-img">
-          <div className="cd-header-img-placeholder"><span>🏟️</span></div>
+    <main className="page">
+      <div className="wrap">
+        <div className="crumbs">
+          <Link to="/courts">← Quay lại tìm sân</Link>
         </div>
-        <div className="cd-header-info">
-          <div className="cd-header-top">
-            <div>
-              <h1 className="cd-facility-name">{facility.name}</h1>
-              <p className="cd-facility-address">{facility.address}</p>
-              {facility.district && facility.city && (
-                <p className="cd-facility-address">{facility.district}, {facility.city}</p>
-              )}
+
+        {/* Header cơ sở + bản đồ */}
+        <header className="fhead" style={{ marginBottom: 20 }}>
+          <div className="fhead__text">
+            <h1>{facility.name}</h1>
+            <div className="row small ink2" style={{ "--gap": "14px" }}>
+              <span className="row" style={{ "--gap": "5px" }}>
+                <Icon name="pin" size={15} />
+                {[facility.address, facility.district, facility.city].filter(Boolean).join(", ")}
+              </span>
+              <span className="row" style={{ "--gap": "5px" }}>
+                <Icon name="clock" size={15} />
+                <span className="mono">{formatTime(facility.open_time)} – {formatTime(facility.close_time)}</span>
+              </span>
             </div>
-          </div>
-          {courtTypes.length > 0 && (
-            <div className="cd-sports-tags">
-              {courtTypes.map((t) => <span key={t} className="cd-sport-tag">{t}</span>)}
-            </div>
-          )}
-          <div className="cd-hours-row">
-            <span className="cd-hours-label">Giờ mở cửa:</span>
-            <span className="cd-hours-value">
-              {formatTime(facility.open_time)} – {formatTime(facility.close_time)}
-            </span>
-          </div>
-          {facility.description && <p className="cd-description">{facility.description}</p>}
-        </div>
-      </div>
-
-      {/* Bản đồ nhỏ */}
-      {facility.latitude != null && facility.longitude != null && (
-        <div className="cd-map-wrap">
-          <MapContainer center={[facility.latitude, facility.longitude]} zoom={15} className="cd-map" scrollWheelZoom={false}>
-            <TileLayer
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
-            />
-            <Marker position={[facility.latitude, facility.longitude]}>
-              <Popup><strong>{facility.name}</strong><br />{facility.address}</Popup>
-            </Marker>
-          </MapContainer>
-        </div>
-      )}
-
-      {/* Khu vực chọn sân & khung giờ */}
-      <div className="cd-booking-area">
-        <h2 className="cd-section-title">Chọn sân & khung giờ</h2>
-
-        {courts.length === 0 ? (
-          <p className="cd-no-courts">Cơ sở này chưa có sân con nào.</p>
-        ) : (
-          <>
-            {/* Tabs sân */}
-            <div className="cd-court-tabs">
-              {courts.map((c) => (
-                <button
-                  key={c.id}
-                  className={`cd-court-tab${selectedCourt === c.id ? " active" : ""}${c.is_active === false ? " inactive" : ""}`}
-                  onClick={() => c.is_active !== false && handleCourtChange(c.id)}
-                  type="button"
-                  disabled={c.is_active === false}
-                  title={c.is_active === false ? "Sân đang tạm ngưng" : c.court_type}
-                >
-                  <span className="cd-court-tab-name">{c.name}</span>
-                  <span className="cd-court-tab-sport">{c.court_type ?? c.environment}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Strip ngày */}
-            <div className="cd-date-strip">
-              {dates.map((d) => {
-                const { dow, short } = formatDateLabel(d);
-                const isToday = d === today;
-                return (
-                  <button
-                    key={d}
-                    className={`cd-date-btn${selectedDate === d ? " active" : ""}${isToday ? " today" : ""}`}
-                    onClick={() => handleDateChange(d)}
-                    type="button"
-                  >
-                    <span className="cd-date-dow">{isToday ? "Hôm nay" : dow}</span>
-                    <span className="cd-date-day">{short}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Chú giải */}
-            <div className="cd-legend">
-              <span className="cd-legend-item"><span className="cd-legend-dot available" />Trống</span>
-              <span className="cd-legend-item"><span className="cd-legend-dot unavailable" />Đã qua giờ</span>
-              <span className="cd-legend-item"><span className="cd-legend-dot holding" />Đang giữ chỗ</span>
-              <span className="cd-legend-item"><span className="cd-legend-dot booked" />Đã đặt</span>
-              <span className="cd-legend-item"><span className="cd-legend-dot selected" />Đang chọn</span>
-            </div>
-
-            {/* Lưới slot */}
-            {slotsStatus === "loading" && (
-              <div className="cd-slots-loading"><div className="fc-spinner" /><span>Đang tải lịch...</span></div>
-            )}
-            {slotsStatus === "error" && (
-              <div className="cd-slots-error">
-                <p>{slotsError}</p>
-                <button className="cd-btn-retry" type="button" onClick={() => loadSlots(selectedCourt, selectedDate)}>Thử lại</button>
+            {courtTypes.length > 0 && (
+              <div className="chips">
+                {courtTypes.map((t) => <span key={t} className="chip chip--static">{t}</span>)}
               </div>
             )}
-            {slotsStatus === "ready" && slots.length === 0 && (
-              <p className="cd-no-slots">Không có khung giờ nào trong ngày này.</p>
-            )}
-            {slotsStatus === "ready" && slots.length > 0 && (
-              <>
-                <div className="cd-slots-grid">
-                  {slots.map((slot) => {
-                    const status = normalizeStatus(slot.status);
-                    const isSelected = selectedSlots.includes(slot.time_slot_id);
-                    const isSelectable = status === "available";
-                    const label = `${formatTime(slot.start_time)} – ${formatTime(slot.end_time)}`;
-                    return (
-                      <button
-                        key={slot.time_slot_id}
-                        type="button"
-                        className={["cd-slot", `cd-slot--${status}`, isSelected ? "cd-slot--selected" : ""].join(" ").trim()}
-                        onClick={() => handleSlotClick(slot)}
-                        disabled={!isSelectable}
-                        title={
-                          status === "booked"      ? "Đã được đặt" :
-                          status === "holding"     ? "Đang có người giữ chỗ" :
-                          status === "unavailable" ? "Khung giờ đã qua" : label
-                        }
-                      >
-                        <span className="cd-slot-time">{label}</span>
-                        {isSelectable && slot.base_price != null && (
-                          <span className="cd-slot-price">{fmtVnd(slot.base_price)}</span>
-                        )}
-                        {status === "booked"      && <span className="cd-slot-badge">Đã đặt</span>}
-                        {status === "holding"     && <span className="cd-slot-badge">Giữ chỗ</span>}
-                        {status === "unavailable" && <span className="cd-slot-badge">Qua giờ</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="cd-slots-hint">Chỉ chọn được các khung liên tiếp trên cùng một sân.</p>
-              </>
-            )}
+            {facility.description && <p className="ink2">{facility.description}</p>}
+          </div>
+
+          {hasLocation && (
+            <div className="fmap">
+              <MapContainer center={[facility.latitude, facility.longitude]} zoom={15} scrollWheelZoom={false}>
+                <TileLayer
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
+                />
+                <Marker position={[facility.latitude, facility.longitude]}>
+                  <Popup><strong>{facility.name}</strong><br />{facility.address}</Popup>
+                </Marker>
+              </MapContainer>
+            </div>
+          )}
+        </header>
+
+        {/* Khu vực chọn sân & khung giờ */}
+        {courts.length === 0 ? (
+          <div className="empty"><p>Cơ sở này chưa có sân con nào.</p></div>
+        ) : (
+          <>
+            <section className="card fboard" aria-label="Chọn sân và khung giờ">
+              <h2>Chọn sân & khung giờ</h2>
+
+              {/* Chọn sân con */}
+              <div className="chips" role="group" aria-label="Chọn sân">
+                {courts.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={"chip" + (selectedCourt === c.id ? " on" : "")}
+                    aria-pressed={selectedCourt === c.id}
+                    onClick={() => c.is_active !== false && handleCourtChange(c.id)}
+                    disabled={c.is_active === false}
+                    title={c.is_active === false ? "Sân đang tạm ngưng" : c.court_type}
+                  >
+                    {c.name}
+                    <span className="muted">{c.court_type ?? c.environment}</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="fboard__top">
+                <DayStrip dates={dates} value={selectedDate} onChange={handleDateChange} />
+                <SlotLegend />
+              </div>
+
+              {/* Lưới slot */}
+              <div className="fboard__grid">
+                {slotsStatus === "loading" && (
+                  <div className="skel" style={{ height: 76 }} aria-busy="true" aria-label="Đang tải lịch" />
+                )}
+                {slotsStatus === "error" && (
+                  <div className="notice notice--danger" role="alert">
+                    <Icon name="alert" size={16} />
+                    <span>{slotsError}</span>
+                    <button className="btn btn--sm" type="button" onClick={() => loadSlots(selectedCourt, selectedDate)}>
+                      Thử lại
+                    </button>
+                  </div>
+                )}
+                {slotsStatus === "ready" && (
+                  <SlotGrid
+                    slots={slots}
+                    selected={selectedSlots}
+                    onToggle={(slotId) => handleSlotClick(slots.find((s) => s.time_slot_id === slotId))}
+                  />
+                )}
+              </div>
+              {slotsStatus === "ready" && slots.length > 0 && (
+                <p className="muted small">Chỉ chọn được các khung liên tiếp trên cùng một sân.</p>
+              )}
+            </section>
 
             {/* Dịch vụ đi kèm */}
             {services.length > 0 && selectedSlots.length > 0 && (
-              <div className="cd-services">
-                <h3 className="cd-services-title">Dịch vụ đi kèm <span className="cd-services-opt">(tùy chọn)</span></h3>
-                <div className="cd-services-list">
-                  {services.map((svc) => (
-                    <div key={svc.id} className="cd-service-row">
-                      <div className="cd-service-info">
-                        <span className="cd-service-name">{svc.name}</span>
-                        <span className="cd-service-price">{fmtVnd(svc.unit_price)} / {svc.unit}</span>
-                      </div>
-                      <div className="cd-service-qty">
-                        <button type="button" className="cd-qty-btn" onClick={() => handleQtyChange(svc.id, -1)} disabled={!serviceQty[svc.id]}>−</button>
-                        <span className="cd-qty-val">{serviceQty[svc.id] ?? 0}</span>
-                        <button type="button" className="cd-qty-btn" onClick={() => handleQtyChange(svc.id, 1)}>+</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <section className="card" style={{ marginTop: 20 }}>
+                <h3>Dịch vụ đi kèm <span className="muted small">(tùy chọn)</span></h3>
+                {services.map((svc) => (
+                  <div key={svc.id} className="bill-row" style={{ alignItems: "center" }}>
+                    <span>{svc.name}<small>{formatVnd(svc.unit_price)} / {svc.unit}</small></span>
+                    <span className="stepper">
+                      <button type="button" className="btn btn--sm" aria-label={`Bớt ${svc.name}`} onClick={() => handleQtyChange(svc.id, -1)} disabled={!serviceQty[svc.id]}>−</button>
+                      <b>{serviceQty[svc.id] ?? 0}</b>
+                      <button type="button" className="btn btn--sm" aria-label={`Thêm ${svc.name}`} onClick={() => handleQtyChange(svc.id, 1)}>+</button>
+                    </span>
+                  </div>
+                ))}
+              </section>
             )}
 
-            {/* Nút Tiếp tục */}
+            {/* Thanh tóm tắt + nút Tiếp tục */}
             {selectedSlots.length > 0 && (
-              <div className="cd-proceed-bar">
-                {priceStatus === "loading" && <span className="cd-price-loading">Đang tính giá...</span>}
-                {priceStatus === "ready" && priceData && (
-                  <span className="cd-price-preview">
-                    {startTimeFmt} – {endTimeFmt} &nbsp;·&nbsp;
-                    <strong>{fmtVnd(priceData.pricing_summary.grand_total_amount)}</strong>
-                  </span>
-                )}
+              <div className="fbar is-on" role="region" aria-label="Tóm tắt đặt sân">
+                <div className="fbar__text">
+                  {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
+                  {priceStatus === "ready" && priceData && (
+                    <>
+                      <span className="small ink2 mono">{startTimeFmt} – {endTimeFmt}</span>
+                      <b className="mono">{formatVnd(priceData.pricing_summary.grand_total_amount)}</b>
+                    </>
+                  )}
+                </div>
                 <button
-                  className="cd-btn-proceed"
+                  className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
                   disabled={priceStatus !== "ready"}
                 >
-                  Tiếp tục →
+                  Tiếp tục <Icon name="arrowR" size={16} />
                 </button>
               </div>
             )}
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }
