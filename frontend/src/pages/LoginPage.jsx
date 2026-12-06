@@ -38,7 +38,8 @@ export default function LoginPage() {
       localStorage.setItem("access_token", res.data.access_token);
       setRole(role);
       await fetchUser();
-      navigate(HOME[role] ?? "/", { replace: true });
+      // Trang gửi người dùng sang đây (vd. ghép đội) thì quay lại đó
+      navigate(location.state?.from ?? HOME[role] ?? "/", { replace: true });
     } catch (err) {
       if (err.code === "AUTH_INVALID_CREDENTIALS") {
         setErrors({ pw: "Email hoặc mật khẩu không chính xác." });
