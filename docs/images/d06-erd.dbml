@@ -1,0 +1,353 @@
+// ERD sinh tự động từ database/migrations V1–V5. Dán vào dbdiagram.io.
+
+Enum courts_environment {
+  INDOOR
+  OUTDOOR
+}
+
+Enum pricing_rules_rule_type {
+  PEAK_HOUR
+  WEEKEND
+  HOLIDAY
+}
+
+Enum bookings_status {
+  PENDING_DEPOSIT
+  DEPOSITED
+  COMPLETED
+  CANCELLED
+}
+
+Enum wallet_transactions_type {
+  TOPUP
+  DEPOSIT
+  REFUND
+  FORFEIT
+  SETTLE
+}
+
+Enum team_posts_status {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+Enum team_post_applications_status {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+Enum email_otps_purpose {
+  REGISTER
+  RESET_PASSWORD
+}
+
+Table users {
+  id bigint [pk, increment]
+  name varchar(255) [not null]
+  email varchar(255) [not null, unique]
+  phone varchar(20) [not null, unique]
+  password_hash varchar(255) [not null]
+  is_active boolean [not null, default: true]
+  is_system boolean [not null, default: false]
+  system_key tinyint [note: 'cột sinh', unique]
+  avatar_url varchar(512)
+}
+
+Table roles {
+  id int [pk, increment]
+  name varchar(50) [not null, unique]
+  description varchar(255)
+}
+
+Table user_roles {
+  user_id bigint [not null]
+  role_id int [not null]
+  granted_at datetime [not null, default: `now()`]
+
+  indexes {
+    (user_id, role_id) [pk]
+  }
+}
+
+Table wallets {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  balance bigint [not null, default: 0]
+}
+
+Table wallet_transactions {
+  id bigint [pk, increment]
+  from_wallet_id bigint
+  to_wallet_id bigint [not null]
+  type wallet_transactions_type [not null]
+  amount bigint [not null]
+  balance_after bigint [not null]
+  related_booking_id bigint
+  created_by bigint
+  created_at datetime [not null, default: `now()`]
+
+  indexes {
+    (related_booking_id, type) [unique]
+  }
+}
+
+Table facilities {
+  id bigint [pk, increment]
+  owner_id bigint [not null]
+  name varchar(255) [not null]
+  address varchar(500) [not null]
+  city varchar(100) [not null]
+  district varchar(100)
+  latitude decimal(10,7)
+  longitude decimal(10,7)
+  open_time time [not null]
+  close_time time [not null]
+  description text
+  is_active boolean [not null, default: true]
+  slot_duration_minutes int [not null, default: 60]
+}
+
+Table facility_amenities {
+  facility_id bigint [not null]
+  amenity_code varchar(50) [not null]
+
+  indexes {
+    (facility_id, amenity_code) [pk]
+  }
+}
+
+Table facility_photos {
+  id bigint [pk, increment]
+  facility_id bigint [not null]
+  url varchar(512) [not null]
+  is_primary boolean [not null, default: false]
+  sort_order int [not null, default: 0]
+}
+
+Table facility_schedules {
+  facility_id bigint [not null]
+  day_of_week tinyint [not null]
+  open_time time [not null]
+  close_time time [not null]
+  is_active boolean [not null, default: true]
+
+  indexes {
+    (facility_id, day_of_week) [pk]
+  }
+}
+
+Table courts {
+  id bigint [pk, increment]
+  facility_id bigint [not null]
+  sport_id int [not null]
+  name varchar(255) [not null]
+  court_type varchar(50)
+  environment courts_environment [not null]
+  open_time time [not null]
+  close_time time [not null]
+  is_active boolean [not null, default: true]
+}
+
+Table court_photos {
+  id bigint [pk, increment]
+  court_id bigint [not null]
+  url varchar(512) [not null]
+  is_primary boolean [not null, default: false]
+  sort_order int [not null, default: 0]
+}
+
+Table court_schedules {
+  court_id bigint [not null]
+  day_of_week tinyint [not null]
+  open_time time [not null]
+  close_time time [not null]
+  is_active boolean [not null, default: true]
+
+  indexes {
+    (court_id, day_of_week) [pk]
+  }
+}
+
+Table sports {
+  id int [pk, increment]
+  name varchar(100) [not null, unique]
+  icon_url varchar(512)
+}
+
+Table time_slots {
+  id int [pk, increment]
+  start_time time [not null, unique]
+  end_time time [not null]
+  duration_minutes int [not null]
+  label varchar(50)
+}
+
+Table court_slots {
+  id bigint [pk, increment]
+  court_id bigint [not null]
+  time_slot_id int [not null]
+  base_price bigint [not null]
+  is_active boolean [not null, default: true]
+  lock_reason varchar(255)
+
+  indexes {
+    (court_id, time_slot_id) [unique]
+  }
+}
+
+Table holidays {
+  id int [pk, increment]
+  name varchar(255) [not null]
+  holiday_date date [not null, unique]
+  recurring_yearly boolean [not null, default: false]
+}
+
+Table pricing_rules {
+  id int [pk, increment]
+  name varchar(255) [not null]
+  rule_type pricing_rules_rule_type [not null]
+  multiplier decimal(4,2) [not null]
+  applies_to_facility_id bigint
+  start_time time
+  end_time time
+  day_of_week tinyint
+  holiday_id int
+}
+
+Table services {
+  id int [pk, increment]
+  facility_id bigint [not null]
+  name varchar(255) [not null]
+  unit_price bigint [not null, default: 0]
+  unit varchar(50)
+  is_active boolean [not null, default: true]
+}
+
+Table bookings {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  court_id bigint [not null]
+  play_date date [not null]
+  start_at datetime [not null]
+  status bookings_status [not null, default: 'PENDING_DEPOSIT']
+  subtotal bigint [not null, default: 0]
+  service_total bigint [not null, default: 0]
+  total_amount bigint [not null]
+  deposit_amount bigint [not null]
+  deposit_percent tinyint [not null]
+  hold_expires_at datetime
+  cancelled_at datetime
+  cancel_reason text
+  booking_code varchar(20) [unique]
+  created_at datetime [not null, default: `now()`]
+
+  indexes {
+    (id, court_id, play_date) [unique]
+  }
+}
+
+Table booking_slots {
+  id bigint [pk, increment]
+  booking_id bigint [not null]
+  court_id bigint [not null]
+  play_date date [not null]
+  time_slot_id int [not null]
+  base_price bigint [not null]
+  final_price bigint [not null]
+  multiplier decimal(4,2) [not null, default: 1.00]
+  released_at datetime
+  active_key tinyint [note: 'cột sinh']
+
+  indexes {
+    (court_id, play_date, time_slot_id, active_key) [unique]
+  }
+}
+
+Table booking_services {
+  id bigint [pk, increment]
+  booking_id bigint [not null]
+  service_id int [not null]
+  quantity int [not null]
+  unit_price bigint [not null]
+  total_price bigint [not null]
+}
+
+Table team_posts {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  booking_id bigint [not null]
+  title varchar(500) [not null]
+  players_needed int [not null]
+  status team_posts_status [not null, default: 'OPEN']
+  created_at datetime [not null, default: `now()`]
+}
+
+Table team_post_applications {
+  id bigint [pk, increment]
+  post_id bigint [not null]
+  user_id bigint [not null]
+  status team_post_applications_status [not null, default: 'PENDING']
+  message text
+  created_at datetime [not null, default: `now()`]
+
+  indexes {
+    (post_id, user_id) [unique]
+  }
+}
+
+Table reviews {
+  id bigint [pk, increment]
+  booking_id bigint [not null, unique]
+  rating tinyint [not null]
+  comment text
+  created_at datetime [not null, default: `now()`]
+}
+
+Table email_otps {
+  id bigint [pk, increment]
+  email varchar(255) [not null]
+  purpose email_otps_purpose [not null]
+  code_hash varchar(255) [not null]
+  expires_at datetime [not null]
+  attempts int [not null, default: 0]
+  consumed_at datetime
+  created_at datetime [not null, default: `now()`]
+
+  indexes {
+    (email, purpose) [unique]
+  }
+}
+
+Ref: user_roles.user_id > users.id
+Ref: user_roles.role_id > roles.id
+Ref: wallets.user_id - users.id
+Ref: facilities.owner_id > users.id
+Ref: facility_amenities.facility_id > facilities.id
+Ref: courts.facility_id > facilities.id
+Ref: courts.sport_id > sports.id
+Ref: court_photos.court_id > courts.id
+Ref: court_schedules.court_id > courts.id
+Ref: court_slots.court_id > courts.id
+Ref: court_slots.time_slot_id > time_slots.id
+Ref: pricing_rules.applies_to_facility_id > facilities.id
+Ref: pricing_rules.holiday_id > holidays.id
+Ref: bookings.user_id > users.id
+Ref: bookings.court_id > courts.id
+Ref: booking_slots.(booking_id, court_id, play_date) > bookings.(id, court_id, play_date)
+Ref: booking_slots.(court_id, time_slot_id) > court_slots.(court_id, time_slot_id)
+Ref: wallet_transactions.from_wallet_id > wallets.id
+Ref: wallet_transactions.to_wallet_id > wallets.id
+Ref: wallet_transactions.related_booking_id > bookings.id
+Ref: wallet_transactions.created_by > users.id
+Ref: services.facility_id > facilities.id
+Ref: booking_services.booking_id > bookings.id
+Ref: booking_services.service_id > services.id
+Ref: reviews.booking_id - bookings.id
+Ref: team_posts.user_id > users.id
+Ref: team_posts.booking_id > bookings.id
+Ref: team_post_applications.post_id > team_posts.id
+Ref: team_post_applications.user_id > users.id
+Ref: facility_photos.facility_id > facilities.id
+Ref: facility_schedules.facility_id > facilities.id
