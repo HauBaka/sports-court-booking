@@ -21,7 +21,7 @@ from app.models.team_post import TeamPost, TeamPostApplication
 from app.models.user import User, UserRole
 from app.models.wallet import Wallet
 from app.services.team_post_service import close_started_posts
-from tests.db_support import CUSTOMER_ID, OWNER_A_ID, auth_header, seed_users_and_facilities
+from tests.db_support import ADMIN_ID, CUSTOMER_ID, OWNER_A_ID, OWNER_B_ID, auth_header, seed_users_and_facilities
 
 NOW = datetime(2026, 11, 9, 12, tzinfo=bookings.VN_TZ)
 PLAY_DATE = date(2026, 11, 10)
@@ -148,7 +148,8 @@ def test_create_post(team_api):
 def test_create_post_permissions(team_api):
     client, sessions = team_api
     assert_error(create(client, user_id=APPLICANT_A), 403, "AUTH_FORBIDDEN")  # đơn của người khác
-    assert_error(create(client, user_id=OWNER_A_ID), 403, "AUTH_FORBIDDEN")  # sai vai trò
+    assert_error(create(client, user_id=OWNER_A_ID), 403, "AUTH_FORBIDDEN")  # đơn của người khác, dù là owner
+    assert_error(create(client, user_id=ADMIN_ID), 403, "AUTH_FORBIDDEN")  # sai vai trò
     assert_error(create(client, booking_id=999), 404, "BOOKING_NOT_FOUND")
     assert_error(client.post(BASE_PATH, json={}), 401, "AUTH_UNAUTHORIZED")
     with sessions() as db:
@@ -256,6 +257,48 @@ def test_list_posts_auth_and_validation(team_api):
         assert_error(client.get(BASE_PATH, params=params), 422, "VALIDATION_ERROR")
 
 
+# ----- Owner dùng ghép đội như customer -----
+
+def add_owner_booking(sessions, booking_id=3, user_id=OWNER_B_ID):
+    """Đơn do owner đặt ở cơ sở khác (court 1 thuộc cơ sở của OWNER_A)."""
+    with sessions() as db:
+        db.add(Booking(id=booking_id, user_id=user_id, court_id=1, play_date=PLAY_DATE,
+                       start_at=datetime.combine(PLAY_DATE, time(20)), status="DEPOSITED",
+                       subtotal=130_000, total_amount=130_000, deposit_amount=39_000))
+        db.commit()
+    return booking_id
+
+
+def test_owner_creates_post_for_own_booking_at_other_facility(team_api):
+    client, sessions = team_api
+    booking_id = add_owner_booking(sessions)
+    response = create(client, user_id=OWNER_B_ID, booking_id=booking_id)
+    assert response.status_code == 201, response.json()
+    assert response.json()["data"]["user_id"] == OWNER_B_ID
+
+
+def test_owner_applies_to_other_users_post(team_api):
+    client, sessions = team_api
+    post_id = new_post(client)
+    response = apply(client, post_id, user_id=OWNER_B_ID)
+    assert response.status_code == 201, response.json()
+    assert application_statuses(sessions, post_id) == {OWNER_B_ID: "PENDING"}
+    assert_error(apply(client, post_id, user_id=OWNER_B_ID), 409, "APPLICATION_ALREADY_EXISTS")
+
+
+def test_owner_reviews_applicant_of_own_post(team_api):
+    client, sessions = team_api
+    booking_id = add_owner_booking(sessions)
+    post_id = new_post(client, user_id=OWNER_B_ID, booking_id=booking_id)
+    app_id = new_application(client, post_id)
+    response = review(client, post_id, app_id, "ACCEPTED", user_id=OWNER_B_ID)
+    assert response.status_code == 200, response.json()
+    assert application_statuses(sessions, post_id) == {APPLICANT_A: "ACCEPTED"}
+    # owner không phải chủ bài thì vẫn không được duyệt
+    other_app = new_application(client, post_id, APPLICANT_B)
+    assert_error(review(client, post_id, other_app, user_id=OWNER_A_ID), 403, "AUTH_FORBIDDEN")
+
+
 # ----- 6.3 -----
 
 def test_apply(team_api):
@@ -276,7 +319,7 @@ def test_apply_rejections(team_api):
     post_id = new_post(client)
     assert_error(apply(client, 999), 404, "TEAM_POST_NOT_FOUND")
     assert_error(apply(client, post_id, CUSTOMER_ID), 400, "CANNOT_APPLY_OWN_POST")
-    assert_error(apply(client, post_id, OWNER_A_ID), 403, "AUTH_FORBIDDEN")
+    assert_error(apply(client, post_id, ADMIN_ID), 403, "AUTH_FORBIDDEN")  # admin không dùng ghép đội
 
     app_id = new_application(client, post_id)
     assert_error(apply(client, post_id), 409, "APPLICATION_ALREADY_EXISTS")  # PENDING

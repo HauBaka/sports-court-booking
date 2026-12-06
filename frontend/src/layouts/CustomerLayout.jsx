@@ -133,7 +133,7 @@ export default function CustomerLayout() {
             className={"topnav__links" + (open ? " open" : "")}
             aria-label="Chính"
           >
-            {(!user || role === "customer") && <NavLink to="/courts">Tìm sân</NavLink>}
+            {(!user || role === "customer" || role === "owner") && <NavLink to="/courts">Tìm sân</NavLink>}
             {(!user || role === "customer" || role === "owner") && <NavLink to="/team-posts">Ghép đội</NavLink>}
             {role === "customer" && <NavLink to="/bookings">Lịch đặt</NavLink>}
             {(!user || role === "customer" || role === "owner") && <NavLink to="/wallet">Ví</NavLink>}
@@ -189,7 +189,7 @@ export default function CustomerLayout() {
       {/* Điện thoại: thanh tab ở đáy */}
       <nav className="tabbar" aria-label="Chính">
         {[
-          ...((!user || role === "customer") ? [["/courts", "search", "Tìm sân"]] : []),
+          ...((!user || role === "customer" || role === "owner") ? [["/courts", "search", "Tìm sân"]] : []),
           ...((!user || role === "customer" || role === "owner") ? [["/team-posts", "users", "Ghép đội"]] : []),
           ...((role === "customer") ? [["/bookings", "calendar", "Lịch đặt"]] : []),
           ...((!user || role === "customer" || role === "owner") ? [["/wallet", "wallet", "Ví"]] : []),

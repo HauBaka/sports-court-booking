@@ -667,6 +667,7 @@ def list_bookings(
         end_time = end_times.get(b.id)
         item = {
             "id": b.id,
+            "user_id": b.user_id,
             "facility_id": row.facility_id,
             "facility_name": row.facility_name,
             "court_id": b.court_id,

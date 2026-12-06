@@ -84,14 +84,18 @@ export default function App() {
                 <Route path="wallet" element={<WalletPage />} />
               </Route>
 
-              {/* Chỉ customer */}
-              <Route element={<RequireRole roles="customer" />}>
+              {/* Customer và owner (owner đặt sân ở cơ sở khác) */}
+              <Route element={<RequireRole roles={["customer", "owner"]} />}>
                 <Route path="courts" element={<FindCourtsPage />} />
                 <Route path="courts/:id" element={<CustomerCourtDetailPage />} />
                 <Route path="booking/confirm" element={<BookingConfirmPage />} />
+                <Route path="bookings/:id/deposit" element={<DepositPage />} />
+              </Route>
+
+              {/* Chỉ customer (owner xem lịch đặt ở trang console của mình) */}
+              <Route element={<RequireRole roles="customer" />}>
                 <Route path="bookings" element={<MyBookingsPage />} />
                 <Route path="bookings/:id" element={<BookingDetailPage />} />
-                <Route path="bookings/:id/deposit" element={<DepositPage />} />
               </Route>
 
               <Route path="*" element={<NotFoundPage />} />
