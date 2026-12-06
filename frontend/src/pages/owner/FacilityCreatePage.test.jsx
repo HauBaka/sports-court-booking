@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import FacilityCreatePage from "./FacilityCreatePage";
 import { createFacility } from "../../services/facilityService";
@@ -22,16 +23,25 @@ function setup() {
   );
 }
 
+// jsdom không có scrollIntoView, Select cần khi mở danh sách
+beforeAll(() => {
+  window.HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+
+const pick = async (label, option) => {
+  await userEvent.click(screen.getByLabelText(label));
+  await userEvent.click(screen.getByRole("option", { name: option }));
+};
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const submit = () => fireEvent.click(screen.getByRole("button", { name: "Tạo cơ sở" }));
 
-function fillValid() {
+async function fillValid() {
   type("Tên cơ sở", "  Cơ Sở Cầu Lông Tân Bình ");
   type("Địa chỉ", "123 Hoàng Hoa Thám");
   type("Vĩ độ", "10.7992");
   type("Kinh độ", "106.6501");
-  type("Giờ mở cửa", "06:00");
-  type("Giờ đóng cửa", "23:00");
+  await pick("Giờ mở cửa", "06:00");
+  await pick("Giờ đóng cửa", "23:00");
 }
 
 describe("FacilityCreatePage", () => {
@@ -50,13 +60,13 @@ describe("FacilityCreatePage", () => {
     expect(createFacility).not.toHaveBeenCalled();
   });
 
-  it("tọa độ và giờ sai thì chặn trước khi gửi", () => {
+  it("tọa độ và giờ sai thì chặn trước khi gửi", async () => {
     setup();
-    fillValid();
+    await fillValid();
     type("Vĩ độ", "200");
     type("Kinh độ", "abc");
-    type("Giờ mở cửa", "23:00");
-    type("Giờ đóng cửa", "06:00");
+    await pick("Giờ mở cửa", "23:00");
+    await pick("Giờ đóng cửa", "06:00");
     submit();
     expect(screen.getByText(/-90 đến 90/)).toBeTruthy();
     expect(screen.getByText("Kinh độ phải là số.")).toBeTruthy();
@@ -67,7 +77,7 @@ describe("FacilityCreatePage", () => {
   it("gửi đúng body theo API rồi về danh sách kèm thông tin cơ sở vừa tạo", async () => {
     createFacility.mockResolvedValue({ data: { id: 9, name: "Cơ Sở Cầu Lông Tân Bình" } });
     setup();
-    fillValid();
+    await fillValid();
     submit();
     expect(await screen.findByText("DANH_SACH: Cơ Sở Cầu Lông Tân Bình")).toBeTruthy();
     expect(createFacility).toHaveBeenCalledWith({
@@ -93,7 +103,7 @@ describe("FacilityCreatePage", () => {
       ],
     });
     setup();
-    fillValid();
+    await fillValid();
     submit();
     expect(await screen.findByText("String should have at most 255 characters")).toBeTruthy();
     expect(screen.getByText("Giờ mở cửa phải trước giờ đóng cửa.")).toBeTruthy();
@@ -102,7 +112,7 @@ describe("FacilityCreatePage", () => {
   it("hiện lỗi không có quyền từ API", async () => {
     createFacility.mockRejectedValue({ code: "AUTH_FORBIDDEN", message: "Bạn không có quyền thực hiện thao tác này." });
     setup();
-    fillValid();
+    await fillValid();
     submit();
     expect(await screen.findByText("Bạn không có quyền thực hiện thao tác này.")).toBeTruthy();
   });

@@ -87,6 +87,16 @@ describe("Select", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  it("Escape khi đang mở không lan ra window (Modal bên ngoài không đóng)", async () => {
+    const onWindowKey = vi.fn();
+    window.addEventListener("keydown", onWindowKey);
+    render(<Wrapper />);
+    await userEvent.click(screen.getByRole("button"));
+    await userEvent.keyboard("{Escape}");
+    expect(onWindowKey).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", onWindowKey);
+  });
+
   it("không gọi onChange khi chọn lại giá trị đang chọn", async () => {
     const onChange = vi.fn();
     render(<Wrapper onChange={onChange} />);
