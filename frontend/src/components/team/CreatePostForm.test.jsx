@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import CreatePostForm from "./CreatePostForm";
 import { listBookings } from "../../services/bookingService";
+import { createTeamPost } from "../../services/teamPostService";
 import { useUser } from "../../context/UserContext";
 
 vi.mock("../../services/bookingService", () => ({ listBookings: vi.fn() }));
@@ -28,5 +29,17 @@ describe("CreatePostForm", () => {
     await screen.findByRole("button", { name: /Đăng bài/ });
     expect(document.body.textContent).toContain("Sân của tôi");
     expect(document.body.textContent).not.toContain("Sân của khách");
+  });
+
+  it("gửi form thì gọi createTeamPost đúng dữ liệu và gọi onCreated", async () => {
+    const onCreated = vi.fn();
+    listBookings.mockResolvedValue({ data: [{ id: 11, user_id: 1, court_name: "Sân 1", facility_name: "CS A", play_date: "2999-01-01", start_at: "2999-01-01T10:00:00Z" }] });
+    createTeamPost.mockResolvedValue({});
+    render(<MemoryRouter><CreatePostForm onCreated={onCreated} /></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText("Tiêu đề"), { target: { value: "  Cần 2 bạn  " } });
+    fireEvent.change(screen.getByLabelText("Số người cần"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đăng bài" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(createTeamPost).toHaveBeenCalledWith({ booking_id: 11, title: "Cần 2 bạn", players_needed: 2 });
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import TeamPostsPage from "./TeamPostsPage";
 import { listTeamPosts } from "../../services/teamPostService";
@@ -58,5 +58,12 @@ describe("TeamPostsPage - nút trên thẻ", () => {
   it("admin không thấy nút Xin tham gia", async () => {
     await show(post(), { role: "admin" });
     expect(screen.queryByRole("button", { name: "Xin tham gia" })).toBeNull();
+  });
+
+  it("owner bấm Bài của bạn vẫn có chip để quay lại Tất cả bài", async () => {
+    await show(post({ user_id: 1 }), { role: "owner" });
+    fireEvent.click(screen.getByRole("button", { name: "Bài của bạn" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tất cả bài" }));
+    expect(screen.getByRole("button", { name: "Tất cả bài" }).className).toContain("on");
   });
 });

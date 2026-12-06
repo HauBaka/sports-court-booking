@@ -75,7 +75,7 @@ export default function TeamPostsPage() {
       <div className="wrap">
         <div className="page-head"><h1>Ghép đội</h1></div>
 
-        {role === "customer" && (
+        {(role === "customer" || role === "owner") && (
           <div className="chips team-filter">
             <button className={"chip" + (!mine ? " on" : "")} onClick={() => changeView("all")}>Tất cả bài</button>
             <button className={"chip" + (mine ? " on" : "")} onClick={() => changeView("mine")}>Bài của tôi</button>
