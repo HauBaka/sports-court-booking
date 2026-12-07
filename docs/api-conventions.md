@@ -49,7 +49,7 @@ Mọi phản hồi từ Backend đều có cấu trúc JSON thống nhất để
 ```
 
 #### B. Danh sách có phân trang (Paginated List)
-Áp dụng cho các API lấy danh sách (`GET /courts`, `GET /bookings`, `GET /wallet/transactions`):
+Áp dụng cho các API lấy danh sách (`GET /courts`, `GET /bookings`, `GET /wallet/transactions`, `GET /team-posts`, `GET /team-posts/{id}/applications`).
 
 ```json
 {
@@ -104,6 +104,7 @@ Mọi phản hồi từ Backend đều có cấu trúc JSON thống nhất để
 | **404** | Not Found | Tài nguyên không tồn tại trong hệ thống. |
 | **409** | Conflict | Xung đột trạng thái (ví dụ: đặt trùng khung giờ đã khóa). |
 | **422** | Unprocessable Entity | Dữ liệu gửi lên không đúng định dạng Schema (Pydantic validation). |
+| **429** | Too Many Requests | Gửi yêu cầu quá tần suất cho phép (ví dụ: cooldown gửi lại OTP). |
 | **500** | Internal Server Error | Lỗi hệ thống server ngoài ý muốn. |
 
 ### 3.2. Cấu trúc JSON phản hồi lỗi thống nhất
@@ -157,6 +158,10 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `AUTH_FORBIDDEN` | **403** | Không đủ quyền truy cập (ví dụ khách hàng gọi API admin hoặc chủ sân khác). |
 | | `AUTH_EMAIL_EXISTS` | **409** | Email đã được đăng ký bởi tài khoản khác trong hệ thống. |
 | | `AUTH_PHONE_EXISTS` | **409** | Số điện thoại đã được đăng ký trong hệ thống. |
+| | `AUTH_OTP_INVALID` | **400** | Mã xác thực OTP không chính xác hoặc không khớp với email/mục đích (hoặc mã đã bị hủy do nhập sai đủ 5 lần). |
+| | `AUTH_OTP_EXPIRED` | **400** | Mã xác thực OTP đã quá thời hạn hiệu lực (hạn 5 phút kể từ lúc gửi). |
+| | `AUTH_OTP_TOO_MANY_ATTEMPTS` | **400** | Nhập sai OTP đủ 5 lần; hệ thống tự động hủy mã OTP (ở lần sai thứ 5 trả mã lỗi này, các lần gọi tiếp theo trả `AUTH_OTP_INVALID`). |
+| | `AUTH_OTP_TOO_SOON` | **429** | Yêu cầu gửi lại OTP quá sớm, chưa đủ thời gian giãn cách 60 giây (cooldown). |
 | **3. Cơ sở & Sân con (Facilities & Courts)** | `FACILITY_NOT_FOUND` | **404** | Không tìm thấy cơ sở thể thao theo ID yêu cầu. |
 | | `COURT_NOT_FOUND` | **404** | Không tìm thấy sân con theo ID yêu cầu. |
 | | `COURT_INACTIVE` | **400** | Sân con đang tạm dừng hoạt động hoặc bảo trì (`is_active = false`). |
@@ -167,19 +172,25 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `HOLIDAY_DATE_EXISTS` | **409** | Ngày lễ (`holiday_date`) đã có trong danh sách, không được tạo trùng (ánh xạ từ `uq_holidays_date`). |
 | **4. Đặt sân & Giữ chỗ (Bookings)** | `BOOKING_NOT_FOUND` | **404** | Không tìm thấy đơn đặt sân. |
 | | `SLOT_ALREADY_BOOKED` | **409** | Khung giờ đã có người đặt cọc (`DEPOSITED`) hoặc đang trong thời gian giữ chỗ hợp lệ (`PENDING_DEPOSIT`). |
-| | `INVALID_BOOKING_TIME` | **400** | Thời gian bắt đầu phải ở tương lai, không cho đặt khung giờ trong quá khứ. |
-| | `CANNOT_CANCEL_BOOKING` | **400** | Lịch đặt đã diễn ra (`:now >= start_at`) hoặc đã hoàn tất, không thể hủy. |
+| | `CANNOT_BOOK_OWN_FACILITY` | **400** | Chủ sân không thể đặt sân tại cơ sở do mình sở hữu. |
+| | `INVALID_BOOKING_TIME` | **400** | Khung giờ đặt nằm ngoài giờ hoạt động của sân hoặc cơ sở, hoặc giờ bắt đầu không ở tương lai khi đặt sân hay tạo bài ghép đội. |
+| | `CANNOT_CANCEL_BOOKING` | **400** | Chỉ đơn `PENDING_DEPOSIT` hoặc `DEPOSITED` mới được hủy và chỉ khi `:now < start_at`. |
 | | `CANNOT_DEPOSIT_EXPIRED_BOOKING` | **400** | Đơn đặt sân đã quá hạn giữ chỗ 10 phút, không thể thanh toán cọc. |
 | | `CANNOT_SETTLE_BEFORE_START` | **400** | Buổi chơi chưa diễn ra (`:now < start_at`), không thể kết toán cọc cho chủ sân. |
+| | `CANNOT_SETTLE_BOOKING` | **400** | Chỉ kết toán đơn `DEPOSITED`. Áp dụng cả khi đơn đã `COMPLETED` do kết toán trước đó. |
 | **5. Ví & Tiền cọc (Wallets & Payments)** | `WALLET_NOT_FOUND` | **404** | Không tìm thấy ví nội bộ của người dùng trong hệ thống. |
 | | `WALLET_INSUFFICIENT_BALANCE` | **402** | Số dư ví hiện tại không đủ 30% tiền cọc (QĐ4, QĐ6, ánh xạ từ `chk_wallets_balance`). |
 | | `DEPOSIT_AMOUNT_INVALID` | **400** | Số tiền nạp cấp vào ví (`TOPUP`) hoặc tiền cọc phải lớn hơn 0 VNĐ. |
 | **6. Ghép đội (Matchmaking - Epic 6)** | `BOOKING_NOT_DEPOSITED` | **400** | Chỉ đơn đặt sân đã thanh toán cọc (`DEPOSITED`) mới được phép tạo bài đăng tìm đồng đội. |
-| | `TEAM_POST_CLOSED` | **400** | Bài đăng tìm đồng đội đã đủ người (`CLOSED`) hoặc đã bị hủy. |
+| | `TEAM_POST_CLOSED` | **400** | Chỉ có thể ứng tuyển hoặc xử lý đơn ứng tuyển khi bài ở trạng thái `OPEN` và chưa đến giờ chơi. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Không thể tự nộp đơn ứng tuyển vào chính bài đăng do mình tạo. |
-| | `APPLICATION_ALREADY_EXISTS` | **409** | Bạn đã nộp đơn ứng tuyển cho bài đăng này rồi, không thể nộp trùng lặp. |
+| | `APPLICATION_ALREADY_EXISTS` | **409** | Bạn đã có đơn ứng tuyển đang chờ duyệt hoặc đã được chấp thuận cho bài này. |
+| | `TEAM_POST_NOT_FOUND` | **404** | Không tìm thấy bài đăng ghép đội. |
+| | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
+| | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |
+| | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
 
-*(Lưu ý về quy định QĐ5: Trường hợp khách hủy đơn dưới 12 giờ trước giờ chơi, hệ thống vẫn xử lý hủy thành công 200 OK với tỉ lệ hoàn 0% và bồi thường 100% cho chủ sân; Backend không chặn lỗi 400).*
+*Theo QĐ5, hủy đơn `DEPOSITED` trong khoảng dưới 12 giờ và trước `start_at` trả `200 OK`, hoàn 0% và chuyển toàn bộ cọc cho chủ sân. Với đơn `PENDING_DEPOSIT` hủy hợp lệ, số tiền hoàn và bồi thường đều bằng 0 VNĐ, số dư giữ nguyên và không phát sinh giao dịch ví.*
 
 ---
 
@@ -210,7 +221,7 @@ Authorization: Bearer <access_token>
 ### 4.4. Phân quyền người dùng (User Roles)
 Hệ thống gồm 3 nhóm quyền người dùng:
 1. `customer`: Khách hàng tìm sân, đặt sân, hủy đặt cọc, xem ví cá nhân.
-2. `owner`: Chủ sân có toàn quyền quản lý cụm sân, sân con, giờ mở cửa, bảng giá thời điểm của mình; xem lịch đặt và ví chủ sân.
+2. `owner`: Chủ sân quản lý cụm sân, sân con, giờ mở cửa và bảng giá thời điểm của mình, đồng thời xem lịch đặt và ví chủ sân. Chủ sân có thể đặt sân ở cơ sở khác, thanh toán cọc và hủy đơn do mình đặt.
 3. `admin`: Quản trị viên cấp cao: cấp tiền vào ví người dùng (QĐ6), quản lý tài khoản toàn hệ thống.
 
 ---

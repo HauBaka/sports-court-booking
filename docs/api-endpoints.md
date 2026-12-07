@@ -14,7 +14,7 @@
   - **Xác thực:** Bearer Token (JSON Web Token - JWT) HMAC-SHA256 truyền qua Header `Authorization: Bearer <access_token>`.
   - **Phân quyền người dùng (User Roles):** Ánh xạ từ bảng `roles` trong CSDL (`CUSTOMER`, `OWNER`, `ADMIN`) sang định dạng chữ thường trong Token JWT và API:
     - `customer`: Khách hàng tìm kiếm, đặt sân, giữ chỗ, nạp cọc, xem ví cá nhân, hủy lịch và nhận hoàn cọc.
-    - `owner`: Chủ cơ sở thể thao quản lý cơ sở (`facilities`), sân con (`courts`), giờ mở/đóng cửa, bảng giá thời điểm (`pricing_rules`), xác nhận hoàn tất buổi chơi và nhận tiền kết toán.
+    - `owner`: Chủ cơ sở thể thao quản lý cơ sở (`facilities`), sân con (`courts`), giờ mở/đóng cửa, bảng giá thời điểm (`pricing_rules`), xác nhận hoàn tất buổi chơi và nhận tiền kết toán. Chủ sân cũng có thể đặt sân ở cơ sở khác, thanh toán cọc và hủy đơn do mình đặt.
     - `admin`: Quản trị viên cấp cao, quản lý tài khoản người dùng và cấp số dư trải nghiệm (`TOPUP`) vào ví nội bộ (QĐ6).
 
 ---
@@ -61,9 +61,11 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 1.1 Đăng ký tài khoản mới
 * **Endpoint:** `POST /api/v1/auth/register`
-* **Mô tả:** Đăng ký tài khoản mới cho Khách hàng (`customer`) hoặc Chủ sân (`owner`). Mật khẩu được mã hóa an toàn bằng Bcrypt. Tự động khởi tạo một Ví nội bộ với số dư ban đầu bằng 0 VNĐ.
+* **Mô tả:** Đăng ký tài khoản mới cho Khách hàng (`customer`) hoặc Chủ sân (`owner`). Trước khi gọi đăng ký, Client phải gọi `POST /api/v1/auth/otp` với `purpose = "REGISTER"` để nhận mã OTP 6 số qua email và gửi kèm `otp_code` để xác thực. Mật khẩu được mã hóa an toàn bằng Bcrypt. Tự động khởi tạo một Ví nội bộ với số dư ban đầu bằng 0 VNĐ.
 * **Quyền truy cập:** Public.
-* **Database Transaction:** **BẮT BUỘC** (Tạo bản ghi `users` và bản ghi `wallets` trong cùng một transaction).
+* **Database Transaction:** **BẮT BUỘC**
+  - **Tách riêng bước cập nhật số lần thử (Attempts):** Khi kiểm tra `otp_code`, nếu sai thì việc tăng `attempts` (và hủy mã nếu sai đủ 5 lần) **phải được commit riêng biệt trước khi trả về lỗi 400**. Ở lần sai thứ 5, hệ thống hủy mã và trả về `AUTH_OTP_TOO_MANY_ATTEMPTS`; các lần thử tiếp theo trả về `AUTH_OTP_INVALID`. Không gộp vào transaction chính để tránh việc rollback làm mất số lần nhập sai dẫn đến lỗ hổng brute-force thử vô hạn lần.
+  - **Transaction chính:** Chỉ khi `otp_code` hợp lệ, transaction chính mới bắt đầu để thực hiện đồng thời: (1) hủy/đánh dấu đã dùng mã OTP, (2) tạo bản ghi `users`, và (3) tạo bản ghi `wallets`.
 * **Request Body:**
 ```json
 {
@@ -71,7 +73,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   "email": "customer@example.com",
   "phone": "0901234567",
   "password": "SecurePassword123@",
-  "role": "customer"
+  "role": "customer",
+  "otp_code": "123456"
 }
 ```
 * **Response (201 Created):**
@@ -91,8 +94,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 }
 ```
 * **Mã lỗi phát sinh:**
+  - `400 Bad Request`: `AUTH_OTP_INVALID` (Mã OTP không chính xác hoặc đã bị hủy), `AUTH_OTP_EXPIRED` (Mã OTP đã hết hạn 5 phút), `AUTH_OTP_TOO_MANY_ATTEMPTS` (Nhập sai OTP đủ 5 lần; hệ thống hủy mã ở lần sai thứ 5, các lần thử tiếp theo trả `AUTH_OTP_INVALID`).
   - `409 Conflict`: `AUTH_EMAIL_EXISTS` (Email đã tồn tại) hoặc `AUTH_PHONE_EXISTS` (Số điện thoại đã tồn tại).
-  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (Sai định dạng email, mật khẩu yếu).
+  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (Sai định dạng email, mật khẩu yếu, `otp_code` không đúng 6 chữ số).
 
 #### 1.2 Đăng nhập hệ thống
 * **Endpoint:** `POST /api/v1/auth/login`
@@ -165,6 +169,73 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   "data": null
 }
 ```
+
+#### 1.5 Gửi mã xác thực OTP qua email
+* **Endpoint:** `POST /api/v1/auth/otp`
+* **Mô tả:** Gửi mã xác thực OTP gồm 6 chữ số qua email người dùng, phục vụ luồng Đăng ký tài khoản mới (`REGISTER`) hoặc Đặt lại mật khẩu (`RESET_PASSWORD`).
+* **Quy chuẩn nghiệp vụ & Hiệu lực mã OTP:**
+  - **Định dạng:** Mã số ngẫu nhiên gồm đúng **6 chữ số**.
+  - **Thời hạn hiệu lực:** Mã có hạn trong **5 phút** kể từ thời điểm tạo.
+  - **Số lần sử dụng:** Dùng **1 lần duy nhất** (single-use), sau khi xác thực thành công mã sẽ tự động bị xóa/hủy.
+  - **Giãn cách gửi lại (Cooldown):** Tối thiểu **60 giây** giữa các lần yêu cầu gửi mã mới tính theo từng `email`. Cooldown áp dụng cho mọi email kể cả email không tồn tại trong hệ thống. Nếu gửi lại trước 60 giây, hệ thống trả lỗi `429 Too Many Requests` (`AUTH_OTP_TOO_SOON`).
+  - **Cơ chế ghi đè:** Mỗi lần tạo mã OTP mới thành công sẽ lập tức thay thế và vô hiệu hóa mã cũ trước đó.
+  - **Chống Brute-force:** Nhập sai **đủ 5 lần** thì hủy mã OTP. Ở lần nhập sai thứ 5, hệ thống hủy mã và trả lỗi `400 Bad Request` (`AUTH_OTP_TOO_MANY_ATTEMPTS`); các lần gọi tiếp theo trả lỗi `AUTH_OTP_INVALID`.
+  - **Xử lý theo mục đích (`purpose`) & Bảo mật chống User Enumeration:**
+    - `REGISTER`: Nếu email đã tồn tại trong hệ thống $\rightarrow$ trả về `409 Conflict` (`AUTH_EMAIL_EXISTS`), không tạo mã và không gửi email.
+    - `RESET_PASSWORD`: Áp dụng cơ chế chống dò quét tài khoản người dùng:
+      - Cooldown được tính theo email cho **cả email tồn tại lẫn email không tồn tại** (bảng `email_otps` không có ràng buộc khóa ngoại tới bảng `users`, nên hệ thống vẫn lưu dòng OTP để kích hoạt cooldown, chỉ bỏ qua bước gửi mail thực tế nếu email không có trong bảng `users`).
+      - Nhờ vậy, khi gọi 2 lần liên tiếp: email có thật hay email không tồn tại thì lần 1 đều trả về `200 OK`, và lần 2 (nếu gọi lại trước 60 giây) đều trả về `429 Too Many Requests` (`AUTH_OTP_TOO_SOON`). Hành vi của API hoàn toàn đồng nhất, triệt tiêu khả năng kẻ tấn công dựa vào phản hồi để dò biết email nào đã đăng ký tài khoản.
+* **Quyền truy cập:** Public.
+* **Database Transaction:** Không.
+* **Request Body:**
+```json
+{
+  "email": "customer@example.com",
+  "purpose": "REGISTER"
+}
+```
+*(Hoặc `"purpose": "RESET_PASSWORD"`)*
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "message": "Mã xác thực OTP đã được gửi đến email của bạn.",
+  "data": null
+}
+```
+* **Mã lỗi phát sinh:**
+  - `409 Conflict`: `AUTH_EMAIL_EXISTS` (Email đã tồn tại khi gửi OTP đăng ký).
+  - `429 Too Many Requests`: `AUTH_OTP_TOO_SOON` (Gửi lại quá sớm khi chưa hết 60 giây giãn cách).
+  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (Sai định dạng email, `purpose` không hợp lệ).
+  - `502 Bad Gateway`: `EMAIL_SEND_FAILED` (Nhà cung cấp email lỗi hoặc quá thời gian chờ). Hệ thống bỏ mã vừa tạo nên người dùng gọi lại ngay được, không bị tính cooldown.
+* **Mã cố định khi phát triển:** Khi `EMAIL_BACKEND=console` và `ENVIRONMENT` khác `production`, mã OTP luôn là `123456` (dùng cho test, CI và Postman local). Ở `production` mã luôn ngẫu nhiên, kể cả khi `EMAIL_BACKEND=console`. Mã chỉ lưu dạng băm HMAC-SHA256 trong bảng `email_otps`.
+
+#### 1.6 Đặt lại mật khẩu
+* **Endpoint:** `POST /api/v1/auth/password/reset`
+* **Mô tả:** Đặt lại mật khẩu mới cho tài khoản thông qua xác thực mã OTP 6 số đã gửi qua email. Mật khẩu mới bắt buộc phải tuân theo cùng quy tắc/luật mật khẩu của đăng ký (tối thiểu 8 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt). Đổi mật khẩu thành công sẽ vô hiệu hóa mã OTP.
+* **Quyền truy cập:** Public.
+* **Database Transaction:** **BẮT BUỘC**
+  - **Tách riêng bước cập nhật số lần thử (Attempts):** Khi kiểm tra `otp_code`, nếu sai thì việc tăng `attempts` (và hủy mã nếu sai đủ 5 lần) **phải được commit riêng biệt trước khi trả về lỗi 400**. Ở lần sai thứ 5, hệ thống hủy mã và trả về `AUTH_OTP_TOO_MANY_ATTEMPTS`; các lần thử tiếp theo trả về `AUTH_OTP_INVALID`. Tuyệt đối không gộp chung vào transaction chính làm rollback bộ đếm attempts khi gặp lỗi, nhằm triệt tiêu nguy cơ brute-force thử OTP vô hạn.
+  - **Transaction chính:** Chỉ khi `otp_code` hợp lệ, transaction chính mới bắt đầu để thực hiện đồng thời: (1) hủy/đánh dấu đã sử dụng mã OTP, và (2) cập nhật Bcrypt hash của mật khẩu mới cho tài khoản người dùng.
+* **Request Body:**
+```json
+{
+  "email": "customer@example.com",
+  "otp_code": "123456",
+  "new_password": "NewSecurePassword123@"
+}
+```
+* **Response (200 OK):**
+```json
+{
+  "success": true,
+  "message": "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại với mật khẩu mới.",
+  "data": null
+}
+```
+* **Mã lỗi phát sinh:**
+  - `400 Bad Request`: `AUTH_OTP_INVALID` (Mã OTP không chính xác hoặc đã bị hủy), `AUTH_OTP_EXPIRED` (Mã OTP đã hết hạn 5 phút), `AUTH_OTP_TOO_MANY_ATTEMPTS` (Nhập sai OTP đủ 5 lần; hệ thống hủy mã ở lần sai thứ 5, các lần thử tiếp theo trả `AUTH_OTP_INVALID`).
+  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (Sai định dạng email, `otp_code` không đúng 6 số, hoặc mật khẩu mới không đạt chuẩn bảo mật).
 
 ---
 
@@ -668,13 +739,14 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 ### 🟢 EPIC 3: LỊCH TRỐNG, TÍNH TIỀN, ĐẶT SÂN & QUẢN LÝ GIỮ CHỖ
 
-#### 3.1 Xem sơ đồ khung giờ trống theo ngày của sân con (Quy tắc lọc Hold quá hạn)
+#### 3.1 Xem sơ đồ khung giờ trống theo ngày của sân con (Quy tắc lọc Hold quá hạn & Khung giờ đã qua)
 * **Endpoint:** `GET /api/v1/courts/{court_id}/slots`
 * **Mô tả:** Lấy danh sách toàn bộ các khung giờ trong ngày chỉ định (`date=YYYY-MM-DD`). 
-* **Quy tắc phân loại trạng thái khung giờ (Gắn kết thời gian thực `:now`):**
-  * **`BOOKED` (Đã đặt cọc):** Tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'DEPOSITED'`.
-  * **`HOLDING` (Đang giữ chỗ chờ cọc):** Tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'PENDING_DEPOSIT'` VÀ `bookings.hold_expires_at > :now`.
-  * **`AVAILABLE` (Trống):** 
+* **Quy tắc phân loại trạng thái khung giờ (Gắn kết thời gian thực `:now` theo giờ Việt Nam UTC+7):**
+  * **`BOOKED` (Đã đặt cọc):** Tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'DEPOSITED'` (áp dụng cho cả khung giờ trong quá khứ lẫn tương lai).
+  * **`UNAVAILABLE` (Không khả dụng / Đã qua giờ):** Khung giờ nằm trong quá khứ hoặc đang diễn ra (`ngày chơi < hôm nay` hoặc `ngày chơi = hôm nay và start_time <= giờ hiện tại theo giờ Việt Nam`), chưa có ai đặt cọc (`BOOKED`). Khung này không thể đặt được nữa.
+  * **`HOLDING` (Đang giữ chỗ chờ cọc):** Khung giờ trong tương lai, tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'PENDING_DEPOSIT'` VÀ `bookings.hold_expires_at > :now`.
+  * **`AVAILABLE` (Trống - có thể đặt):** Khung giờ trong tương lai, VÀ:
     - Chưa có bản ghi `booking_slots` nào, HOẶC
     - `booking_slots.released_at IS NOT NULL` (đã nhả), HOẶC
     - Thuộc đơn `PENDING_DEPOSIT` nhưng **`bookings.hold_expires_at <= :now`** (đã hết hạn giữ chỗ 10 phút, coi là trống ngay lập tức trên UI).
@@ -719,7 +791,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 3.2 Xem trước tính tiền đặt sân và tiền cọc (Frontend Zero-Math)
 * **Endpoint:** `POST /api/v1/bookings/calculate-price`
 * **Mô tả:** **Server tính toán toàn bộ chi phí theo QĐ1, QĐ2, QĐ4**. Trả về mảng chi tiết hệ số cho từng khung giờ riêng biệt (`slots_breakdown`). Frontend tuyệt đối không tự tính.
-* **Quyền truy cập:** Đã đăng nhập (`customer`).
+* **Quyền truy cập:** Đã đăng nhập với vai trò `customer` hoặc `owner`.
 * **Database Transaction:** Không.
 * **Request Body:**
   ```json
@@ -789,7 +861,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 3.3 Tạo lịch đặt sân và giữ chỗ tạm (Luồng 1 CSDL - `PENDING_DEPOSIT` & Lazy Release)
 * **Endpoint:** `POST /api/v1/bookings`
 * **Mô tả:** Tạo đơn đặt sân tạm thời và khóa giữ chỗ trong 10 phút. Chưa trừ tiền ví, chưa ghi sổ cái `wallet_transactions`.
-* **Quyền truy cập:** Đã đăng nhập (`customer`).
+* **Múi giờ:** `play_date` và giờ của slot được hiểu theo giờ Việt Nam (UTC+7). Response chuyển `start_at`, `hold_expires_at` sang UTC trước khi gắn `Z`: ví dụ 08:00 giờ Việt Nam là 01:00Z; ngày của timestamp UTC có thể khác `play_date`.
+* **Quyền truy cập:** Đã đăng nhập với vai trò `customer` hoặc `owner`. Đơn được tạo với `user_id` của người gọi.
+* **Lỗi nghiệp vụ:** Trả `400 CANNOT_BOOK_OWN_FACILITY` khi `owner` đặt sân thuộc cơ sở do chính mình sở hữu (`facility.owner_id = current_user.id`).
 * **Database Transaction:** **BẮT BUỘC (ACID TRANSACTION VỚI LAZY RELEASE VÀ ROW LOCKING)**
   * **Bước 1 (Dọn dẹp lười giữ chỗ quá hạn - Opportunistic / Lazy Release):**
     Trước khi kiểm tra xung đột, thực thi lệnh UPDATE để giải phóng ngay các đơn hold đã quá hạn trên chính các khung giờ đang đặt:
@@ -810,7 +884,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   * **Bước 2 (Kiểm tra xung đột bằng `SELECT ... FOR UPDATE`):**
     Khóa và kiểm tra xem còn bản ghi nào trong `booking_slots` có `active_key = 1` trên các khung giờ này hay không. Nếu còn dòng ➔ Nghĩa là khung giờ đang bị giữ bởi đơn `DEPOSITED` hoặc đơn `PENDING_DEPOSIT` còn hạn. Rollback và báo lỗi `409 Conflict` (`SLOT_ALREADY_BOOKED`).
   * **Bước 3 (Kiểm tra điều kiện mở cửa sân):**
-    Kiểm tra toàn bộ `time_slot_id` thuộc `court_slots` của sân và nằm trong khoảng `open_time` - `close_time`. Tính `start_at = play_date + MIN(start_time)`. Từ chối nếu `start_at <= :now` (mã lỗi `INVALID_BOOKING_TIME`).
+    Kiểm tra toàn bộ `time_slot_id` thuộc `court_slots` của sân. Mỗi slot phải bắt đầu từ giờ mở cửa và kết thúc trước hoặc đúng giờ đóng cửa của cả sân lẫn cơ sở, kể cả khi `court_slots.is_active = true`. Tính `start_at = play_date + MIN(start_time)`. Từ chối slot ngoài giờ hoạt động hoặc `start_at <= :now` bằng mã lỗi `400 INVALID_BOOKING_TIME`.
   * **Bước 4 (Tính tiền & Thiết lập thời hạn giữ chỗ):**
     Tính toán chi phí, đặt `hold_expires_at = MIN(:now + 10 phút, start_at)`.
   * **Bước 5 (Tạo đơn và chi tiết slot):**
@@ -852,10 +926,10 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 3.4 Thanh toán tiền cọc 30% qua ví nội bộ (Luồng 2 CSDL - `DEPOSITED` & Sinh `DEPOSIT`)
 * **Endpoint:** `POST /api/v1/bookings/{id}/deposit`
-* **Mô tả:** Khách hàng xác nhận thanh toán cọc 30% từ ví nội bộ cho đơn đang giữ chỗ. Tiền cọc được chuyển từ ví khách sang ví hệ thống trung gian (`is_system = true`).
-* **Quyền truy cập:** Đã đăng nhập (`customer` sở hữu đơn).
+* **Mô tả:** Người đặt sân xác nhận thanh toán cọc 30% từ ví nội bộ cho đơn đang giữ chỗ. Tiền cọc được chuyển từ ví của người đặt sang ví hệ thống trung gian (`is_system = true`).
+* **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`). Trả `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ đơn.
 * **Database Transaction:** **BẮT BUỘC (ACID TRANSACTION VỚI SELECT ... FOR UPDATE)**
-  * **Bước 1:** Khóa hàng (`SELECT ... FOR UPDATE`) ví khách hàng và ví hệ thống theo thứ tự `wallet.id` tăng dần (chống Deadlock).
+  * **Bước 1:** Khóa hàng đơn đặt (`SELECT ... FOR UPDATE`) và kiểm tra quyền sở hữu. Sau đó khóa ví khách hàng và ví hệ thống theo thứ tự `wallet.id` tăng dần để dùng cùng thứ tự khóa với 4.2.
   * **Bước 2:** Cập nhật đơn đặt:
     ```sql
     UPDATE bookings 
@@ -886,11 +960,14 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 3.5 Tra cứu danh sách lịch đặt sân (Paginated List)
 * **Endpoint:** `GET /api/v1/bookings`
-* **Mô tả:** Lấy danh sách lịch đặt sân có phân trang và bộ lọc. Tự động áp dụng phân quyền: `customer` chỉ thấy đơn của mình, `owner` chỉ thấy đơn tại các cơ sở thuộc quyền sở hữu của mình, `admin` thấy toàn bộ.
-* **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`, `admin`).
+* **Mô tả:** Lấy danh sách lịch đặt sân có phân trang và bộ lọc.
+* **Quyền truy cập:** `customer` chỉ thấy đơn do mình đặt. `owner` thấy các đơn tại cơ sở do mình sở hữu và các đơn do mình đặt (`booking.user_id = current_user.id`), kể cả ở cơ sở khác. `admin` thấy toàn bộ.
 * **Query Params:** `status`, `facility_id`, `court_id`, `from_date`, `to_date`, `page=1`, `limit=10`.
+  * `from_date` và `to_date` dùng định dạng `YYYY-MM-DD` và lọc trực tiếp theo `play_date` (ngày chơi theo giờ Việt Nam), bao gồm cả hai đầu mốc. Có thể truyền từng mốc riêng. Nếu `from_date > to_date`, trả `400 INVALID_REQUEST`.
+* **Sắp xếp mặc định:** `play_date DESC, start_at DESC, id DESC`, trước khi phân trang.
+* **Trường trả về:** `user_id` là ID người đặt đơn, trả cho mọi vai trò để client lọc các đơn do chính người dùng đặt (ví dụ `owner` thấy cả đơn của khách tại cơ sở mình). `end_at` là thời điểm kết thúc khung giờ cuối của đơn (kể cả khung giờ đã nhả khi hủy), chuyển sang UTC theo quy tắc múi giờ tại 3.3. Chỉ phản hồi cho `owner` và `admin` mới có `customer_name` và `customer_phone` lấy từ hồ sơ người đặt.
 * **Database Transaction:** Không.
-* **Response (200 OK - Paginated List chuẩn 2.1.B):**
+* **Response (200 OK - Paginated List chuẩn 2.1.B, ví dụ cho `owner` hoặc `admin`):**
   ```json
   {
     "success": true,
@@ -898,12 +975,16 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "data": [
       {
         "id": 105,
+        "user_id": 12,
         "facility_id": 1,
         "facility_name": "Cơ Sở Cầu Lông & Pickleball Kỳ Hòa",
         "court_id": 101,
         "court_name": "Sân Cầu Lông 1 (Thảm Yonex)",
         "play_date": "2026-11-10",
         "start_at": "2026-11-10T09:00:00Z",
+        "end_at": "2026-11-10T11:00:00Z",
+        "customer_name": "Nguyễn Minh An",
+        "customer_phone": "0901234567",
         "total_amount": 270000,
         "deposit_amount": 81000,
         "status": "DEPOSITED",
@@ -922,7 +1003,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 3.6 Xem thông tin chi tiết đơn đặt sân (Single Object)
 * **Endpoint:** `GET /api/v1/bookings/{id}`
 * **Mô tả:** Lấy toàn bộ thông tin chi tiết một đơn đặt sân (khung giờ chi tiết, dịch vụ, bảng kê tiền).
-* **Quyền truy cập:** Đã đăng nhập (`customer` sở hữu đơn, `owner` quản lý cơ sở, `admin`).
+* **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`). `owner` cũng được xem đơn tại cơ sở do mình sở hữu. `admin` xem được mọi đơn.
+* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu ID không tồn tại. Trả `403 AUTH_FORBIDDEN` nếu đơn tồn tại nhưng nằm ngoài phạm vi truy cập của người gọi.
+* **Trường trả về:** `customer_name` là tên người đặt. `cancel_reason` là lý do hủy hoặc `null` nếu chưa có lý do hủy.
 * **Database Transaction:** Không.
 * **Response (200 OK - Single Object chuẩn 2.1.A):**
   ```json
@@ -932,6 +1015,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "data": {
       "id": 105,
       "user_id": 12,
+      "customer_name": "Nguyễn Minh An",
       "court_id": 101,
       "court_name": "Sân Cầu Lông 1 (Thảm Yonex)",
       "facility_name": "Cơ Sở Cầu Lông & Pickleball Kỳ Hòa",
@@ -973,7 +1057,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
         "remaining_amount_due_at_court": 189000
       },
       "hold_expires_at": null,
-      "cancelled_at": null
+      "cancelled_at": null,
+      "cancel_reason": null
     }
   }
   ```
@@ -1017,16 +1102,19 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 4.1 Xem trước số tiền hoàn khi hủy lịch (Frontend Zero-Math)
 * **Endpoint:** `GET /api/v1/bookings/{id}/cancel-preview`
 * **Mô tả:** **Server tính toán toàn bộ số tiền hoàn trả theo QĐ5**. Đo khoảng cách từ thời điểm hiện tại (`:now`) đến giờ bắt đầu chơi (`start_at`) và trả về chi tiết chính sách hoàn cọc để Frontend hiển thị hộp thoại xác nhận.
-* **Quyền truy cập:** Đã đăng nhập (`customer` sở hữu đơn đặt).
+* **Quyền truy cập:** Chỉ `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`).
+* **Điều kiện hủy:** Đơn phải có trạng thái `PENDING_DEPOSIT` hoặc `DEPOSITED`, và `:now < start_at`. Trả `400 CANNOT_CANCEL_BOOKING` nếu không thỏa điều kiện, `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại, hoặc `403 AUTH_FORBIDDEN` nếu người gọi không có quyền.
+* **Thời gian còn lại:** `hours_until_start` trong phản hồi 4.1 và 4.2 được làm tròn đến một chữ số thập phân. Mức hoàn cọc được tính theo thời gian thực đến `start_at` trước khi làm tròn.
+* **Đơn `PENDING_DEPOSIT`:** Trả `deposit_amount_paid`, `refund_percentage`, `penalty_percentage`, `refund_amount_to_player` và `penalty_amount_to_facility` đều bằng `0`. `rule_matched` và `customer_display_message` cho biết đơn chưa thanh toán cọc. Xem trước chỉ đọc dữ liệu.
 * **Database Transaction:** Không.
-* **Response Payload (Frontend chỉ hiển thị, không tự tính):**
+* **Response (200 OK, đơn đã cọc 39.000đ, hủy trước giờ chơi 30 giờ):**
   ```json
   {
     "success": true,
     "message": "Tính toán chính sách hoàn cọc thành công.",
     "data": {
-      "booking_id": 105,
-      "deposit_amount_paid": 81000,
+      "booking_id": 106,
+      "deposit_amount_paid": 39000,
       "schedule_info": {
         "play_date": "2026-11-10",
         "start_at": "2026-11-10T09:00:00Z"
@@ -1039,9 +1127,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
         "penalty_percentage": 20
       },
       "financial_result": {
-        "refund_amount_to_player": 64800,
-        "penalty_amount_to_facility": 16200,
-        "customer_display_message": "Bạn đang yêu cầu hủy trước 30.0 giờ. Theo quy định QĐ5, bạn sẽ được hoàn lại 80% tiền cọc (64.800 VNĐ) vào ví nội bộ ngay lập tức."
+        "refund_amount_to_player": 31200,
+        "penalty_amount_to_facility": 7800,
+        "customer_display_message": "Bạn đang yêu cầu hủy trước giờ chơi 30 giờ. Khi xác nhận hủy, bạn sẽ được hoàn 31.200 VNĐ vào ví nội bộ theo QĐ5."
       }
     }
   }
@@ -1049,43 +1137,44 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 4.2 Thực hiện hủy lịch và xử lý cọc tự động (Luồng 3 CSDL - Sinh `REFUND` và/hoặc `FORFEIT`)
 * **Endpoint:** `POST /api/v1/bookings/{id}/cancel`
-* **Mô tả:** Khách hàng hủy đơn đặt sân (áp dụng cho cả đơn `PENDING_DEPOSIT` và `DEPOSITED`). Nếu đơn đã cọc (`DEPOSITED`), tự động hoàn cọc vào ví khách (`REFUND`) và bồi thường cho chủ cơ sở (`FORFEIT`).
-* **Quyền truy cập:** Đã đăng nhập (`customer` sở hữu đơn hoặc `admin`).
+* **Mô tả:** Hủy đơn đặt sân ở trạng thái `PENDING_DEPOSIT` hoặc `DEPOSITED`. Nếu đơn đã cọc (`DEPOSITED`), hệ thống tự động hoàn cọc vào ví người đặt (`REFUND`) và bồi thường cho chủ cơ sở (`FORFEIT`).
+* **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`), hoặc `admin`.
+* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại, `403 AUTH_FORBIDDEN` nếu người gọi không có quyền, `400 CANNOT_CANCEL_BOOKING` nếu trạng thái hoặc thời điểm không cho phép hủy.
 * **Database Transaction:** **BẮT BUỘC (ACID TRANSACTION VỚI ROW LOCKING)**
-  * **Bước 1:** Khóa hàng (`SELECT ... FOR UPDATE`) đơn đặt trong bảng `bookings`. Kiểm tra điều kiện: trạng thái phải thuộc `('PENDING_DEPOSIT', 'DEPOSITED')` VÀ `:now < start_at`. Nếu không thỏa mãn ➔ Rollback báo lỗi `400 Bad Request` (`CANNOT_CANCEL_BOOKING`).
+  * **Bước 1:** Khóa hàng (`SELECT ... FOR UPDATE`) đơn đặt trong bảng `bookings`, kiểm tra quyền truy cập rồi đọc trạng thái và thời điểm để áp dụng điều kiện hủy tại 4.1. Nếu không thỏa điều kiện hủy, rollback và trả `400 CANNOT_CANCEL_BOOKING`.
   * **Bước 2:** Cập nhật bảng `bookings`: `status = 'CANCELLED'`, `cancelled_at = :now`, `cancel_reason = :cancel_reason`.
   * **Bước 3:** Cập nhật bảng `booking_slots`: `released_at = :now` (cột sinh `active_key` tự chuyển về `NULL` để mở lại khung giờ cho người khác đặt).
-  * **Bước 3b (Đóng bài đăng ghép đội liên quan):** Kiểm tra bảng `team_posts`. Nếu đơn đặt sân này có liên kết với bài đăng tìm đồng đội đang mở (`status = 'OPEN'`), cập nhật `team_posts.status = 'CANCELLED'`. Toàn bộ các đơn ứng tuyển `team_post_applications` đang ở trạng thái `PENDING` sẽ tự động chuyển thành `REJECTED`.
+  * **Bước 3b (Đóng bài đăng ghép đội liên quan):** Khóa bài đăng `OPEN` liên kết với đơn trước khi đổi `team_posts.status` thành `CANCELLED`. Chuyển các đơn ứng tuyển `PENDING` của bài thành `REJECTED` trong cùng transaction.
   * **Bước 4 (Chỉ khi trạng thái cũ là `DEPOSITED`):**
-    * Khóa hàng ví hệ thống trung gian và ví chủ cơ sở theo thứ tự `wallet.id` tăng dần.
     * Tính `hours_until_start = start_at - :now`:
       - `>= 24h`: `refund = deposit * 80 DIV 100`.
       - `12h <= x < 24h`: `refund = deposit * 50 DIV 100`.
       - `< 12h`: `refund = 0`.
       - `forfeit = deposit - refund`.
+    * Khóa các ví sẽ cập nhật số dư theo thứ tự `wallet.id` tăng dần, gồm ví hệ thống, ví khách nếu `refund > 0` và ví chủ cơ sở nếu `forfeit > 0`.
     * Trừ tiền ví hệ thống: `balance = balance - deposit_amount`.
     * **Nếu `refund > 0`**: Cộng ví khách và ghi `wallet_transactions` loại `REFUND` (`from_wallet_id = ví hệ thống`, `to_wallet_id = ví khách`, `related_booking_id = booking.id`).
     * **Nếu `forfeit > 0`**: Cộng ví chủ sân và ghi `wallet_transactions` loại `FORFEIT` (`from_wallet_id = ví hệ thống`, `to_wallet_id = ví chủ sân`, `related_booking_id = booking.id`).
-  * **Bước 5:** Commit Transaction.
-* **Request Body:**
+  * **Bước 5:** Commit Transaction. Với đơn `PENDING_DEPOSIT`, bỏ qua bước 4 và vẫn hủy đơn, nhả khung giờ. `refund_percentage`, `refunded_to_customer_wallet` và `compensated_to_facility_wallet` đều bằng `0`. Số dư ví khách giữ nguyên và không phát sinh giao dịch ví.
+* **Request Body** có trường bắt buộc `cancel_reason`, dài từ 1 đến 500 ký tự sau khi bỏ khoảng trắng ở đầu và cuối.
   ```json
   {
     "cancel_reason": "Bận việc gia đình đột xuất"
   }
   ```
-* **Response (200 OK):**
+* **Response (200 OK, đơn đã cọc 39.000đ, hủy trước giờ chơi 30 giờ):**
   ```json
   {
     "success": true,
     "message": "Hủy đơn đặt sân thành công. Tiền cọc đã được xử lý tự động theo quy định.",
     "data": {
-      "booking_id": 105,
+      "booking_id": 106,
       "status": "CANCELLED",
       "hours_until_start": 30.0,
       "refund_percentage": 80,
-      "refunded_to_customer_wallet": 64800,
-      "compensated_to_facility_wallet": 16200,
-      "customer_new_wallet_balance": 183800
+      "refunded_to_customer_wallet": 31200,
+      "compensated_to_facility_wallet": 7800,
+      "customer_new_wallet_balance": 92200
     }
   }
   ```
@@ -1094,9 +1183,10 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `POST /api/v1/bookings/{id}/complete`
 * **Mô tả:** Khi khách hàng đến nhận sân và hoàn tất buổi chơi (điều kiện `:now >= start_at`), Chủ cơ sở bấm xác nhận hoàn tất. Toàn bộ khoản tiền cọc 30% đang được giữ ở Ví hệ thống sẽ được **kết toán chuyển sang Ví của Chủ cơ sở (`SETTLE`)**, đơn chuyển sang trạng thái `COMPLETED` (QĐ7).
 * **Quyền truy cập:** `owner` (chủ sở hữu cơ sở thể thao) hoặc `admin`.
+* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại, `403 AUTH_FORBIDDEN` nếu người gọi không có quyền, `400 CANNOT_SETTLE_BOOKING` nếu trạng thái khác `DEPOSITED` (KT-03, KT-04), `400 CANNOT_SETTLE_BEFORE_START` nếu đơn đã cọc nhưng chưa đến giờ bắt đầu (KT-02).
 * **Database Transaction:** **BẮT BUỘC (ACID TRANSACTION VỚI ROW LOCKING)**
-  * **Bước 1:** Kiểm tra điều kiện thời gian: `:now >= start_at` (buổi chơi đã bắt đầu hoặc kết thúc). Nếu chưa đến giờ ➔ Báo lỗi `400 Bad Request` (`CANNOT_SETTLE_BEFORE_START`).
-  * **Bước 2:** Khóa hàng (`SELECT ... FOR UPDATE`) đơn đặt `bookings`. Kiểm tra `status == 'DEPOSITED'`.
+  * **Bước 1:** Khóa hàng (`SELECT ... FOR UPDATE`) đơn đặt trong `bookings` và kiểm tra quyền. Đọc trạng thái sau khi đã khóa. Nếu trạng thái khác `DEPOSITED`, kể cả `COMPLETED` sau lần kết toán trước, rollback và trả `400 CANNOT_SETTLE_BOOKING`.
+  * **Bước 2:** Kiểm tra `:now >= start_at`. Nếu chưa đến giờ, rollback và trả `400 CANNOT_SETTLE_BEFORE_START`.
   * **Bước 3:** Khóa hàng ví hệ thống trung gian (`is_system = true`) và ví chủ cơ sở (`facility.owner_id`) theo thứ tự `wallet.id` tăng dần.
   * **Bước 4:** Trừ số dư ví hệ thống: `balance = balance - deposit_amount`.
   * **Bước 5:** Cộng số dư ví chủ cơ sở: `balance = balance + deposit_amount`.
@@ -1213,15 +1303,69 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   }
   ```
 
+#### 5.4 Admin tra cứu danh sách người dùng (Paginated List)
+* **Endpoint:** `GET /api/v1/admin/users`
+* **Mô tả:** Quản trị viên tìm kiếm và lọc danh sách tài khoản người dùng trong hệ thống có phân trang. Hỗ trợ tìm kiếm theo từ khóa trùng khớp tương đối với tên người dùng (`name`), email (`email`), hoặc số điện thoại (`phone`). Trả về danh sách thông tin người dùng kèm danh sách vai trò (`roles`) và số dư ví nội bộ hiện tại (`balance`).
+* **Quyền truy cập:** `admin`.
+* **Header:** `Authorization: Bearer <access_token>`
+* **Query Params:** `search`, `page=1`, `limit=10`.
+* **Database Transaction:** Không.
+* **Response (200 OK - Paginated List chuẩn 2.1.B):**
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách người dùng thành công.",
+    "data": [
+      {
+        "id": 12,
+        "name": "Nguyễn Văn A",
+        "email": "customer@example.com",
+        "phone": "0901234567",
+        "roles": [
+          "customer"
+        ],
+        "balance": 183800
+      },
+      {
+        "id": 3,
+        "name": "Trần Văn Chủ Sân",
+        "email": "owner@example.com",
+        "phone": "0912345678",
+        "roles": [
+          "owner"
+        ],
+        "balance": 5200000
+      }
+    ],
+    "meta": {
+      "page": 1,
+      "limit": 10,
+      "total": 2,
+      "total_pages": 1
+    }
+  }
+  ```
+* **Mã lỗi phát sinh:**
+  - `401 Unauthorized`: `AUTH_UNAUTHORIZED`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_INVALID`.
+  - `403 Forbidden`: `AUTH_FORBIDDEN` (Không có quyền Admin).
+  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (`page` hoặc `limit` không hợp lệ).
+
 ---
 
 ### 🟢 EPIC 6: BÀI ĐĂNG TÌM ĐỒNG ĐỘI (MATCHMAKING - PHÁC THẢO CHỨC NĂNG 4)
 
+**Tự đóng bài khi đến giờ chơi:** bài `OPEN` chỉ nhận người khi `:now < bookings.start_at`.
+* Từ thời điểm `start_at`, 6.3 và 6.4 trả `400 TEAM_POST_CLOSED`, kể cả khi bài chưa kịp đổi trạng thái.
+* Tiến trình nền (chu kỳ 60 giây, chạy cùng tác vụ 3.7) khóa bài đăng, đổi bài `OPEN` đã đến giờ chơi thành `CLOSED` và chuyển các đơn ứng tuyển `PENDING` của bài thành `REJECTED` trong cùng transaction. Vì vậy 6.1 có thể còn trả bài ở trạng thái `OPEN` cho đến lần quét kế tiếp.
+* Mốc đóng bài không phụ thuộc việc đơn đã được kết toán (4.3) hay chưa.
+
 #### 6.1 Xem danh sách bài đăng tìm đồng đội (Paginated List)
 * **Endpoint:** `GET /api/v1/team-posts`
 * **Mô tả:** Lấy danh sách các bài đăng tìm người chơi ghép trận (lọc theo trạng thái `OPEN`, `CLOSED`, `CANCELLED`).
-* **Quyền truy cập:** Public.
-* **Query Params:** `status=OPEN`, `page=1`, `limit=10`.
+* **Quyền truy cập:** Danh sách chung là public. `mine=true` yêu cầu đăng nhập, nếu thiếu token thì trả `401 AUTH_UNAUTHORIZED`.
+* **Query Params:** `status=OPEN`, `mine=false`, `page=1`, `limit=10`. `mine=true` lọc thêm theo `team_posts.user_id = current_user.id`. Bộ lọc `status` vẫn áp dụng, ví dụ `?mine=true&status=CLOSED` lấy các bài đã đóng của người gọi.
+* **Sắp xếp mặc định:** `created_at DESC, id DESC` theo bài đăng, trước khi phân trang.
+* **Trường trả về:** `author_name` lấy từ hồ sơ người đăng. `facility_name`, `court_name`, `play_date` và `start_at` lấy theo đơn đặt liên kết. Backend chuyển `start_at` từ giờ Việt Nam (UTC+7) sang UTC trước khi trả về theo định dạng ISO 8601 với hậu tố `Z`, theo quy tắc tại 3.3. `play_date` giữ nguyên ngày chơi theo giờ Việt Nam. `accepted_count` là số đơn ứng tuyển có `status = 'ACCEPTED'` của bài, bằng `0` khi chưa duyệt ai.
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List chuẩn 2.1.B):**
   ```json
@@ -1232,9 +1376,15 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       {
         "id": 1,
         "user_id": 12,
+        "author_name": "Nguyễn Minh An",
         "booking_id": 105,
+        "facility_name": "Cơ Sở Cầu Lông & Pickleball Kỳ Hòa",
+        "court_name": "Sân Cầu Lông 1 (Thảm Yonex)",
+        "play_date": "2026-11-10",
+        "start_at": "2026-11-10T09:00:00Z",
         "title": "Cần tìm 2 bạn đánh đôi cầu lông trình độ trung bình khá",
         "players_needed": 2,
+        "accepted_count": 1,
         "status": "OPEN",
         "created_at": "2026-11-08T09:00:00Z"
       }
@@ -1251,15 +1401,15 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 6.2 Tạo bài đăng tìm đồng đội
 * **Endpoint:** `POST /api/v1/team-posts`
 * **Mô tả:** Người chơi đã đặt sân (`booking_id`) tạo bài đăng tìm đồng đội chia sẻ chi phí/giao lưu.
-* **Quyền truy cập:** `customer` (chủ sở hữu đơn đặt sân).
+* **Quyền truy cập:** `customer` hoặc `owner` (chủ sở hữu đơn đặt sân, kể cả đơn `owner` đặt ở cơ sở khác).
 * **Database Transaction:** **BẮT BUỘC (KIỂM TRA QUYỀN SỞ HỮU & TRẠNG THÁI ĐƠN)**
   * **Các bước kiểm tra ràng buộc nghiệp vụ:**
-    1. *Kiểm tra quyền sở hữu đơn đặt:* `SELECT * FROM bookings WHERE id = :booking_id`. Đơn phải tồn tại và `bookings.user_id == current_user.id` (nếu không khớp ➔ Báo lỗi `403 Forbidden`).
-    2. *Kiểm tra trạng thái đơn đặt:* Đơn bắt buộc phải đang ở trạng thái **`DEPOSITED`** (đã thanh toán cọc thành công). Không cho phép đăng bài với đơn `PENDING_DEPOSIT` (chưa cọc), `CANCELLED` hoặc `COMPLETED` ➔ Báo lỗi `400 Bad Request` (Mã lỗi `BOOKING_NOT_DEPOSITED`).
-    3. *Kiểm tra thời gian thi đấu:* Thời điểm bắt đầu chơi phải ở tương lai (`bookings.start_at > :now`).
-    4. *Kiểm tra trùng bài đăng:* Mỗi đơn đặt sân chỉ được tạo tối đa 1 bài đăng tìm đồng đội đang hoạt động (`status = 'OPEN'`).
+    1. *Kiểm tra quyền sở hữu đơn đặt:* Khóa hàng đơn đặt (`SELECT ... FOR UPDATE`). Trả `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại hoặc `403 AUTH_FORBIDDEN` nếu `bookings.user_id` khác `current_user.id`.
+    2. *Kiểm tra trạng thái đơn đặt:* Nếu trạng thái khác `DEPOSITED`, trả `400 BOOKING_NOT_DEPOSITED`.
+    3. *Kiểm tra thời gian thi đấu:* Yêu cầu `bookings.start_at > :now`. Nếu đã đến giờ bắt đầu hoặc đã qua giờ chơi, trả `400 INVALID_BOOKING_TIME`.
+    4. *Kiểm tra trùng bài đăng:* Mỗi đơn đặt sân chỉ có tối đa một bài `OPEN`. Nếu đã có bài `OPEN` cho đơn này, trả `409 TEAM_POST_ALREADY_EXISTS`.
   * Thực hiện INSERT bản ghi `team_posts` với `status = 'OPEN'`.
-* **Request Body:**
+* **Request Body:** `title` tối đa 500 ký tự, `players_needed` là số nguyên từ `1` trở lên.
   ```json
   {
     "booking_id": 105,
@@ -1286,14 +1436,14 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 6.3 Đăng ký ứng tuyển tham gia ghép đội
 * **Endpoint:** `POST /api/v1/team-posts/{id}/applications`
 * **Mô tả:** Người chơi gửi yêu cầu đăng ký tham gia vào trận đấu ghép đội.
-* **Quyền truy cập:** `customer`.
+* **Quyền truy cập:** `customer` hoặc `owner`.
 * **Database Transaction:** **BẮT BUỘC (KIỂM TRA CHỐNG TỰ ỨNG TUYỂN & CHỐNG ỨNG TUYỂN TRÙNG LẶP)**
   * **Các bước kiểm tra ràng buộc nghiệp vụ:**
-    1. *Kiểm tra bài đăng:* Khóa dòng `SELECT ... FOR UPDATE` bài đăng trong `team_posts`. Bài đăng phải tồn tại và đang ở trạng thái `status == 'OPEN'` (nếu đã đóng hoặc hủy ➔ Báo lỗi `400 Bad Request`, Mã lỗi `TEAM_POST_CLOSED`).
-    2. *Chặn tự ứng tuyển vào bài của chính mình:* Kiểm tra `current_user.id != team_posts.user_id`. Người tạo bài không được phép tự ứng tuyển ➔ Báo lỗi `400 Bad Request` (Mã lỗi `CANNOT_APPLY_OWN_POST`).
-    3. *Chặn ứng tuyển trùng lặp:* Kiểm tra bảng `team_post_applications`. Nếu `current_user.id` đã có đơn ứng tuyển cho bài này với `status IN ('PENDING', 'ACCEPTED')` ➔ Báo lỗi `409 Conflict` (Mã lỗi `APPLICATION_ALREADY_EXISTS`).
-  * Thực hiện INSERT bản ghi `team_post_applications` với `status = 'PENDING'`.
-* **Request Body:**
+    1. *Kiểm tra bài đăng:* Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại hoặc `400 TEAM_POST_CLOSED` nếu trạng thái khác `OPEN` hay đã đến giờ chơi.
+    2. *Chặn tự ứng tuyển vào bài của chính mình:* Nếu `current_user.id = team_posts.user_id`, trả `400 CANNOT_APPLY_OWN_POST`.
+    3. *Chặn ứng tuyển trùng lặp:* Nếu đã có đơn `PENDING` hoặc `ACCEPTED` của người gọi cho bài này, trả `409 APPLICATION_ALREADY_EXISTS`.
+  * Nếu chưa có bản ghi, tạo đơn `PENDING`. Nếu đơn trước đó đã `REJECTED` và bài vẫn `OPEN`, dùng lại bản ghi theo khóa duy nhất `(post_id, user_id)`, đặt lại `status = 'PENDING'`, `message` và `created_at` theo lần gửi mới. Cả hai trường hợp trả `201`.
+* **Request Body:** `message` là chuỗi tùy chọn, có thể là `null`, tối đa 16.000 ký tự. Dài hơn thì trả `422 VALIDATION_ERROR` và không tạo hay sửa đơn ứng tuyển.
   ```json
   {
     "message": "Mình đánh cầu lông 2 năm, xin tham gia giao lưu nhé!"
@@ -1317,9 +1467,12 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 6.4 Phê duyệt ứng viên tham gia ghép đội
 * **Endpoint:** `PATCH /api/v1/team-posts/{id}/applications/{app_id}`
 * **Mô tả:** Chủ bài đăng duyệt (`ACCEPTED`) hoặc từ chối (`REJECTED`) người đăng ký.
-* **Quyền truy cập:** `customer` (chủ sở hữu bài đăng).
-* **Database Transaction:** **BẮT BUỘC** (Khi duyệt `ACCEPTED`, kiểm tra số lượng ứng viên đã chấp thuận; nếu đủ `players_needed` thì tự động đổi `team_posts.status = 'CLOSED'`).
-* **Request Body:**
+* **Quyền truy cập:** `customer` hoặc `owner` (chủ sở hữu bài đăng).
+* **Database Transaction:** **BẮT BUỘC**.
+  1. Khóa bài đăng (`SELECT ... FOR UPDATE`). Trả `404 TEAM_POST_NOT_FOUND` nếu bài không tồn tại, `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ bài, hoặc `400 TEAM_POST_CLOSED` nếu trạng thái bài khác `OPEN` hay đã đến giờ chơi.
+  2. Khóa và kiểm tra đơn ứng tuyển. Trả `404 APPLICATION_NOT_FOUND` nếu `app_id` không tồn tại hoặc thuộc bài khác, và `400 APPLICATION_NOT_PENDING` nếu đơn có trạng thái khác `PENDING`.
+  3. Cập nhật trạng thái đơn. Khi duyệt `ACCEPTED`, nếu số đơn `ACCEPTED` đạt `players_needed`, đổi bài thành `CLOSED` và chuyển mọi đơn `PENDING` còn lại thành `REJECTED` trong cùng transaction.
+* **Request Body:** `status` chỉ nhận `ACCEPTED` hoặc `REJECTED`.
   ```json
   {
     "status": "ACCEPTED"
@@ -1335,6 +1488,36 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "post_id": 10,
       "user_id": 15,
       "status": "ACCEPTED"
+    }
+  }
+  ```
+
+#### 6.5 Xem danh sách ứng viên của bài đăng ghép đội (Paginated List)
+* **Endpoint:** `GET /api/v1/team-posts/{id}/applications`
+* **Quyền truy cập:** Chỉ người đã tạo bài (`team_posts.user_id = current_user.id`). Nếu bài không tồn tại, trả `404 TEAM_POST_NOT_FOUND`. Nếu người gọi không phải chủ bài, trả `403 AUTH_FORBIDDEN`.
+* **Query Params:** `page=1`, `limit=10`. Trả ứng tuyển ở mọi trạng thái, sắp xếp `created_at DESC, id DESC`. Nếu chưa có ứng viên, trả `200` với `data: []`.
+* **Trường trả về:** `id`, `user_id`, `name` lấy từ hồ sơ ứng viên, `message` (có thể là `null`), `status`, `created_at` (ISO 8601 UTC).
+* **Database Transaction:** Không.
+* **Response (200 OK - Paginated List chuẩn 2.1.B):**
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách ứng viên thành công.",
+    "data": [
+      {
+        "id": 25,
+        "user_id": 15,
+        "name": "Trần Ngọc Mai",
+        "message": "Mình đánh cầu lông 2 năm, xin tham gia giao lưu nhé!",
+        "status": "PENDING",
+        "created_at": "2026-11-08T10:00:00Z"
+      }
+    ],
+    "meta": {
+      "page": 1,
+      "limit": 10,
+      "total": 1,
+      "total_pages": 1
     }
   }
   ```
@@ -1365,15 +1548,21 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `PRICING_NOT_FOUND` | **404** | Chưa cấu hình bảng giá cơ sở hoặc bảng giá theo thời điểm cho khung giờ này. |
 | **4. Đặt sân & Giữ chỗ** | `BOOKING_NOT_FOUND` | **404** | Không tìm thấy đơn đặt sân. |
 | | `SLOT_ALREADY_BOOKED` | **409** | Khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ (QĐ3). |
-| | `INVALID_BOOKING_TIME` | **400** | Thời gian bắt đầu phải ở tương lai, không cho đặt khung giờ trong quá khứ. |
-| | `CANNOT_CANCEL_BOOKING` | **400** | Lịch đặt đã diễn ra (`:now >= start_at`) hoặc đã hoàn tất, không thể hủy. |
+| | `CANNOT_BOOK_OWN_FACILITY` | **400** | Chủ sân không thể đặt sân tại cơ sở do mình sở hữu. |
+| | `INVALID_BOOKING_TIME` | **400** | Khung giờ đặt nằm ngoài giờ hoạt động của sân hoặc cơ sở, hoặc giờ bắt đầu không ở tương lai khi đặt sân hay tạo bài ghép đội. |
+| | `CANNOT_CANCEL_BOOKING` | **400** | Chỉ đơn `PENDING_DEPOSIT` hoặc `DEPOSITED` mới được hủy và chỉ khi `:now < start_at`. |
 | | `CANNOT_DEPOSIT_EXPIRED_BOOKING` | **400** | Đơn đặt sân đã quá hạn giữ chỗ 10 phút, không thể thanh toán cọc. |
 | | `CANNOT_SETTLE_BEFORE_START` | **400** | Buổi chơi chưa diễn ra (`:now < start_at`), không thể kết toán cọc cho chủ sân tại 4.3. |
+| | `CANNOT_SETTLE_BOOKING` | **400** | Chỉ kết toán đơn `DEPOSITED`. Áp dụng cả khi đơn đã `COMPLETED` do kết toán trước đó. |
 | **5. Ví & Tiền cọc** | `WALLET_NOT_FOUND` | **404** | Không tìm thấy ví nội bộ của người dùng trong hệ thống. |
 | | `WALLET_INSUFFICIENT_BALANCE` | **402** | Số dư ví hiện tại không đủ 30% tiền cọc (vi phạm ràng buộc số dư QĐ4, QĐ6, ánh xạ từ `chk_wallets_balance`). |
 | | `DEPOSIT_AMOUNT_INVALID` | **400** | Số tiền nạp cấp vào ví (`TOPUP`) hoặc tiền cọc phải lớn hơn 0 VNĐ. |
 | **6. Ghép đội & Dịch vụ** | `BOOKING_NOT_DEPOSITED` | **400** | Đơn đặt sân chưa thanh toán cọc `DEPOSITED`, không thể tạo bài tìm đồng đội. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Người tạo bài không thể tự gửi yêu cầu ứng tuyển vào bài đăng của chính mình. |
 | | `APPLICATION_ALREADY_EXISTS` | **409** | Bạn đã có đơn ứng tuyển đang chờ duyệt hoặc đã được chấp thuận cho bài này. |
-| | `TEAM_POST_CLOSED` | **400** | Bài đăng tìm đồng đội đã đủ người (`CLOSED`) hoặc đã bị hủy (`CANCELLED`). |
+| | `TEAM_POST_CLOSED` | **400** | Chỉ có thể ứng tuyển hoặc xử lý đơn ứng tuyển khi bài ở trạng thái `OPEN` và chưa đến giờ chơi. |
+| | `TEAM_POST_NOT_FOUND` | **404** | Không tìm thấy bài đăng ghép đội. |
+| | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
+| | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |
+| | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
 

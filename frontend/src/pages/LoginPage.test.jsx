@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { RoleProvider } from "../context/RoleContext";
 import { UserProvider } from "../context/UserContext";
 import LoginPage from "./LoginPage";
@@ -8,12 +8,15 @@ import { login } from "../services/authService";
 
 vi.mock("../services/authService", () => ({ login: vi.fn(), getMe: vi.fn() }));
 
-function setup() {
+function setup(entry) {
   render(
     <RoleProvider>
       <UserProvider>
-        <MemoryRouter>
-          <LoginPage />
+        <MemoryRouter initialEntries={[entry ?? "/"]}>
+          <Routes>
+            <Route path="/team-posts" element={<p>Trang ghép đội</p>} />
+            <Route path="*" element={<LoginPage />} />
+          </Routes>
         </MemoryRouter>
       </UserProvider>
     </RoleProvider>
@@ -54,5 +57,17 @@ describe("LoginPage", () => {
     fillAndSubmit("a@b.com", "wrongpass");
     // AUTH_INVALID_CREDENTIALS hien loi tai field password
     expect(await screen.findByText("Email hoặc mật khẩu không chính xác.")).toBeTruthy();
+  });
+
+  it("có link Quên mật khẩu trỏ tới /forgot-password", () => {
+    setup();
+    expect(screen.getByRole("link", { name: "Quên mật khẩu?" }).getAttribute("href")).toBe("/forgot-password");
+  });
+
+  it("đăng nhập xong thì quay lại trang trong location.state.from", async () => {
+    login.mockResolvedValue({ data: { access_token: "abc", user: { role: "customer" } } });
+    setup({ pathname: "/login", state: { from: "/team-posts" } });
+    fillAndSubmit("a@example.com", "12345678");
+    expect(await screen.findByText("Trang ghép đội")).toBeTruthy();
   });
 });
