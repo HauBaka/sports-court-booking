@@ -42,4 +42,23 @@ describe("CreatePostForm", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(createTeamPost).toHaveBeenCalledWith({ booking_id: 11, title: "Cần 2 bạn", players_needed: 2 });
   });
+
+  it("bỏ trống tiêu đề thì báo lỗi và không gọi API", async () => {
+    listBookings.mockResolvedValue({ data: [{ id: 11, user_id: 1, court_name: "Sân 1", facility_name: "CS A", play_date: "2999-01-01", start_at: "2999-01-01T10:00:00Z" }] });
+    render(<MemoryRouter><CreatePostForm onCreated={() => {}} /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Đăng bài" }));
+    expect(screen.getByRole("alert").textContent).toContain("Vui lòng nhập tiêu đề.");
+    expect(createTeamPost).not.toHaveBeenCalled();
+  });
+
+  it("API báo lỗi thì hiện lỗi và không gọi onCreated", async () => {
+    const onCreated = vi.fn();
+    listBookings.mockResolvedValue({ data: [{ id: 11, user_id: 1, court_name: "Sân 1", facility_name: "CS A", play_date: "2999-01-01", start_at: "2999-01-01T10:00:00Z" }] });
+    createTeamPost.mockRejectedValue({ message: "Đơn này đã có bài ghép đội." });
+    render(<MemoryRouter><CreatePostForm onCreated={onCreated} /></MemoryRouter>);
+    fireEvent.change(await screen.findByLabelText("Tiêu đề"), { target: { value: "Cần 2 bạn" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đăng bài" }));
+    expect(await screen.findByText("Đơn này đã có bài ghép đội.")).toBeTruthy();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
 });

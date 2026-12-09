@@ -28,6 +28,9 @@ export default function ApplicantsModal({ post, onClose, onChanged }) {
     post.status === "OPEN" && accepted < post.players_needed && !hasStarted(post.start_at);
 
   const decide = async (appId, status) => {
+    // Nhận người cuối thì BE đóng bài và tự từ chối các đơn còn lại
+    const isLast = status === "ACCEPTED" && accepted + 1 >= post.players_needed;
+    if (isLast && !window.confirm("Nhận người này sẽ đóng bài và từ chối các đơn còn lại. Tiếp tục?")) return;
     setBusy(true);
     setError("");
     try {
@@ -45,8 +48,10 @@ export default function ApplicantsModal({ post, onClose, onChanged }) {
     <Modal title="Người đăng ký" onClose={onClose}
       footer={<button className="btn btn--ghost" onClick={onClose}>Đóng</button>}>
       <p className="muted small">{accepted}/{post.players_needed} người đã nhận</p>
-      {accepted >= post.players_needed && (
-        <p className="notice">Bài đã đủ người và tự đóng, các đơn còn lại đã bị từ chối.</p>
+      {(accepted >= post.players_needed || post.status === "CLOSED") && (
+        <p className="notice notice--ok" role="status">
+          Bài đã đủ người và tự đóng, các đơn còn lại đã bị từ chối.
+        </p>
       )}
       {error && <p className="notice notice--danger" role="alert">{error}</p>}
       {!data && !error && <p>Đang tải...</p>}

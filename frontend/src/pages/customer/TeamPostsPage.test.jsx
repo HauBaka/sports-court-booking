@@ -55,6 +55,12 @@ describe("TeamPostsPage - nút trên thẻ", () => {
     expect(screen.getByRole("button", { name: "Xin tham gia" })).toBeTruthy();
   });
 
+  it("đã đăng nhập nhưng user chưa tải xong thì không hiện nút Xin tham gia", async () => {
+    await show(post({ user_id: 1 }), { user: null });
+    expect(screen.queryByRole("button", { name: "Xin tham gia" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Xin tham gia" })).toBeNull();
+  });
+
   it("admin không thấy nút Xin tham gia", async () => {
     await show(post(), { role: "admin" });
     expect(screen.queryByRole("button", { name: "Xin tham gia" })).toBeNull();
