@@ -15,7 +15,8 @@ database/
 ├── migrations/
 │   ├── V1__create_all_tables.sql   # Tạo toàn bộ bảng, ràng buộc và trigger
 │   ├── V2 ... V4                   # Bổ sung cột, bảng email_otps, UNIQUE (email, purpose)
-│   └── V5__team_posts_indexes.sql  # Ghép đội: thêm created_at cho đơn ứng tuyển, index (status, created_at)
+│   ├── V5__team_posts_indexes.sql  # Ghép đội: thêm created_at cho đơn ứng tuyển, index (status, created_at)
+│   └── V6__review_indexes.sql      # Đánh giá: index (created_at, booking_id) cho danh sách đánh giá của cơ sở
 ├── seeds/
 │   ├── S1__sample_data.sql         # Dữ liệu cũ (bị S2 xóa và nạp lại)
 │   ├── S2__seed_e2.sql             # Người dùng, ví, cơ sở, sân, giá
@@ -23,7 +24,8 @@ database/
 │   └── S4__seed_e4.sql             # Đơn đủ trạng thái, hoàn cọc, kết toán, bài ghép đội
 └── tests/
     ├── T1 ... T4                   # Kiểm thử ràng buộc (chạy sau seed)
-    └── T5__team_posts_constraint_tests.sql  # CHECK players_needed, status của ghép đội
+    ├── T5__team_posts_constraint_tests.sql  # CHECK players_needed, status của ghép đội
+    └── T6__reviews_constraint_tests.sql     # CHECK rating 1–5, mỗi đơn 1 đánh giá
 ```
 
 ## Cách chạy
@@ -60,7 +62,7 @@ mysql -h <host> -P <port> -u <user> -p'<password>' <database> \
 Đơn mẫu: 1 đơn `DEPOSITED` của `customer.b@scb.vn`, Sân Cầu Lông 1, ngày mai (theo giờ VN) 08:00 đến 10:00, tổng 200.000đ, cọc 100.000đ.
 
 > - Đơn mẫu và OTP còn hạn tính theo ngày giờ lúc nạp seed. Nạp lại S3 trước mỗi lần test để có dữ liệu đúng ngày.
-> - Thứ tự chạy: migrations (V1 đến V5), rồi S2, S3, S4. S3 và S4 dựa vào user, ví, sân và khung giờ của S2. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
+> - Thứ tự chạy: migrations (V1 đến V6), rồi S2, S3, S4. S3 và S4 dựa vào user, ví, sân và khung giờ của S2. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
 
 ### 4. Dữ liệu mẫu E4 (S4)
 

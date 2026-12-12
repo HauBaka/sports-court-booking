@@ -24,7 +24,7 @@
 | 13 | `booking_slots` | Khung giờ chi tiết của lịch đặt (giá, hệ số chụp lại). | 2 | QĐ1, 2, 3 | Chính thức |
 | 14 | `services` | Dịch vụ đi kèm của từng cụm sân. | 5 | QĐ2 | **[PHÁC THẢO]** |
 | 15 | `booking_services` | Dịch vụ đi kèm trong lịch đặt. | 5 | QĐ2 | **[PHÁC THẢO]** |
-| 16 | `reviews` | Đánh giá sân sau khi chơi. | 5 | – | **[PHÁC THẢO]** |
+| 16 | `reviews` | Đánh giá sân sau khi chơi. | 5 | – | Chính thức |
 | 17 | `team_posts` | Bài đăng tìm đồng đội. | 4 | – | Chính thức |
 | 18 | `team_post_applications` | Lượt đăng ký tham gia ghép đội. | 4 | – | Chính thức |
 | 19 | `email_otps` | Mã OTP gửi qua email để xác thực (đăng ký, quên mật khẩu). | 1 | – | Chính thức |
@@ -54,7 +54,7 @@
 | `facilities` | `services` | `facility_id` | Dịch vụ của cụm sân cụ thể **[PHÁC THẢO]** |
 | `services` | `booking_services` | `service_id` | **[PHÁC THẢO]** |
 | `bookings` | `booking_services` | `booking_id` | **[PHÁC THẢO]** |
-| `bookings` | `reviews` | `booking_id` | 1-1 (Mỗi lịch 1 review) **[PHÁC THẢO]** |
+| `bookings` | `reviews` | `booking_id` | 1-1 (Mỗi lịch 1 review) |
 | `users` | `team_posts` | `user_id` | Người đăng |
 | `bookings` | `team_posts` | `booking_id` | Liên kết lịch đặt với bài ghép đội |
 | `team_posts` | `team_post_applications` | `post_id` | Một bài có nhiều đơn ứng tuyển |
@@ -131,6 +131,8 @@
 *   **`services`**: `id` (INT PK), `facility_id` (BIGINT FK), `name` (VARCHAR), `unit_price` (BIGINT, CHECK >= 0), `unit` (VARCHAR), `is_active` (BOOLEAN).
 *   **`booking_services`**: `id` (BIGINT PK), `booking_id` (BIGINT FK), `service_id` (INT FK), `quantity` (INT, CHECK >= 1), `unit_price`, `total_price` (BIGINT).
 *   **`reviews`**: `id` (BIGINT PK), `booking_id` (BIGINT FK UNIQUE), `rating` (TINYINT, CHECK 1-5), `comment` (TEXT), `created_at` (DATETIME DEFAULT NOW()).
+    *Ràng buộc:* `uq_reviews_booking` (mỗi đơn 1 đánh giá), `chk_reviews_rating`; khóa ngoại `RESTRICT`. Index `idx_reviews_created_booking (created_at, booking_id)` để liệt kê đánh giá của cơ sở theo thời gian.
+    > Migration: tạo ở `V1__create_all_tables.sql`, `created_at` thêm ở `V2__add_missing_columns_and_tables.sql` mục B7, index thêm ở `V6__review_indexes.sql`. Kiểm thử: `database/tests/T6__reviews_constraint_tests.sql`.
 
 ### Nhóm 5 — Ghép đội (CN 4)
 
