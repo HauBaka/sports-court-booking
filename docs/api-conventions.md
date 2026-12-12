@@ -49,7 +49,7 @@ Mọi phản hồi từ Backend đều có cấu trúc JSON thống nhất để
 ```
 
 #### B. Danh sách có phân trang (Paginated List)
-Áp dụng cho các API lấy danh sách (`GET /courts`, `GET /bookings`, `GET /wallet/transactions`, `GET /team-posts`, `GET /team-posts/{id}/applications`).
+Áp dụng cho các API lấy danh sách như `GET /courts`, `GET /bookings`, `GET /wallets/me/transactions`, `GET /admin/transactions`, `GET /facilities/{id}/reviews`, `GET /team-posts` và `GET /team-posts/{id}/applications`.
 
 ```json
 {

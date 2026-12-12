@@ -53,7 +53,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | 2 Tìm và đặt sân | SCB-3 | Epic 3 |
 | 3 Cọc và hoàn cọc qua ví | SCB-4 | Epic 4, Epic 5, mục 3.4 của Epic 3 |
 | 4 Ghép đội | SCB-5 | Epic 6 |
-| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13), đánh giá (2.14 và 3.8) |
+| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13), đánh giá (2.14 và 3.8), giao dịch và dashboard Admin (5.5 và 5.6) |
 
 ---
 
@@ -1488,6 +1488,89 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   - `401 Unauthorized`: `AUTH_UNAUTHORIZED`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_INVALID`.
   - `403 Forbidden`: `AUTH_FORBIDDEN` (Không có quyền Admin).
   - `422 Unprocessable Entity`: `VALIDATION_ERROR` (`page` hoặc `limit` không hợp lệ).
+
+#### 5.5 Admin tra cứu toàn bộ giao dịch ví
+
+* **Endpoint:** `GET /api/v1/admin/transactions`
+* **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
+* **Query Params:** `user_id` (số nguyên dương), `type` (`TOPUP`, `DEPOSIT`, `REFUND`, `FORFEIT`, `SETTLE`), `from_date`, `to_date`, `page=1` và `limit=10` (từ 1 đến 100). Các bộ lọc đều tùy chọn và kết hợp với nhau.
+* **Lọc theo người dùng:** `user_id` là chủ ví có số dư được ghi ở `balance_after`. Với `DEPOSIT`, đó là chủ ví nguồn. Với các loại còn lại, đó là chủ ví đích. `user_name` lấy từ hồ sơ của người này. `created_by` là ID admin cấp tiền với `TOPUP` và là `null` với các loại còn lại.
+* **Lọc theo ngày:** Hai mốc dùng `YYYY-MM-DD` theo giờ Việt Nam (UTC+7) và lọc theo `created_at`. Tính từ đầu `from_date` đến hết `to_date`, nếu có. Phản hồi vẫn trả `created_at` theo UTC. Sắp xếp `created_at DESC, id DESC` trước khi phân trang.
+* **Lỗi nghiệp vụ:** `400 INVALID_REQUEST` nếu `from_date > to_date`. `422 VALIDATION_ERROR` nếu tham số sai kiểu, sai định dạng hoặc ngoài phạm vi. Nếu bộ lọc không khớp giao dịch nào, trả `200` với `data: []`, `meta.total = 0` và `meta.total_pages = 0`.
+* **Response `200 OK` cho `?user_id=12&from_date=2026-12-08&to_date=2026-12-08`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách giao dịch thành công.",
+    "data": [
+      {
+        "id": 702,
+        "user_id": 12,
+        "user_name": "Nguyễn Văn A",
+        "type": "DEPOSIT",
+        "amount": 39000,
+        "balance_after": 261000,
+        "related_booking_id": 120,
+        "created_by": null,
+        "created_at": "2026-12-08T11:00:00Z"
+      },
+      {
+        "id": 701,
+        "user_id": 12,
+        "user_name": "Nguyễn Văn A",
+        "type": "TOPUP",
+        "amount": 200000,
+        "balance_after": 300000,
+        "related_booking_id": null,
+        "created_by": 9,
+        "created_at": "2026-12-07T17:10:00Z"
+      }
+    ],
+    "meta": {"page": 1, "limit": 10, "total": 2, "total_pages": 1}
+  }
+  ```
+
+#### 5.6 Admin xem dashboard
+
+* **Endpoint:** `GET /api/v1/admin/dashboard`
+* **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
+* **Chỉ số do backend tính tại `as_of`:**
+  - `users_by_role` đếm số tài khoản theo từng vai trò `customer`, `owner` và `admin`, loại tài khoản hệ thống. Một tài khoản có thể được tính trong nhiều nhóm nếu có nhiều vai trò.
+  - `facility_count` đếm toàn bộ cơ sở. `bookings_by_status` đếm đơn theo bốn trạng thái `PENDING_DEPOSIT`, `DEPOSITED`, `COMPLETED` và `CANCELLED`. Các nhóm không có dữ liệu trả `0`.
+  - `held_deposit_amount` là số dư hiện tại của ví hệ thống. Nếu không tìm thấy ví hệ thống, trả `404 WALLET_NOT_FOUND`.
+  - `total_topup_amount` là tổng `amount` của mọi giao dịch `TOPUP` đã ghi, bằng `0` nếu chưa có giao dịch nào.
+  - `daily_transactions` có đúng 7 ngày lịch theo giờ Việt Nam (UTC+7), gồm ngày hiện tại đến thời điểm `as_of` và 6 ngày liền trước. Sắp xếp `date` tăng dần. Với mỗi ngày, `transaction_count` là số dòng sổ cái và `total_amount` là tổng `amount` của các dòng đó. Mỗi giao dịch được tính một lần. Ngày không phát sinh giao dịch trả cả hai giá trị bằng `0`.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Lấy số liệu tổng quan thành công.",
+    "data": {
+      "as_of": "2026-12-12T10:00:00Z",
+      "users_by_role": {"customer": 8, "owner": 2, "admin": 1},
+      "facility_count": 2,
+      "bookings_by_status": {
+        "PENDING_DEPOSIT": 2,
+        "DEPOSITED": 1,
+        "COMPLETED": 0,
+        "CANCELLED": 1
+      },
+      "held_deposit_amount": 39000,
+      "total_topup_amount": 300000,
+      "daily_transactions": [
+        {"date": "2026-12-06", "transaction_count": 1, "total_amount": 100000},
+        {"date": "2026-12-07", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-08", "transaction_count": 2, "total_amount": 239000},
+        {"date": "2026-12-09", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-10", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-11", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-12", "transaction_count": 0, "total_amount": 0}
+      ]
+    }
+  }
+  ```
 
 ---
 
