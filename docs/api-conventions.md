@@ -191,6 +191,9 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
 | | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |
 | | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
+| **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
+| | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
+| | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
 
 *Theo QĐ5, hủy đơn `DEPOSITED` trong khoảng dưới 12 giờ và trước `start_at` trả `200 OK`, hoàn 0% và chuyển toàn bộ cọc cho chủ sân. Với đơn `PENDING_DEPOSIT` hủy hợp lệ, số tiền hoàn và bồi thường đều bằng 0 VNĐ, số dư giữ nguyên và không phát sinh giao dịch ví.*
 

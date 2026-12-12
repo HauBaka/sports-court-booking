@@ -53,7 +53,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | 2 Tìm và đặt sân | SCB-3 | Epic 3 |
 | 3 Cọc và hoàn cọc qua ví | SCB-4 | Epic 4, Epic 5, mục 3.4 của Epic 3 |
 | 4 Ghép đội | SCB-5 | Epic 6 |
-| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13) nằm ở Epic 2, đánh giá và dashboard chưa có API |
+| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13), đánh giá (2.14 và 3.8) |
 
 ---
 
@@ -255,6 +255,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Tìm kiếm và lọc cơ sở thể thao theo môn thi đấu (`sport_id`), thành phố (`city`), từ khóa tìm kiếm (`search`). Trả về tọa độ địa lý (`latitude`, `longitude`) phục vụ bản đồ tương tác Leaflet / OpenStreetMap.
 * **Quyền truy cập:** Public.
 * **Query Params:** `sport_id`, `city`, `search`, `page=1`, `limit=10`.
+* **Điểm đánh giá:** Mỗi cơ sở trả `avg_rating` và `review_count` tính trên toàn bộ đánh giá của cơ sở theo mục 2.14.
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List):**
 ```json
@@ -276,7 +277,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "is_active": true,
       "min_price": 80000,
       "max_price": 160000,
-      "total_courts": 6
+      "total_courts": 6,
+      "avg_rating": 4.3,
+      "review_count": 3
     }
   ],
   "meta": {
@@ -292,6 +295,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/facilities/{id}`
 * **Mô tả:** Lấy thông tin chi tiết một cơ sở kèm danh sách các sân con (`courts`) trực thuộc.
 * **Quyền truy cập:** Public.
+* **Điểm đánh giá:** Trả `avg_rating` và `review_count` theo cùng cách tính với 2.1.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -311,6 +315,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "close_time": "23:00:00",
     "description": "Cơ sở thể thao hiện đại với thảm Yonex tiêu chuẩn thi đấu quốc tế.",
     "is_active": true,
+    "avg_rating": 4.3,
+    "review_count": 3,
     "courts": [
       {
         "id": 101,
@@ -735,6 +741,46 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   }
   ```
 
+#### 2.14 Xem danh sách đánh giá của cơ sở
+
+* **Endpoint:** `GET /api/v1/facilities/{id}/reviews`
+* **Quyền truy cập:** Public. Cơ sở không tồn tại trả `404 FACILITY_NOT_FOUND`.
+* **Query Params:** `page=1`, `limit=10` (từ 1 đến 100). Sắp xếp `created_at DESC, id DESC` trước khi phân trang. Cơ sở chưa có đánh giá trả `200` với `data: []`, `meta.total = 0` và `meta.total_pages = 0`.
+* **Dữ liệu:** Lấy đánh giá của mọi sân con thuộc cơ sở. Mỗi mục trả `id`, `rating`, `comment`, `created_at` (UTC) và `reviewer_name` từ `users.name` của người đặt sân. Phản hồi công khai chỉ hiển thị tên người đánh giá trong các trường thông tin cá nhân.
+* **Tổng hợp cho 2.1 và 2.2:** `review_count` là số đánh giá của cơ sở. `avg_rating` là trung bình cộng của toàn bộ `rating`, làm tròn đến một chữ số thập phân. Với ba điểm `5`, `4`, `4` trong ví dụ bên dưới, `avg_rating` là `4.3` và `review_count` là `3`. Khi chưa có đánh giá, trả `avg_rating: null` và `review_count: 0`.
+* **Response `200 OK` cho cơ sở ID 1**
+
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách đánh giá thành công.",
+    "data": [
+      {
+        "id": 15,
+        "rating": 5,
+        "comment": "Sân sạch, ánh sáng tốt.",
+        "created_at": "2026-12-08T13:30:00Z",
+        "reviewer_name": "Nguyễn Văn A"
+      },
+      {
+        "id": 14,
+        "rating": 4,
+        "comment": "Vị trí dễ tìm.",
+        "created_at": "2026-12-07T12:15:00Z",
+        "reviewer_name": "Trần Ngọc Mai"
+      },
+      {
+        "id": 13,
+        "rating": 4,
+        "comment": null,
+        "created_at": "2026-12-06T10:30:00Z",
+        "reviewer_name": "Lê Thanh Bình"
+      }
+    ],
+    "meta": {"page": 1, "limit": 10, "total": 3, "total_pages": 1}
+  }
+  ```
+
 ---
 
 ### 🟢 EPIC 3: LỊCH TRỐNG, TÍNH TIỀN, ĐẶT SÂN & QUẢN LÝ GIỮ CHỖ
@@ -1005,7 +1051,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Lấy toàn bộ thông tin chi tiết một đơn đặt sân (khung giờ chi tiết, dịch vụ, bảng kê tiền).
 * **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`). `owner` cũng được xem đơn tại cơ sở do mình sở hữu. `admin` xem được mọi đơn.
 * **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu ID không tồn tại. Trả `403 AUTH_FORBIDDEN` nếu đơn tồn tại nhưng nằm ngoài phạm vi truy cập của người gọi.
-* **Trường trả về:** `customer_name` là tên người đặt. `cancel_reason` là lý do hủy hoặc `null` nếu chưa có lý do hủy.
+* **Trường trả về:** `customer_name` là tên người đặt. `cancel_reason` là lý do hủy hoặc `null` nếu chưa có lý do hủy. `review` trả `id`, `rating`, `comment` và `created_at` của đánh giá ở mục 3.8, hoặc `null` nếu đơn chưa được đánh giá.
 * **Database Transaction:** Không.
 * **Response (200 OK - Single Object chuẩn 2.1.A):**
   ```json
@@ -1058,7 +1104,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       },
       "hold_expires_at": null,
       "cancelled_at": null,
-      "cancel_reason": null
+      "cancel_reason": null,
+      "review": null
     }
   }
   ```
@@ -1091,6 +1138,38 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "total_expired_bookings_cancelled": 2,
       "total_slots_released": 4,
       "executed_at": "2026-11-10T07:45:00Z"
+    }
+  }
+  ```
+
+#### 3.8 Tạo đánh giá cho đơn đã hoàn tất
+
+* **Endpoint:** `POST /api/v1/bookings/{id}/review`
+* **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`bookings.user_id = current_user.id`). Chủ cơ sở chỉ được đánh giá các đơn do chính mình đặt.
+* **Request Body:** `rating` bắt buộc là số nguyên từ 1 đến 5. `comment` là chuỗi tùy chọn, tối đa 1.000 ký tự. Có thể bỏ qua hoặc gửi `null`.
+* **Database Transaction:** Chỉ tạo đánh giá cho đơn `COMPLETED`. Mỗi đơn có tối đa một đánh giá theo `uq_reviews_booking` (`UNIQUE (booking_id)`). Ánh xạ lỗi trùng khóa thành `409 REVIEW_ALREADY_EXISTS`. Khi có hai yêu cầu đồng thời, chỉ một yêu cầu tạo được đánh giá. Đánh giá đã tạo chỉ có thể đọc.
+* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại. `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ đơn. `400 BOOKING_NOT_COMPLETED` nếu đơn chưa ở trạng thái `COMPLETED`. `409 REVIEW_ALREADY_EXISTS` nếu đơn đã có đánh giá. `422 RATING_INVALID` nếu `rating` không phải số nguyên trong khoảng 1–5. `422 VALIDATION_ERROR` nếu trường bắt buộc bị thiếu hoặc `comment` sai định dạng.
+* **Request**
+
+  ```json
+  {
+    "rating": 5,
+    "comment": "Sân sạch, ánh sáng tốt."
+  }
+  ```
+
+* **Response `201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Gửi đánh giá thành công.",
+    "data": {
+      "id": 15,
+      "booking_id": 110,
+      "rating": 5,
+      "comment": "Sân sạch, ánh sáng tốt.",
+      "created_at": "2026-12-08T13:30:00Z"
     }
   }
   ```
@@ -1627,4 +1706,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
 | | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |
 | | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
+| **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
+| | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
+| | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
 
