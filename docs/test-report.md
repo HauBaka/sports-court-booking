@@ -15,15 +15,15 @@
 **MỤC LỤC**
 
 - [1 Bảng đánh giá thành viên](#1-bảng-đánh-giá-thành-viên)
-- [2 Kế hoạch kiểm thử](#2-kế-hoạch-kiểm-thử)
-  - [2.1 Phạm vi](#21-phạm-vi)
-  - [2.2 Cấp kiểm thử và công cụ](#22-cấp-kiểm-thử-và-công-cụ)
-  - [2.3 Kỹ thuật thiết kế test case](#23-kỹ-thuật-thiết-kế-test-case)
-  - [2.4 Môi trường và dữ liệu](#24-môi-trường-và-dữ-liệu)
-  - [2.5 Quy trình, lịch và tiêu chí đạt](#25-quy-trình-lịch-và-tiêu-chí-đạt)
-- [3 Test case](#3-test-case)
-  - [3.1 Danh sách các test case](#31-danh-sách-các-test-case)
-  - [3.2 Đặc tả các test case](#32-đặc-tả-các-test-case)
+- [2 Test case](#2-test-case)
+  - [2.1 Danh sách các test case](#21-danh-sách-các-test-case)
+  - [2.2 Đặc tả các test case](#22-đặc-tả-các-test-case)
+- [3 Kế hoạch kiểm thử](#3-kế-hoạch-kiểm-thử)
+  - [3.1 Phạm vi](#31-phạm-vi)
+  - [3.2 Cấp kiểm thử và công cụ](#32-cấp-kiểm-thử-và-công-cụ)
+  - [3.3 Kỹ thuật thiết kế test case](#33-kỹ-thuật-thiết-kế-test-case)
+  - [3.4 Môi trường và dữ liệu](#34-môi-trường-và-dữ-liệu)
+  - [3.5 Quy trình, lịch và tiêu chí đạt](#35-quy-trình-lịch-và-tiêu-chí-đạt)
 
 # 1 Bảng đánh giá thành viên
 
@@ -35,82 +35,9 @@
 | 24120278 | Võ Văn Khánh Đăng | 100% |
 | 24120236 | Bùi Đặng Khả Tuân | 100% |
 
-# 2 Kế hoạch kiểm thử
+# 2 Test case
 
-#### 2.1 Phạm vi
-
-| | Trong phạm vi | Ngoài phạm vi |
-| --- | --- | --- |
-| Chức năng | Use case U001 đến U021 trong tài liệu phân tích (PA02) và ghép đội FR-26 đến FR-28 (khách hàng và chủ sân) | Đánh giá sân (FR-29), dashboard Admin (FR-30) |
-| Quy định | QĐ1 đến QĐ7: giá theo thời điểm, chống đặt trùng, cọc 30%, hoàn cọc 80% / 50% / 0%, ví, trạng thái đơn | |
-| Phi chức năng | NFR-03 toàn vẹn khi đồng thời, NFR-04 toàn vẹn dữ liệu và tiền, NFR-05 phân quyền | Đo hiệu năng (NFR-01, NFR-02), kiểm thử xâm nhập |
-
-U003, U006, U009 đến U012 không có test case riêng, được kiểm qua unit test (`test_holidays_api.py`, `test_court_slots_api.py`...) và bước phụ của test case khác.
-
-#### 2.2 Cấp kiểm thử và công cụ
-
-| Cấp | Đối tượng | Công cụ | Chạy ở đâu | Phụ trách |
-| --- | --- | --- | --- | --- |
-| Đơn vị Backend | Hàm tính giá, cọc, hoàn cọc, OTP, phân quyền; từng endpoint | pytest trên SQLite trong bộ nhớ, email giả lập (`backend/tests`) | GitHub Actions mỗi PR | Tuân, Toàn viết; Hậu rà soát |
-| Đơn vị Frontend | Form đăng ký, đăng nhập, chặn trang theo vai trò, ví, đặt cọc, lịch đặt và chi tiết đơn, ghép đội, tạo cơ sở | Vitest (`frontend/src/**/*.test.jsx`) | GitHub Actions mỗi PR | Đăng, Bảo |
-| CSDL | Ràng buộc CHECK, UNIQUE, trigger | Script SQL `database/tests` T1 đến T5 | Chạy tay trên MariaDB | Bảo |
-| Tích hợp API | Luồng nhiều bước qua API thật và CSDL thật, mỗi test mang mã test case | pytest trên MariaDB 10.11 (`backend/tests_scenarios`); Postman (`docs/postman-export`) | GitHub Actions mỗi PR; Postman trên máy và server dev | Hậu |
-| Hệ thống | Thao tác trên giao diện theo từng use case | Trình duyệt | Server dev | Hậu, cả nhóm |
-| Chấp nhận | Demo theo user story | Buổi Sprint Review | Server dev | PO, cả nhóm |
-| Hồi quy | Toàn bộ test tự động | GitHub Actions; chạy lại Postman Collection | Mỗi PR vào `dev`, trước mỗi Sprint Review | Hậu |
-
-#### 2.3 Kỹ thuật thiết kế test case
-
-| Kỹ thuật | Cách áp dụng | Ví dụ |
-| --- | --- | --- |
-| Phân vùng tương đương | Chia đầu vào thành vùng hợp lệ và không hợp lệ, mỗi vùng một test case | Giờ thường, giờ cao điểm, cuối tuần (GIA-01 đến GIA-03); khách, chủ sân, Admin xem lịch đặt (LICH-01 đến LICH-03) |
-| Giá trị biên | Kiểm đúng mốc, ngay trên và ngay dưới mốc | Hệ số 1,10 / 1,20 / 1,50 / 1,60 (SAN-04, SAN-05, GIA-07); số dư bằng đúng tiền cọc và thiếu 1đ (COC-02, COC-03); hủy đúng và ngay dưới mốc 24 giờ, 12 giờ (HUY-04, HUY-05) |
-| Theo use case | Mỗi kịch bản chính và kịch bản phụ của use case có test case | U016 đặt cọc: thành công, thiếu tiền, hết hạn giữ chỗ, đơn của người khác (COC-01 đến COC-08) |
-| Đồng thời | Gửi hai yêu cầu cùng lúc vào cùng dữ liệu | Hai người đặt cùng khung (TRUNG-05), cọc hai lần (COC-05), hủy hai lần (HUY-08) |
-| Phân quyền | Gọi API bằng tài khoản sai vai trò hoặc không phải chủ dữ liệu | AUTH-06, COC-07, HUY-09, KT-05 |
-
-#### 2.4 Môi trường và dữ liệu
-
-| Môi trường | Cấu hình | Dùng cho |
-| --- | --- | --- |
-| CI (GitHub Actions) | Python 3, Node 24; MariaDB 10.11 chạy bằng `docker-compose.test.yml` cổng 3307 | Unit test, test tích hợp API, build giao diện |
-| Máy cá nhân | Cùng `docker-compose.test.yml`; Backend chạy với `EMAIL_BACKEND=console`, OTP luôn là `123456` | Chạy lại test, Postman, lấy kết quả thực tế cho mục 3.2 |
-| Server dev | Hosting Pterodactyl, MariaDB 10.11, bản `dev` mới nhất | Kiểm thử hệ thống, demo Sprint Review |
-
-| Dữ liệu | Giá trị |
-| --- | --- |
-| Seed | `database/seeds/S1` đến `S4`, nạp lại từ đầu mỗi lần chạy, không dùng CSDL của server. Mật khẩu mọi tài khoản `TestPass123@` |
-| Tài khoản | Admin `admin@scb.vn`; Chủ sân cơ sở 1 `owner1@scb.vn`; Chủ sân cơ sở 2 `owner2@scb.vn`; Khách A `customer.a@scb.vn` ví 500.000đ; Khách B `customer.b@scb.vn` ví 200.000đ; ví hệ thống 300.000đ |
-| Sân | Sân 1, sân 2 của cơ sở 1, giá cơ sở 100.000đ/giờ, mở 06:00 đến 23:00 |
-| Bảng giá cơ sở 1 | Cao điểm 17:00 đến 21:00 hệ số 1,30; thứ Bảy, Chủ nhật hệ số 1,40 |
-| Ngày chơi | Ngày T là thứ Ba kế tiếp, ngày U là T + 7 ngày, để số tiền không đổi theo ngày chạy |
-
-#### 2.5 Quy trình, lịch và tiêu chí đạt
-
-| Bước | Việc | Thành phẩm |
-| --- | --- | --- |
-| Thiết kế | Viết test case từ user story, use case và QĐ1 đến QĐ7 | `docs/test-scenarios.md` |
-| Chuẩn bị dữ liệu | Viết seed và chọn khung giờ riêng cho từng test case để chạy độc lập | `database/seeds` |
-| Chạy | Hiện thực mã thành test pytest, request Postman hoặc script SQL | `backend/tests`, `backend/tests_scenarios`, `docs/postman-export`, `database/tests` |
-| So sánh | Đối chiếu mã lỗi, số tiền, trạng thái đơn, số dư ví | Log CI, báo cáo Postman |
-| Báo cáo | Test lỗi được tạo Bug trên Jira, giao lại người làm task | Mục 3 của tài liệu này |
-
-| Sprint | Nhóm test case |
-| --- | --- |
-| Sprint 2, 3 | AUTH, SAN |
-| Sprint 3 | GIA, DAT, COC, TRUNG, VI |
-| Sprint 4 | HUY, KT, LICH, GHEP |
-| Sprint 5 | Kiểm thử hệ thống trên giao diện, chạy lại toàn bộ |
-
-| Tiêu chí | Nội dung |
-| --- | --- |
-| Bắt đầu chạy | API đã merge vào `dev`, có seed, CI đang xanh |
-| Đạt | 100% test tự động trên CI đạt; mọi test case ở mục 3.2 có kết quả Passed |
-| Lỗi | Test case Failed được ghi Bug trên Jira kèm mã test case. Không còn Bug mức Highest đang mở khi kết thúc Sprint |
-
-# 3 Test case
-
-#### 3.1 Danh sách các test case
+#### 2.1 Danh sách các test case
 
 **Nhóm A. Xác thực và phân quyền**
 
@@ -236,9 +163,9 @@ U003, U006, U009 đến U012 không có test case riêng, được kiểm qua un
 | 93 | GHEP-08. Người không phải chủ bài duyệt hoặc xem ứng viên | `PATCH /team-posts/{id}/applications/{app_id}` | Bị từ chối 403 |
 | 94 | GHEP-09. Hủy đơn đang có bài mở | `POST /bookings/{id}/cancel` | Bài bị hủy, đơn ứng tuyển chờ duyệt bị từ chối |
 
-#### 3.2 Đặc tả các test case
+#### 2.2 Đặc tả các test case
 
-Kết quả thực tế lấy từ lần chạy trên máy cá nhân, CSDL mới nạp seed: ngày 28/11/2026, riêng Test case 8 và 9 ngày 30/11/2026. Ngày T là 01/12/2026, ngày U là 08/12/2026. Giờ trong phản hồi API là UTC, giờ Việt Nam cộng 7.
+Kết quả thực tế lấy từ lần chạy trên máy cá nhân, CSDL mới nạp seed: ngày 28/11/2026, riêng Test case 8 và 9 ngày 30/11/2026. Ngày T là 01/12/2026, ngày U là 08/12/2026. Giờ trong phản hồi API là UTC, giờ Việt Nam cộng 7. Tài khoản và dữ liệu seed xem mục 3.4.
 
 ##### Test case 1 - Đăng ký tài khoản có OTP
 
@@ -359,3 +286,76 @@ Kết quả thực tế lấy từ lần chạy trên máy cá nhân, CSDL mới
 | Test steps | 1. `POST /bookings`<br>2. Sửa `hold_expires_at`<br>3. Admin gọi `POST /admin/bookings/expire-holds`<br>4. `GET /courts/2/slots?date=` ngày T |
 | Actual Output | Trước khi sửa hạn: khung 06:00 `HOLDING`<br>Bước 3: 200, `total_expired_bookings_cancelled` 1, `total_slots_released` 1<br>Đơn `CANCELLED`, khung 06:00 `AVAILABLE`, ví A 461.000đ trước và sau, 0 giao dịch mới |
 | Result | Passed |
+
+# 3 Kế hoạch kiểm thử
+
+#### 3.1 Phạm vi
+
+| | Trong phạm vi | Ngoài phạm vi |
+| --- | --- | --- |
+| Chức năng | Use case U001 đến U021 trong tài liệu phân tích (PA02) và ghép đội FR-26 đến FR-28 (khách hàng và chủ sân) | Đánh giá sân (FR-29), dashboard Admin (FR-30) |
+| Quy định | QĐ1 đến QĐ7: giá theo thời điểm, chống đặt trùng, cọc 30%, hoàn cọc 80% / 50% / 0%, ví, trạng thái đơn | |
+| Phi chức năng | NFR-03 toàn vẹn khi đồng thời, NFR-04 toàn vẹn dữ liệu và tiền, NFR-05 phân quyền | Đo hiệu năng (NFR-01, NFR-02), kiểm thử xâm nhập |
+
+U003, U006, U009 đến U012 không có test case riêng, được kiểm qua unit test (`test_holidays_api.py`, `test_court_slots_api.py`...) và bước phụ của test case khác.
+
+#### 3.2 Cấp kiểm thử và công cụ
+
+| Cấp | Đối tượng | Công cụ | Chạy ở đâu | Phụ trách |
+| --- | --- | --- | --- | --- |
+| Đơn vị Backend | Hàm tính giá, cọc, hoàn cọc, OTP, phân quyền; từng endpoint | pytest trên SQLite trong bộ nhớ, email giả lập (`backend/tests`) | GitHub Actions mỗi PR | Tuân, Toàn viết; Hậu rà soát |
+| Đơn vị Frontend | Form đăng ký, đăng nhập, chặn trang theo vai trò, ví, đặt cọc, lịch đặt và chi tiết đơn, ghép đội, tạo cơ sở | Vitest (`frontend/src/**/*.test.jsx`) | GitHub Actions mỗi PR | Đăng, Bảo |
+| CSDL | Ràng buộc CHECK, UNIQUE, trigger | Script SQL `database/tests` T1 đến T5 | Chạy tay trên MariaDB | Bảo |
+| Tích hợp API | Luồng nhiều bước qua API thật và CSDL thật, mỗi test mang mã test case | pytest trên MariaDB 10.11 (`backend/tests_scenarios`); Postman (`docs/postman-export`) | GitHub Actions mỗi PR; Postman trên máy và server dev | Hậu |
+| Hệ thống | Thao tác trên giao diện theo từng use case | Trình duyệt | Server dev | Hậu, cả nhóm |
+| Chấp nhận | Demo theo user story | Buổi Sprint Review | Server dev | PO, cả nhóm |
+| Hồi quy | Toàn bộ test tự động | GitHub Actions; chạy lại Postman Collection | Mỗi PR vào `dev`, trước mỗi Sprint Review | Hậu |
+
+#### 3.3 Kỹ thuật thiết kế test case
+
+| Kỹ thuật | Cách áp dụng | Ví dụ |
+| --- | --- | --- |
+| Phân vùng tương đương | Chia đầu vào thành vùng hợp lệ và không hợp lệ, mỗi vùng một test case | Giờ thường, giờ cao điểm, cuối tuần (GIA-01 đến GIA-03); khách, chủ sân, Admin xem lịch đặt (LICH-01 đến LICH-03) |
+| Giá trị biên | Kiểm đúng mốc, ngay trên và ngay dưới mốc | Hệ số 1,10 / 1,20 / 1,50 / 1,60 (SAN-04, SAN-05, GIA-07); số dư bằng đúng tiền cọc và thiếu 1đ (COC-02, COC-03); hủy đúng và ngay dưới mốc 24 giờ, 12 giờ (HUY-04, HUY-05) |
+| Theo use case | Mỗi kịch bản chính và kịch bản phụ của use case có test case | U016 đặt cọc: thành công, thiếu tiền, hết hạn giữ chỗ, đơn của người khác (COC-01 đến COC-08) |
+| Đồng thời | Gửi hai yêu cầu cùng lúc vào cùng dữ liệu | Hai người đặt cùng khung (TRUNG-05), cọc hai lần (COC-05), hủy hai lần (HUY-08) |
+| Phân quyền | Gọi API bằng tài khoản sai vai trò hoặc không phải chủ dữ liệu | AUTH-06, COC-07, HUY-09, KT-05 |
+
+#### 3.4 Môi trường và dữ liệu
+
+| Môi trường | Cấu hình | Dùng cho |
+| --- | --- | --- |
+| CI (GitHub Actions) | Python 3, Node 24; MariaDB 10.11 chạy bằng `docker-compose.test.yml` cổng 3307 | Unit test, test tích hợp API, build giao diện |
+| Máy cá nhân | Cùng `docker-compose.test.yml`; Backend chạy với `EMAIL_BACKEND=console`, OTP luôn là `123456` | Chạy lại test, Postman, lấy kết quả thực tế cho mục 2.2 |
+| Server dev | Hosting Pterodactyl, MariaDB 10.11, bản `dev` mới nhất | Kiểm thử hệ thống, demo Sprint Review |
+
+| Dữ liệu | Giá trị |
+| --- | --- |
+| Seed | `database/seeds/S1` đến `S4`, nạp lại từ đầu mỗi lần chạy, không dùng CSDL của server. Mật khẩu mọi tài khoản `TestPass123@` |
+| Tài khoản | Admin `admin@scb.vn`; Chủ sân cơ sở 1 `owner1@scb.vn`; Chủ sân cơ sở 2 `owner2@scb.vn`; Khách A `customer.a@scb.vn` ví 500.000đ; Khách B `customer.b@scb.vn` ví 200.000đ; ví hệ thống 300.000đ |
+| Sân | Sân 1, sân 2 của cơ sở 1, giá cơ sở 100.000đ/giờ, mở 06:00 đến 23:00 |
+| Bảng giá cơ sở 1 | Cao điểm 17:00 đến 21:00 hệ số 1,30; thứ Bảy, Chủ nhật hệ số 1,40 |
+| Ngày chơi | Ngày T là thứ Ba kế tiếp, ngày U là T + 7 ngày, để số tiền không đổi theo ngày chạy |
+
+#### 3.5 Quy trình, lịch và tiêu chí đạt
+
+| Bước | Việc | Thành phẩm |
+| --- | --- | --- |
+| Thiết kế | Viết test case từ user story, use case và QĐ1 đến QĐ7 | `docs/test-scenarios.md` |
+| Chuẩn bị dữ liệu | Viết seed và chọn khung giờ riêng cho từng test case để chạy độc lập | `database/seeds` |
+| Chạy | Hiện thực mã thành test pytest, request Postman hoặc script SQL | `backend/tests`, `backend/tests_scenarios`, `docs/postman-export`, `database/tests` |
+| So sánh | Đối chiếu mã lỗi, số tiền, trạng thái đơn, số dư ví | Log CI, báo cáo Postman |
+| Báo cáo | Test lỗi được tạo Bug trên Jira, giao lại người làm task | Mục 2 của tài liệu này |
+
+| Sprint | Nhóm test case |
+| --- | --- |
+| Sprint 2, 3 | AUTH, SAN |
+| Sprint 3 | GIA, DAT, COC, TRUNG, VI |
+| Sprint 4 | HUY, KT, LICH, GHEP |
+| Sprint 5 | Kiểm thử hệ thống trên giao diện, chạy lại toàn bộ |
+
+| Tiêu chí | Nội dung |
+| --- | --- |
+| Bắt đầu chạy | API đã merge vào `dev`, có seed, CI đang xanh |
+| Đạt | 100% test tự động trên CI đạt; mọi test case ở mục 2.2 có kết quả Passed |
+| Lỗi | Test case Failed được ghi Bug trên Jira kèm mã test case. Không còn Bug mức Highest đang mở khi kết thúc Sprint |
