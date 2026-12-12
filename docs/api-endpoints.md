@@ -3,7 +3,7 @@
 
 - **Tài liệu tham chiếu bắt buộc:** `docs/api-conventions.md`, `docs/database-entities.md`
 - **Base URL:** `/api/v1`
-- **Giao thức & Định dạng:** HTTPS, JSON (`Content-Type: application/json`)
+- **Giao thức & Định dạng:** HTTPS. Dùng JSON (`application/json`) cho API thông thường và `multipart/form-data` cho request tải ảnh ở Epic 7.
 - **Quy ước đặt tên (Naming Conventions):**
   - **URL / Endpoints:** kebab-case, danh từ số nhiều cho tài nguyên (ví dụ: `/api/v1/facilities`, `/api/v1/courts`, `/api/v1/bookings`, `/api/v1/team-posts`).
   - **JSON Keys & Query Params:** snake_case (ví dụ: `facility_id`, `court_id`, `start_time`, `total_amount`).
@@ -53,7 +53,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | 2 Tìm và đặt sân | SCB-3 | Epic 3 |
 | 3 Cọc và hoàn cọc qua ví | SCB-4 | Epic 4, Epic 5, mục 3.4 của Epic 3 |
 | 4 Ghép đội | SCB-5 | Epic 6 |
-| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13), đánh giá (2.14 và 3.8), giao dịch và dashboard Admin (5.5 và 5.6) |
+| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13), đánh giá (2.14 và 3.8), giao dịch và dashboard Admin (5.5 và 5.6), ảnh (Epic 7) |
 
 ---
 
@@ -132,7 +132,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 1.3 Lấy thông tin hồ sơ & Số dư ví hiện tại
 * **Endpoint:** `GET /api/v1/auth/me`
-* **Mô tả:** Trả về thông tin hồ sơ và số dư ví của tài khoản đang đăng nhập.
+* **Mô tả:** Trả về thông tin hồ sơ, số dư ví và `avatar_url` của tài khoản đang đăng nhập. `avatar_url` bằng `null` khi chưa có ảnh đại diện.
 * **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`, `admin`).
 * **Header:** `Authorization: Bearer <access_token>`
 * **Database Transaction:** Không.
@@ -147,6 +147,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "email": "customer@example.com",
     "phone": "0901234567",
     "role": "customer",
+    "avatar_url": null,
     "wallet": {
       "id": 12,
       "balance": 500000
@@ -296,6 +297,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Lấy thông tin chi tiết một cơ sở kèm danh sách các sân con (`courts`) trực thuộc.
 * **Quyền truy cập:** Public.
 * **Điểm đánh giá:** Trả `avg_rating` và `review_count` theo cùng cách tính với 2.1.
+* **Ảnh cơ sở:** `photos` là mảng ảnh của cơ sở, mỗi mục gồm `id` và `url` theo mục 7.2. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -317,6 +319,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "is_active": true,
     "avg_rating": 4.3,
     "review_count": 3,
+    "photos": [],
     "courts": [
       {
         "id": 101,
@@ -450,6 +453,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/courts/{court_id}`
 * **Mô tả:** Lấy thông tin chi tiết một sân con cụ thể.
 * **Quyền truy cập:** Public.
+* **Ảnh sân con:** `photos` là mảng ảnh của sân, mỗi mục gồm `id` và `url` theo mục 7.4. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -465,7 +469,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "environment": "INDOOR",
     "open_time": "06:00:00",
     "close_time": "23:00:00",
-    "is_active": true
+    "is_active": true,
+    "photos": []
   }
 }
 ```
@@ -1746,6 +1751,107 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 ---
 
+### 🟢 EPIC 7: ẢNH ĐẠI DIỆN, ẢNH CƠ SỞ VÀ ẢNH SÂN CON
+
+**Quy tắc chung**
+
+* Mỗi lần upload gửi đúng một phần `file` trong request `multipart/form-data`. Backend nhận tệp, kiểm tra loại và dung lượng trước khi lưu đối tượng lên Cloudflare R2.
+* Chấp nhận `image/jpeg`, `image/png` và `image/webp`. Backend xác định loại ảnh từ nội dung tệp. Giới hạn 5 MB (5.242.880 byte) tính trên nội dung tệp.
+* Backend tạo object key bằng UUID và trả URL HTTPS trên tên miền công khai dành cho ảnh. URL công khai được lưu ở `users.avatar_url`, `facility_photos.url` hoặc `court_photos.url` tùy loại ảnh. Xem [Cloudflare R2 Public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/).
+* Với ảnh cơ sở và sân con, kiểm tra giới hạn số ảnh và ghi metadata trong cùng transaction, khóa dòng cơ sở hoặc sân con để tránh vượt giới hạn khi upload đồng thời. Nếu ghi metadata thất bại, backend dọn object vừa tải lên.
+* Các API xóa ảnh xóa cả object trên R2 và bản ghi ảnh trong CSDL. Chỉ trả thành công sau khi hoàn thành cả hai. Khi xóa lại sau lỗi, object đã vắng mặt trên R2 được xem là đã xóa. Xem [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/).
+* **Lỗi chung:** Upload trả `415 FILE_TYPE_INVALID` nếu nội dung tệp không thuộc loại ảnh được hỗ trợ, `413 FILE_TOO_LARGE` nếu vượt giới hạn byte và `422 VALIDATION_ERROR` nếu thiếu hoặc gửi nhiều phần `file`. Trả `503 IMAGE_STORAGE_UNAVAILABLE` nếu thiếu cấu hình R2, không tải được ảnh mới hoặc không xóa được object qua endpoint `DELETE`.
+
+#### 7.1 Tải lên hoặc thay ảnh đại diện
+
+* **Endpoint:** `PUT /api/v1/users/me/avatar`
+* **Quyền truy cập:** Tài khoản đã đăng nhập, chỉ thay ảnh của chính mình.
+* **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
+* **Xử lý:** Upload ảnh mới và cập nhật `users.avatar_url`. Khi thay ảnh, backend xóa object cũ sau khi lưu thành công URL mới. Nếu xóa object cũ thất bại, backend ghi nhận để thử dọn lại. Nếu tải ảnh mới hoặc lưu URL mới thất bại, tài khoản vẫn dùng ảnh hiện tại. Mục 1.3 trả URL ảnh đang dùng.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Cập nhật ảnh đại diện thành công.",
+    "data": {
+      "avatar_url": "https://media.example.com/avatars/8c6d9b51-93b4-42c7-bd1a-a4387f5fc87a.webp"
+    }
+  }
+  ```
+
+#### 7.2 Thêm ảnh cơ sở
+
+* **Endpoint:** `POST /api/v1/facilities/{id}/photos`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở (`facilities.owner_id = current_user.id`). Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 FACILITY_NOT_FOUND` nếu cơ sở không tồn tại.
+* **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
+* **Xử lý:** Thêm một bản ghi `facility_photos` cho cơ sở. Tối đa 10 ảnh mỗi cơ sở. Nếu đã có 10 ảnh, trả `409 PHOTO_LIMIT_REACHED`. Mục 2.2 trả danh sách ảnh để hiển thị và xác định `photo_id` khi xóa.
+* **Response `201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Thêm ảnh cơ sở thành công.",
+    "data": {
+      "id": 31,
+      "facility_id": 1,
+      "url": "https://media.example.com/facilities/5bbf4d41-3b61-4ad0-a950-77cb8be2b831.jpg"
+    }
+  }
+  ```
+
+#### 7.3 Xóa ảnh cơ sở
+
+* **Endpoint:** `DELETE /api/v1/facilities/{id}/photos/{photo_id}`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở. Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 FACILITY_NOT_FOUND` nếu cơ sở không tồn tại.
+* **Xử lý:** Kiểm tra `photo_id` thuộc cơ sở được yêu cầu. Nếu ảnh không tồn tại hoặc thuộc cơ sở khác, trả `404 RESOURCE_NOT_FOUND`. Xóa ảnh theo quy tắc chung ở Epic 7.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Xóa ảnh cơ sở thành công.",
+    "data": null
+  }
+  ```
+
+#### 7.4 Thêm ảnh sân con
+
+* **Endpoint:** `POST /api/v1/courts/{id}/photos`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở quản lý sân (`courts.facility_id → facilities.owner_id`). Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 COURT_NOT_FOUND` nếu sân con không tồn tại.
+* **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
+* **Xử lý:** Thêm một bản ghi `court_photos` cho sân. Tối đa 5 ảnh mỗi sân con. Nếu đã có 5 ảnh, trả `409 PHOTO_LIMIT_REACHED`. Mục 2.6 trả danh sách ảnh để hiển thị và xác định `photo_id` khi xóa.
+* **Response `201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Thêm ảnh sân con thành công.",
+    "data": {
+      "id": 42,
+      "court_id": 101,
+      "url": "https://media.example.com/courts/bf690180-7bf0-4ca1-92b4-6bfe771004b0.png"
+    }
+  }
+  ```
+
+#### 7.5 Xóa ảnh sân con
+
+* **Endpoint:** `DELETE /api/v1/courts/{id}/photos/{photo_id}`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở quản lý sân. Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 COURT_NOT_FOUND` nếu sân con không tồn tại.
+* **Xử lý:** Kiểm tra `photo_id` thuộc sân con được yêu cầu. Nếu ảnh không tồn tại hoặc thuộc sân con khác, trả `404 RESOURCE_NOT_FOUND`. Xóa ảnh theo quy tắc chung ở Epic 7.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Xóa ảnh sân con thành công.",
+    "data": null
+  }
+  ```
+
+---
+
 ## 📋 BẢNG TỔNG HỢP HTTP STATUS CODES & BUSINESS ERROR CODES (TASK SCB-54)
 
 | Nhóm | Mã lỗi (`code`) | HTTP Status | Ý nghĩa & Tình huống phát sinh |
@@ -1792,4 +1898,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
 | | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
 | | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
+| **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
+| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
+| | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
+| | `IMAGE_STORAGE_UNAVAILABLE` | **503** | Backend thiếu cấu hình R2 hoặc không thể thao tác với R2. |
 

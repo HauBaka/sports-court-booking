@@ -8,7 +8,7 @@
 ## 1. NGUYÊN TẮC THIẾT KẾ CHUNG
 
 1. **Giao thức & Định dạng:**
-   - Toàn bộ giao tiếp sử dụng **HTTPS** và định dạng dữ liệu **JSON** (`Content-Type: application/json`).
+   - Toàn bộ giao tiếp sử dụng **HTTPS**. Request có body dùng `application/json`, riêng tải ảnh dùng `multipart/form-data` với trường `file` theo Epic 7 của `api-endpoints.md`. Phản hồi có body dùng JSON.
    - Đường dẫn API gốc: `/api/v1/`
 2. **Quy ước đặt tên (Naming Conventions):**
    - **URL/Endpoint:** Viết thường, nối bằng dấu gạch ngang (kebab-case), danh từ số nhiều cho tài nguyên.  
@@ -103,9 +103,12 @@ Mọi phản hồi từ Backend đều có cấu trúc JSON thống nhất để
 | **403** | Forbidden | Đã xác thực nhưng không có quyền thực hiện hành động. |
 | **404** | Not Found | Tài nguyên không tồn tại trong hệ thống. |
 | **409** | Conflict | Xung đột trạng thái (ví dụ: đặt trùng khung giờ đã khóa). |
-| **422** | Unprocessable Entity | Dữ liệu gửi lên không đúng định dạng Schema (Pydantic validation). |
+| **413** | Content Too Large | Tệp gửi lên vượt giới hạn dung lượng. |
+| **415** | Unsupported Media Type | Loại tệp gửi lên không được hỗ trợ. |
+| **422** | Unprocessable Entity | Dữ liệu gửi lên sai schema hoặc vi phạm ràng buộc của trường, ví dụ số tiền cấp vượt giới hạn. |
 | **429** | Too Many Requests | Gửi yêu cầu quá tần suất cho phép (ví dụ: cooldown gửi lại OTP). |
 | **500** | Internal Server Error | Lỗi hệ thống server ngoài ý muốn. |
+| **503** | Service Unavailable | Dịch vụ cần cho thao tác hiện không khả dụng, ví dụ lưu trữ ảnh R2. |
 
 ### 3.2. Cấu trúc JSON phản hồi lỗi thống nhất
 
@@ -194,6 +197,10 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
 | | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
 | | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
+| **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
+| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
+| | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
+| | `IMAGE_STORAGE_UNAVAILABLE` | **503** | Backend thiếu cấu hình R2 hoặc không thể thao tác với R2. |
 
 *Theo QĐ5, hủy đơn `DEPOSITED` trong khoảng dưới 12 giờ và trước `start_at` trả `200 OK`, hoàn 0% và chuyển toàn bộ cọc cho chủ sân. Với đơn `PENDING_DEPOSIT` hủy hợp lệ, số tiền hoàn và bồi thường đều bằng 0 VNĐ, số dư giữ nguyên và không phát sinh giao dịch ví.*
 
