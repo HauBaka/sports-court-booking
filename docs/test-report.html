@@ -310,7 +310,7 @@ U003, U006, U009, U010, U011, U012 không có mã test case riêng. Các use cas
 | Đơn vị Frontend | Form đăng ký, đăng nhập, chặn trang theo vai trò, ví, đặt cọc, lịch đặt và chi tiết đơn, ghép đội, tạo cơ sở | Vitest (`frontend/src/**/*.test.jsx`) | GitHub Actions mỗi PR | Đăng, Bảo |
 | CSDL | Ràng buộc CHECK, UNIQUE, trigger | Script SQL `database/tests` T1 đến T5 | Chạy tay trên MariaDB | Bảo |
 | Tích hợp API | Luồng nhiều bước qua API thật và CSDL thật, mỗi test mang mã test case | pytest trên MariaDB 10.11 (`backend/tests_scenarios`); Postman (`docs/postman-export`) | GitHub Actions mỗi PR; Postman trên máy và server dev | Hậu |
-| Hệ thống | Thao tác trên giao diện theo từng use case | Trình duyệt, Playwright | Server dev; bản `dev` chạy trên máy cá nhân | Hậu, cả nhóm |
+| Hệ thống | Thao tác trên giao diện theo từng use case | Trình duyệt | Server dev | Hậu, cả nhóm |
 | Chấp nhận | Demo theo user story | Buổi Sprint Review | Server dev | PO, cả nhóm |
 | Hồi quy | Toàn bộ test tự động | GitHub Actions; chạy lại Postman Collection | Mỗi PR vào `dev`, trước mỗi Sprint Review | Hậu |
 
@@ -329,7 +329,7 @@ U003, U006, U009, U010, U011, U012 không có mã test case riêng. Các use cas
 | Môi trường | Cấu hình | Dùng cho |
 | --- | --- | --- |
 | CI (GitHub Actions) | Python 3, Node 24; MariaDB 10.11 chạy bằng `docker-compose.test.yml` cổng 3307 | Unit test, test tích hợp API, build giao diện |
-| Máy cá nhân | Cùng `docker-compose.test.yml`; Backend chạy với `EMAIL_BACKEND=console`, OTP luôn là `123456` | Chạy lại test, Postman, kiểm thử hệ thống, lấy kết quả thực tế cho mục 3.2 |
+| Máy cá nhân | Cùng `docker-compose.test.yml`; Backend chạy với `EMAIL_BACKEND=console`, OTP luôn là `123456` | Chạy lại test, Postman, lấy kết quả thực tế cho mục 3.2 |
 | Server dev | Hosting Pterodactyl, MariaDB 10.11, bản `dev` mới nhất | Kiểm thử hệ thống, demo Sprint Review |
 
 Dữ liệu test nạp từ seed `database/seeds/S1` đến `S4`. Mật khẩu mọi tài khoản là `TestPass123@`.
@@ -372,40 +372,19 @@ Quy trình theo slide kiểm thử: thiết kế test case, chuẩn bị dữ li
 
 #### 3.1 Danh sách các test case
 
-Hầu hết các mã dưới đây được hiện thực thành test tự động mang cùng mã: test pytest trong `backend/tests_scenarios`, request Postman, hoặc unit test. Có 7 mã không gắn tên riêng. GIA-01, GIA-03, GIA-04 được kiểm bằng unit test trong `test_pricing.py`, TRUNG-06 bằng unit test hủy rồi đặt lại trong `test_booking_cancellation_api.py`. GIA-07, GIA-08, DAT-05 là ràng buộc CSDL, kiểm bằng script SQL trong `database/tests` chạy tay.
+Mỗi mã dưới đây được hiện thực thành test tự động (pytest trong `backend/tests_scenarios`, request Postman, unit test) hoặc script SQL trong `database/tests`.
 
 Kết quả chạy tự động gần nhất trên nhánh `dev`:
 
 | Bộ test | Số test | Kết quả | Lần chạy |
 | --- | --- | --- | --- |
-| Unit test Backend (`backend/tests`) | 426 | 426 Passed | Backend CI #47823502340, `dev` 8848fab, 07/12/2026; chạy lại trên máy cá nhân, `dev` c9430f1, 12/12/2026, cùng kết quả |
-| Test tích hợp API (`backend/tests_scenarios`) | 91 | 91 Passed | Backend CI #47823502340, `dev` 8848fab, 07/12/2026 |
-| Test tích hợp API, chạy lại trên máy cá nhân | 91 | 91 Passed | MariaDB 10.11 local, `dev` c9430f1, 12/12/2026 |
-| Postman (6 thư mục Test, 189 request, 194 assertion) | 194 | 194 Passed | Postman CLI, backend local trên MariaDB 10.11, `dev` c9430f1, 12/12/2026 |
-| Unit test Frontend (Vitest, 22 file) | 152 | 151 Passed, 1 bỏ qua | Frontend CI #48306679289, `dev` c9430f1, 09/12/2026; chạy lại trên máy cá nhân ngày 12/12/2026, cùng kết quả |
-| Kiểm thử hệ thống trên giao diện | 5 luồng | 5 Passed | Trình duyệt điều khiển bằng Playwright, backend local trên MariaDB 10.11, `dev` c9430f1, 12/12/2026 |
+| Unit test Backend (`backend/tests`) | 426 | 426 Passed | GitHub Actions 07/12/2026; máy cá nhân 12/12/2026 |
+| Test tích hợp API (`backend/tests_scenarios`) | 91 | 91 Passed | GitHub Actions 07/12/2026 |
+| Test tích hợp API, chạy lại trên máy cá nhân | 91 | 91 Passed | Máy cá nhân, MariaDB 10.11, 12/12/2026 |
+| Postman (189 request, 194 assertion) | 194 | 194 Passed | Máy cá nhân, MariaDB 10.11, 12/12/2026 |
+| Unit test Frontend (Vitest, 22 file) | 152 | 151 Passed, 1 bỏ qua | GitHub Actions 09/12/2026; máy cá nhân 12/12/2026 |
 
-Lần chạy Postman bỏ thư mục "Server Control" vì request trong đó khởi động lại server chung và không có assertion. Số request gồm cả các request chuẩn bị dữ liệu gọi bằng `pm.sendRequest`. Test Frontend bị bỏ qua là "nút gửi lại khóa trong lúc đếm ngược rồi mở lại" (`RegisterPage.test.jsx`), đang đánh dấu `it.skip` trong code. Backend CI chạy ở bản 8848fab. Từ bản đó tới c9430f1 chỉ có thay đổi ở Frontend.
-
-Kiểm thử hệ thống dùng tài khoản seed, CSDL mới nạp, ngày chơi thứ Ba 15/12/2026, giờ thường:
-
-| Luồng | Use case | Kết quả thấy trên màn hình | Kết quả |
-| --- | --- | --- | --- |
-| Khách A tìm sân, đặt sân 1 khung 10:00 đến 11:00, cọc, xem lịch đặt rồi hủy | U011 đến U017, U019 | Tiền sân 100.000đ, cọc 30.000đ, ví từ 500.000đ còn 470.000đ. Hủy trước 66 giờ: hoàn 80% là 24.000đ, chủ sân nhận 6.000đ, ví còn 494.000đ | Passed |
-| Chủ sân cơ sở 2 đặt và cọc sân 2 của cơ sở 1 | U014, U016 | Đơn "Đã đặt cọc", ví chủ sân từ 100.000đ còn 70.000đ | Passed |
-| Khách B cọc rồi đăng bài cần 1 người, Khách A xin tham gia, B nhận | FR-26 đến FR-28 | Có hộp xác nhận trước khi nhận người cuối. Bài tự đóng khi đủ người | Passed |
-| Chủ sân cơ sở 1 xem lịch đặt theo ngày 15/12 | U015 | Thấy đủ 4 đơn trong ngày, gồm đơn của chủ sân cơ sở 2. Ví chủ sân 126.000đ (120.000đ seed cộng 6.000đ từ đơn bị hủy) | Passed |
-| Admin tìm Khách A và cấp 100.000đ | U020 | Số dư từ 494.000đ lên 594.000đ, màn hình ví của Khách A cũng 594.000đ | Passed |
-
-Các lần chạy trên không có test nào Failed. Bug trên Jira đến từ review mã, review giao diện và đợt rà soát mã ngày 09/12/2026: 10 Bug, 5 đã sửa, 5 đang mở. Không còn Bug mức Highest đang mở, đạt tiêu chí ở mục 2.5.
-
-| Bug đang mở | Nội dung | Mức |
-| --- | --- | --- |
-| SCB-334 | Chủ sân chưa xem được trên giao diện các đơn do chính mình đặt | High |
-| SCB-335 | Thêm giới hạn số lần đăng nhập sai | Medium |
-| SCB-336 | Chặn cấu hình mặc định khi chạy production | High |
-| SCB-337 | Không cho Admin cấp tiền vào ví hệ thống | Low |
-| SCB-338 | Admin hủy được đơn nhưng chưa xem trước được tiền hoàn | Low |
+Lần chạy Postman bỏ thư mục "Server Control" vì request trong đó khởi động lại server chung và không có assertion. Test Frontend bị bỏ qua là "nút gửi lại khóa trong lúc đếm ngược rồi mở lại" (`RegisterPage.test.jsx`), đang đánh dấu `it.skip` trong code.
 
 **Nhóm A. Xác thực và phân quyền**
 
@@ -533,7 +512,7 @@ Các lần chạy trên không có test nào Failed. Bug trên Jira đến từ 
 
 #### 3.2 Đặc tả test case
 
-Mười test case dưới đây phủ các quy định về tiền và các điểm dễ sai nhất: biên hệ số giá, biên số dư, mốc hoàn cọc, đặt trùng, hết hạn giữ chỗ. Kết quả thực tế lấy từ lần chạy trên máy cá nhân, MariaDB 10.11 mới nạp seed: TC01 đến TC07 và TC10 chạy ngày 28/11/2026 (bản `dev` fe3956a), TC08 và TC09 chạy ngày 30/11/2026 (bản `dev` c1fcb4e, sau khi API hủy và kết toán được merge). Ngày T là thứ Ba kế tiếp (01/12/2026), ngày U là T + 7 ngày. Giờ trong phản hồi API là UTC, giờ Việt Nam cộng 7. Các test tự động mang mã của 10 test case này vẫn đạt ở lần chạy lại ngày 12/12/2026 trên `dev` c9430f1 (mục 3.1).
+Mười test case dưới đây phủ các quy định về tiền và các điểm dễ sai nhất: biên hệ số giá, biên số dư, mốc hoàn cọc, đặt trùng, hết hạn giữ chỗ. Kết quả thực tế lấy từ lần chạy trên máy cá nhân, MariaDB 10.11 mới nạp seed: TC01 đến TC07 và TC10 chạy ngày 28/11/2026, TC08 và TC09 chạy ngày 30/11/2026 (sau khi API hủy và kết toán được merge). Ngày T là thứ Ba kế tiếp (01/12/2026), ngày U là T + 7 ngày. Giờ trong phản hồi API là UTC, giờ Việt Nam cộng 7.
 
 ##### TC01 - Đăng ký tài khoản có OTP
 
