@@ -296,7 +296,7 @@ Kế hoạch này mở rộng mục 4.4 của Project Proposal. Nhóm làm theo 
 
 | | Trong phạm vi | Ngoài phạm vi |
 | --- | --- | --- |
-| Chức năng | Use case U001 đến U021 trong tài liệu phân tích (PA02) và ghép đội FR-26 đến FR-28 | Đánh giá sân (FR-29), dashboard Admin (FR-30) |
+| Chức năng | Use case U001 đến U021 trong tài liệu phân tích (PA02) và ghép đội FR-26 đến FR-28 (khách hàng và chủ sân) | Đánh giá sân (FR-29), dashboard Admin (FR-30) |
 | Quy định | QĐ1 đến QĐ7: giá theo thời điểm, chống đặt trùng, cọc 30%, hoàn cọc 80% / 50% / 0%, ví, trạng thái đơn | |
 | Phi chức năng | NFR-03 toàn vẹn khi đồng thời, NFR-04 toàn vẹn dữ liệu và tiền, NFR-05 phân quyền | Đo hiệu năng (NFR-01, NFR-02), kiểm thử xâm nhập |
 
@@ -307,7 +307,7 @@ U003, U006, U009, U010, U011, U012 không có mã test case riêng. Các use cas
 | Cấp | Đối tượng | Công cụ | Chạy ở đâu | Phụ trách |
 | --- | --- | --- | --- | --- |
 | Đơn vị Backend | Hàm tính giá, cọc, hoàn cọc, OTP, phân quyền; từng endpoint | pytest trên SQLite trong bộ nhớ, email giả lập (`backend/tests`) | GitHub Actions mỗi PR | Tuân, Toàn viết; Hậu rà soát |
-| Đơn vị Frontend | Form đăng ký, đăng nhập, chặn trang theo vai trò, trang ví | Vitest (`frontend/src/**/*.test.jsx`) | GitHub Actions mỗi PR | Đăng, Bảo |
+| Đơn vị Frontend | Form đăng ký, đăng nhập, chặn trang theo vai trò, ví, đặt cọc, lịch đặt và chi tiết đơn, ghép đội, tạo cơ sở | Vitest (`frontend/src/**/*.test.jsx`) | GitHub Actions mỗi PR | Đăng, Bảo |
 | CSDL | Ràng buộc CHECK, UNIQUE, trigger | Script SQL `database/tests` T1 đến T5 | Chạy tay trên MariaDB | Bảo |
 | Tích hợp API | Luồng nhiều bước qua API thật và CSDL thật, mỗi test mang mã test case | pytest trên MariaDB 10.11 (`backend/tests_scenarios`); Postman (`docs/postman-export`) | GitHub Actions mỗi PR; Postman trên máy và server dev | Hậu |
 | Hệ thống | Thao tác trên giao diện theo từng use case | Trình duyệt | Server dev | Hậu, cả nhóm |
@@ -372,7 +372,7 @@ Quy trình theo slide kiểm thử: thiết kế test case, chuẩn bị dữ li
 
 #### 3.1 Danh sách các test case
 
-Mỗi mã dưới đây được hiện thực thành test tự động mang cùng mã: test pytest trong `backend/tests_scenarios`, request Postman, hoặc unit test.
+Hầu hết các mã dưới đây được hiện thực thành test tự động mang cùng mã: test pytest trong `backend/tests_scenarios`, request Postman, hoặc unit test. Có 7 mã không gắn tên riêng. GIA-01, GIA-03, GIA-04 được kiểm bằng unit test trong `test_pricing.py`, TRUNG-06 bằng unit test hủy rồi đặt lại trong `test_booking_cancellation_api.py`. GIA-07, GIA-08, DAT-05 là ràng buộc CSDL, kiểm bằng script SQL trong `database/tests` chạy tay.
 
 Kết quả chạy tự động gần nhất trên nhánh `dev`:
 
@@ -957,6 +957,9 @@ Mười test case dưới đây phủ các quy định về tiền và các đi�
     });
     if (sub.children.length) rail.appendChild(sub);
   });
+  var repo = 'https://github.com/HauBaka/sports-court-booking';
+  var gh = link(repo, '↗', 'Mã nguồn (GitHub)'); gh.target = '_blank'; gh.rel = 'noopener'; gh.style.marginTop = '14px'; rail.appendChild(gh);
+  var gh2 = el('a', 'l3', 'Mã nguồn (GitHub) ↗'); gh2.href = repo; gh2.target = '_blank'; gh2.rel = 'noopener'; outline.appendChild(gh2);
   toc.appendChild(ol);
 
   // Tô màu theo loại, bật tắt ở "Chú giải"
