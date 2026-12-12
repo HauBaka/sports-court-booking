@@ -15,7 +15,7 @@
   - **Phân quyền người dùng (User Roles):** Ánh xạ từ bảng `roles` trong CSDL (`CUSTOMER`, `OWNER`, `ADMIN`) sang định dạng chữ thường trong Token JWT và API:
     - `customer`: Khách hàng tìm kiếm, đặt sân, giữ chỗ, nạp cọc, xem ví cá nhân, hủy lịch và nhận hoàn cọc.
     - `owner`: Chủ cơ sở thể thao quản lý cơ sở (`facilities`), sân con (`courts`), giờ mở/đóng cửa, bảng giá thời điểm (`pricing_rules`), xác nhận hoàn tất buổi chơi và nhận tiền kết toán. Chủ sân cũng có thể đặt sân ở cơ sở khác, thanh toán cọc và hủy đơn do mình đặt.
-    - `admin`: Quản trị viên cấp cao, quản lý tài khoản người dùng và cấp số dư trải nghiệm (`TOPUP`) vào ví nội bộ (QĐ6).
+    - `admin`: Quản trị viên cấp cao, quản lý tài khoản người dùng và cấp số dư trải nghiệm (`TOPUP`) cho ví của khách hàng và chủ sân theo QĐ6 (mục 5.3).
 
 ---
 
@@ -1215,7 +1215,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 5.1 Tra cứu số dư ví hiện tại
 * **Endpoint:** `GET /api/v1/wallets/me`
 * **Mô tả:** Lấy thông tin ví và số dư khả dụng hiện tại của người dùng.
-* **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`).
+* **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`). Tài khoản `admin` nhận `403 AUTH_FORBIDDEN`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
   ```json
@@ -1278,27 +1278,87 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 5.3 Admin nạp tiền trải nghiệm vào ví người dùng (Sinh `TOPUP` - QĐ6)
 * **Endpoint:** `POST /api/v1/admin/wallet-topups`
-* **Mô tả:** Quản trị viên cấp tiền vào ví cho người dùng để thử nghiệm hệ thống.
-* **Quyền truy cập:** `admin`.
-* **Database Transaction:** **BẮT BUỘC** (Cộng số dư ví và ghi bản ghi `wallet_transactions` loại `TOPUP` với `created_by = current_admin.id`, `related_booking_id = NULL`).
-* **Request Body:**
+* **Mô tả:** Quản trị viên cấp tiền trải nghiệm cho ví của tài khoản có vai trò `customer` hoặc `owner`. Tài khoản có vai trò `admin` và tài khoản hệ thống (`users.is_system = true`) đều bị từ chối.
+* **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
+* **Request Body:** `user_id` là ID người nhận. `amount` là số nguyên VNĐ từ 1 đến 50.000.000 mỗi lần, bao gồm cả mức tối đa. `reason` là chuỗi tùy chọn, tối đa 500 ký tự.
+* **Database Transaction:** **BẮT BUỘC**. Cộng số dư và ghi đúng một giao dịch `TOPUP` trong cùng transaction. Giao dịch có `from_wallet_id = NULL`, `to_wallet_id` là ví người nhận, `created_by = current_admin.id`, `related_booking_id = NULL`. Yêu cầu bị từ chối giữ nguyên số dư và sổ cái.
+* **Lỗi nghiệp vụ:**
+  - `422 TOPUP_TARGET_INVALID` nếu người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`.
+  - `422 TOPUP_AMOUNT_TOO_LARGE` nếu `amount > 50000000`.
+  - `400 DEPOSIT_AMOUNT_INVALID` nếu `amount` không phải số nguyên dương.
+  - `404 RESOURCE_NOT_FOUND` nếu không tồn tại người nhận, hoặc `404 WALLET_NOT_FOUND` nếu người nhận hợp lệ chưa có ví.
+
+**Ví dụ 1 — Cấp 200.000đ cho khách có số dư 100.000đ.**
+
+**Request**
+
   ```json
   {
     "user_id": 12,
-    "amount": 500000,
+    "amount": 200000,
     "reason": "Cấp số dư tài khoản trải nghiệm đồ án môn học"
   }
   ```
-* **Response (200 OK):**
+
+**Response `200 OK`**
+
   ```json
   {
     "success": true,
     "message": "Nạp tiền vào ví người dùng thành công.",
     "data": {
       "user_id": 12,
-      "granted_amount": 500000,
-      "new_balance": 683800,
+      "granted_amount": 200000,
+      "new_balance": 300000,
       "transaction_type": "TOPUP"
+    }
+  }
+  ```
+
+**Ví dụ 2 — Admin có ID 9 tự cấp tiền cho mình.**
+
+**Request**
+
+  ```json
+  {
+    "user_id": 9,
+    "amount": 200000
+  }
+  ```
+
+**Response `422 Unprocessable Entity`**
+
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "TOPUP_TARGET_INVALID",
+      "message": "Chỉ được cấp tiền cho khách hàng và chủ sân.",
+      "details": [{"field": "user_id", "issue": "Tài khoản admin không được nhận tiền cấp."}]
+    }
+  }
+  ```
+
+**Ví dụ 3 — Yêu cầu cấp 999.999.999.999đ cho khách.**
+
+**Request**
+
+  ```json
+  {
+    "user_id": 12,
+    "amount": 999999999999
+  }
+  ```
+
+**Response `422 Unprocessable Entity`**
+
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "TOPUP_AMOUNT_TOO_LARGE",
+      "message": "Số tiền cấp vượt mức tối đa 50.000.000 VNĐ mỗi lần.",
+      "details": [{"field": "amount", "issue": "Số tiền cấp không được vượt quá 50000000 VNĐ."}]
     }
   }
   ```
@@ -1557,6 +1617,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | **5. Ví & Tiền cọc** | `WALLET_NOT_FOUND` | **404** | Không tìm thấy ví nội bộ của người dùng trong hệ thống. |
 | | `WALLET_INSUFFICIENT_BALANCE` | **402** | Số dư ví hiện tại không đủ 30% tiền cọc (vi phạm ràng buộc số dư QĐ4, QĐ6, ánh xạ từ `chk_wallets_balance`). |
 | | `DEPOSIT_AMOUNT_INVALID` | **400** | Số tiền nạp cấp vào ví (`TOPUP`) hoặc tiền cọc phải lớn hơn 0 VNĐ. |
+| | `TOPUP_TARGET_INVALID` | **422** | Người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`. |
+| | `TOPUP_AMOUNT_TOO_LARGE` | **422** | Số tiền cấp vượt 50.000.000 VNĐ mỗi lần. |
 | **6. Ghép đội & Dịch vụ** | `BOOKING_NOT_DEPOSITED` | **400** | Đơn đặt sân chưa thanh toán cọc `DEPOSITED`, không thể tạo bài tìm đồng đội. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Người tạo bài không thể tự gửi yêu cầu ứng tuyển vào bài đăng của chính mình. |
 | | `APPLICATION_ALREADY_EXISTS` | **409** | Bạn đã có đơn ứng tuyển đang chờ duyệt hoặc đã được chấp thuận cho bài này. |

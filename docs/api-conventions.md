@@ -181,6 +181,8 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | **5. Ví & Tiền cọc (Wallets & Payments)** | `WALLET_NOT_FOUND` | **404** | Không tìm thấy ví nội bộ của người dùng trong hệ thống. |
 | | `WALLET_INSUFFICIENT_BALANCE` | **402** | Số dư ví hiện tại không đủ 30% tiền cọc (QĐ4, QĐ6, ánh xạ từ `chk_wallets_balance`). |
 | | `DEPOSIT_AMOUNT_INVALID` | **400** | Số tiền nạp cấp vào ví (`TOPUP`) hoặc tiền cọc phải lớn hơn 0 VNĐ. |
+| | `TOPUP_TARGET_INVALID` | **422** | Người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`. |
+| | `TOPUP_AMOUNT_TOO_LARGE` | **422** | Số tiền cấp vượt 50.000.000 VNĐ mỗi lần. |
 | **6. Ghép đội (Matchmaking - Epic 6)** | `BOOKING_NOT_DEPOSITED` | **400** | Chỉ đơn đặt sân đã thanh toán cọc (`DEPOSITED`) mới được phép tạo bài đăng tìm đồng đội. |
 | | `TEAM_POST_CLOSED` | **400** | Chỉ có thể ứng tuyển hoặc xử lý đơn ứng tuyển khi bài ở trạng thái `OPEN` và chưa đến giờ chơi. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Không thể tự nộp đơn ứng tuyển vào chính bài đăng do mình tạo. |
@@ -222,7 +224,7 @@ Authorization: Bearer <access_token>
 Hệ thống gồm 3 nhóm quyền người dùng:
 1. `customer`: Khách hàng tìm sân, đặt sân, hủy đặt cọc, xem ví cá nhân.
 2. `owner`: Chủ sân quản lý cụm sân, sân con, giờ mở cửa và bảng giá thời điểm của mình, đồng thời xem lịch đặt và ví chủ sân. Chủ sân có thể đặt sân ở cơ sở khác, thanh toán cọc và hủy đơn do mình đặt.
-3. `admin`: Quản trị viên cấp cao: cấp tiền vào ví người dùng (QĐ6), quản lý tài khoản toàn hệ thống.
+3. `admin`: Quản trị viên cấp cao quản lý tài khoản toàn hệ thống. Theo QĐ6, admin cấp tiền mới vào hệ thống qua `TOPUP` cho ví của khách hàng và chủ sân, tối đa 50.000.000 VNĐ mỗi lần. Xem mục 5.3 của `api-endpoints.md`.
 
 ---
 
