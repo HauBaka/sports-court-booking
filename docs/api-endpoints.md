@@ -3,7 +3,7 @@
 
 - **Tài liệu tham chiếu bắt buộc:** `docs/api-conventions.md`, `docs/database-entities.md`
 - **Base URL:** `/api/v1`
-- **Giao thức & Định dạng:** HTTPS, JSON (`Content-Type: application/json`)
+- **Giao thức & Định dạng:** HTTPS. Dùng JSON (`application/json`) cho API thông thường và `multipart/form-data` cho request tải ảnh ở Epic 7.
 - **Quy ước đặt tên (Naming Conventions):**
   - **URL / Endpoints:** kebab-case, danh từ số nhiều cho tài nguyên (ví dụ: `/api/v1/facilities`, `/api/v1/courts`, `/api/v1/bookings`, `/api/v1/team-posts`).
   - **JSON Keys & Query Params:** snake_case (ví dụ: `facility_id`, `court_id`, `start_time`, `total_amount`).
@@ -15,7 +15,7 @@
   - **Phân quyền người dùng (User Roles):** Ánh xạ từ bảng `roles` trong CSDL (`CUSTOMER`, `OWNER`, `ADMIN`) sang định dạng chữ thường trong Token JWT và API:
     - `customer`: Khách hàng tìm kiếm, đặt sân, giữ chỗ, nạp cọc, xem ví cá nhân, hủy lịch và nhận hoàn cọc.
     - `owner`: Chủ cơ sở thể thao quản lý cơ sở (`facilities`), sân con (`courts`), giờ mở/đóng cửa, bảng giá thời điểm (`pricing_rules`), xác nhận hoàn tất buổi chơi và nhận tiền kết toán. Chủ sân cũng có thể đặt sân ở cơ sở khác, thanh toán cọc và hủy đơn do mình đặt.
-    - `admin`: Quản trị viên cấp cao, quản lý tài khoản người dùng và cấp số dư trải nghiệm (`TOPUP`) vào ví nội bộ (QĐ6).
+    - `admin`: Quản trị viên cấp cao, quản lý tài khoản người dùng và cấp số dư trải nghiệm (`TOPUP`) cho ví của khách hàng và chủ sân theo QĐ6 (mục 5.3).
 
 ---
 
@@ -53,7 +53,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | 2 Tìm và đặt sân | SCB-3 | Epic 3 |
 | 3 Cọc và hoàn cọc qua ví | SCB-4 | Epic 4, Epic 5, mục 3.4 của Epic 3 |
 | 4 Ghép đội | SCB-5 | Epic 6 |
-| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13) nằm ở Epic 2, đánh giá và dashboard chưa có API |
+| 5 Tiện ích | SCB-6 | Dịch vụ đi kèm (2.11 đến 2.13), đánh giá (2.14 và 3.8), giao dịch và dashboard Admin (5.5 và 5.6), ảnh (Epic 7) |
 
 ---
 
@@ -132,7 +132,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 1.3 Lấy thông tin hồ sơ & Số dư ví hiện tại
 * **Endpoint:** `GET /api/v1/auth/me`
-* **Mô tả:** Trả về thông tin hồ sơ và số dư ví của tài khoản đang đăng nhập.
+* **Mô tả:** Trả về thông tin hồ sơ, số dư ví và `avatar_url` của tài khoản đang đăng nhập. `avatar_url` bằng `null` khi chưa có ảnh đại diện.
 * **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`, `admin`).
 * **Header:** `Authorization: Bearer <access_token>`
 * **Database Transaction:** Không.
@@ -147,6 +147,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "email": "customer@example.com",
     "phone": "0901234567",
     "role": "customer",
+    "avatar_url": null,
     "wallet": {
       "id": 12,
       "balance": 500000
@@ -255,6 +256,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Tìm kiếm và lọc cơ sở thể thao theo môn thi đấu (`sport_id`), thành phố (`city`), từ khóa tìm kiếm (`search`). Trả về tọa độ địa lý (`latitude`, `longitude`) phục vụ bản đồ tương tác Leaflet / OpenStreetMap.
 * **Quyền truy cập:** Public.
 * **Query Params:** `sport_id`, `city`, `search`, `page=1`, `limit=10`.
+* **Điểm đánh giá:** Mỗi cơ sở trả `avg_rating` và `review_count` tính trên toàn bộ đánh giá của cơ sở theo mục 2.14.
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List):**
 ```json
@@ -276,7 +278,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "is_active": true,
       "min_price": 80000,
       "max_price": 160000,
-      "total_courts": 6
+      "total_courts": 6,
+      "avg_rating": 4.3,
+      "review_count": 3
     }
   ],
   "meta": {
@@ -292,6 +296,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/facilities/{id}`
 * **Mô tả:** Lấy thông tin chi tiết một cơ sở kèm danh sách các sân con (`courts`) trực thuộc.
 * **Quyền truy cập:** Public.
+* **Điểm đánh giá:** Trả `avg_rating` và `review_count` theo cùng cách tính với 2.1.
+* **Ảnh cơ sở:** `photos` là mảng ảnh của cơ sở, mỗi mục gồm `id` và `url` theo mục 7.2. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -311,6 +317,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "close_time": "23:00:00",
     "description": "Cơ sở thể thao hiện đại với thảm Yonex tiêu chuẩn thi đấu quốc tế.",
     "is_active": true,
+    "avg_rating": 4.3,
+    "review_count": 3,
+    "photos": [],
     "courts": [
       {
         "id": 101,
@@ -444,6 +453,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/courts/{court_id}`
 * **Mô tả:** Lấy thông tin chi tiết một sân con cụ thể.
 * **Quyền truy cập:** Public.
+* **Ảnh sân con:** `photos` là mảng ảnh của sân, mỗi mục gồm `id` và `url` theo mục 7.4. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -459,7 +469,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "environment": "INDOOR",
     "open_time": "06:00:00",
     "close_time": "23:00:00",
-    "is_active": true
+    "is_active": true,
+    "photos": []
   }
 }
 ```
@@ -735,6 +746,46 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   }
   ```
 
+#### 2.14 Xem danh sách đánh giá của cơ sở
+
+* **Endpoint:** `GET /api/v1/facilities/{id}/reviews`
+* **Quyền truy cập:** Public. Cơ sở không tồn tại trả `404 FACILITY_NOT_FOUND`.
+* **Query Params:** `page=1`, `limit=10` (từ 1 đến 100). Sắp xếp `created_at DESC, id DESC` trước khi phân trang. Cơ sở chưa có đánh giá trả `200` với `data: []`, `meta.total = 0` và `meta.total_pages = 0`.
+* **Dữ liệu:** Lấy đánh giá của mọi sân con thuộc cơ sở. Mỗi mục trả `id`, `rating`, `comment`, `created_at` (UTC) và `reviewer_name` từ `users.name` của người đặt sân. Phản hồi công khai chỉ hiển thị tên người đánh giá trong các trường thông tin cá nhân.
+* **Tổng hợp cho 2.1 và 2.2:** `review_count` là số đánh giá của cơ sở. `avg_rating` là trung bình cộng của toàn bộ `rating`, làm tròn đến một chữ số thập phân. Với ba điểm `5`, `4`, `4` trong ví dụ bên dưới, `avg_rating` là `4.3` và `review_count` là `3`. Khi chưa có đánh giá, trả `avg_rating: null` và `review_count: 0`.
+* **Response `200 OK` cho cơ sở ID 1**
+
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách đánh giá thành công.",
+    "data": [
+      {
+        "id": 15,
+        "rating": 5,
+        "comment": "Sân sạch, ánh sáng tốt.",
+        "created_at": "2026-12-08T13:30:00Z",
+        "reviewer_name": "Nguyễn Văn A"
+      },
+      {
+        "id": 14,
+        "rating": 4,
+        "comment": "Vị trí dễ tìm.",
+        "created_at": "2026-12-07T12:15:00Z",
+        "reviewer_name": "Trần Ngọc Mai"
+      },
+      {
+        "id": 13,
+        "rating": 4,
+        "comment": null,
+        "created_at": "2026-12-06T10:30:00Z",
+        "reviewer_name": "Lê Thanh Bình"
+      }
+    ],
+    "meta": {"page": 1, "limit": 10, "total": 3, "total_pages": 1}
+  }
+  ```
+
 ---
 
 ### 🟢 EPIC 3: LỊCH TRỐNG, TÍNH TIỀN, ĐẶT SÂN & QUẢN LÝ GIỮ CHỖ
@@ -1005,7 +1056,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Lấy toàn bộ thông tin chi tiết một đơn đặt sân (khung giờ chi tiết, dịch vụ, bảng kê tiền).
 * **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`). `owner` cũng được xem đơn tại cơ sở do mình sở hữu. `admin` xem được mọi đơn.
 * **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu ID không tồn tại. Trả `403 AUTH_FORBIDDEN` nếu đơn tồn tại nhưng nằm ngoài phạm vi truy cập của người gọi.
-* **Trường trả về:** `customer_name` là tên người đặt. `cancel_reason` là lý do hủy hoặc `null` nếu chưa có lý do hủy.
+* **Trường trả về:** `customer_name` là tên người đặt. `cancel_reason` là lý do hủy hoặc `null` nếu chưa có lý do hủy. `review` trả `id`, `rating`, `comment` và `created_at` của đánh giá ở mục 3.8, hoặc `null` nếu đơn chưa được đánh giá.
 * **Database Transaction:** Không.
 * **Response (200 OK - Single Object chuẩn 2.1.A):**
   ```json
@@ -1058,7 +1109,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       },
       "hold_expires_at": null,
       "cancelled_at": null,
-      "cancel_reason": null
+      "cancel_reason": null,
+      "review": null
     }
   }
   ```
@@ -1091,6 +1143,38 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "total_expired_bookings_cancelled": 2,
       "total_slots_released": 4,
       "executed_at": "2026-11-10T07:45:00Z"
+    }
+  }
+  ```
+
+#### 3.8 Tạo đánh giá cho đơn đã hoàn tất
+
+* **Endpoint:** `POST /api/v1/bookings/{id}/review`
+* **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`bookings.user_id = current_user.id`). Chủ cơ sở chỉ được đánh giá các đơn do chính mình đặt.
+* **Request Body:** `rating` bắt buộc là số nguyên từ 1 đến 5. `comment` là chuỗi tùy chọn, tối đa 1.000 ký tự. Có thể bỏ qua hoặc gửi `null`.
+* **Database Transaction:** Chỉ tạo đánh giá cho đơn `COMPLETED`. Mỗi đơn có tối đa một đánh giá theo `uq_reviews_booking` (`UNIQUE (booking_id)`). Ánh xạ lỗi trùng khóa thành `409 REVIEW_ALREADY_EXISTS`. Khi có hai yêu cầu đồng thời, chỉ một yêu cầu tạo được đánh giá. Đánh giá đã tạo chỉ có thể đọc.
+* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại. `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ đơn. `400 BOOKING_NOT_COMPLETED` nếu đơn chưa ở trạng thái `COMPLETED`. `409 REVIEW_ALREADY_EXISTS` nếu đơn đã có đánh giá. `422 RATING_INVALID` nếu `rating` không phải số nguyên trong khoảng 1–5. `422 VALIDATION_ERROR` nếu trường bắt buộc bị thiếu hoặc `comment` sai định dạng.
+* **Request**
+
+  ```json
+  {
+    "rating": 5,
+    "comment": "Sân sạch, ánh sáng tốt."
+  }
+  ```
+
+* **Response `201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Gửi đánh giá thành công.",
+    "data": {
+      "id": 15,
+      "booking_id": 110,
+      "rating": 5,
+      "comment": "Sân sạch, ánh sáng tốt.",
+      "created_at": "2026-12-08T13:30:00Z"
     }
   }
   ```
@@ -1215,7 +1299,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 5.1 Tra cứu số dư ví hiện tại
 * **Endpoint:** `GET /api/v1/wallets/me`
 * **Mô tả:** Lấy thông tin ví và số dư khả dụng hiện tại của người dùng.
-* **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`).
+* **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`). Tài khoản `admin` nhận `403 AUTH_FORBIDDEN`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
   ```json
@@ -1278,27 +1362,87 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 5.3 Admin nạp tiền trải nghiệm vào ví người dùng (Sinh `TOPUP` - QĐ6)
 * **Endpoint:** `POST /api/v1/admin/wallet-topups`
-* **Mô tả:** Quản trị viên cấp tiền vào ví cho người dùng để thử nghiệm hệ thống.
-* **Quyền truy cập:** `admin`.
-* **Database Transaction:** **BẮT BUỘC** (Cộng số dư ví và ghi bản ghi `wallet_transactions` loại `TOPUP` với `created_by = current_admin.id`, `related_booking_id = NULL`).
-* **Request Body:**
+* **Mô tả:** Quản trị viên cấp tiền trải nghiệm cho ví của tài khoản có vai trò `customer` hoặc `owner`. Tài khoản có vai trò `admin` và tài khoản hệ thống (`users.is_system = true`) đều bị từ chối.
+* **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
+* **Request Body:** `user_id` là ID người nhận. `amount` là số nguyên VNĐ từ 1 đến 50.000.000 mỗi lần, bao gồm cả mức tối đa. `reason` là chuỗi tùy chọn, tối đa 500 ký tự.
+* **Database Transaction:** **BẮT BUỘC**. Cộng số dư và ghi đúng một giao dịch `TOPUP` trong cùng transaction. Giao dịch có `from_wallet_id = NULL`, `to_wallet_id` là ví người nhận, `created_by = current_admin.id`, `related_booking_id = NULL`. Yêu cầu bị từ chối giữ nguyên số dư và sổ cái.
+* **Lỗi nghiệp vụ:**
+  - `422 TOPUP_TARGET_INVALID` nếu người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`.
+  - `422 TOPUP_AMOUNT_TOO_LARGE` nếu `amount > 50000000`.
+  - `400 DEPOSIT_AMOUNT_INVALID` nếu `amount` không phải số nguyên dương.
+  - `404 RESOURCE_NOT_FOUND` nếu không tồn tại người nhận, hoặc `404 WALLET_NOT_FOUND` nếu người nhận hợp lệ chưa có ví.
+
+**Ví dụ 1 — Cấp 200.000đ cho khách có số dư 100.000đ.**
+
+**Request**
+
   ```json
   {
     "user_id": 12,
-    "amount": 500000,
+    "amount": 200000,
     "reason": "Cấp số dư tài khoản trải nghiệm đồ án môn học"
   }
   ```
-* **Response (200 OK):**
+
+**Response `200 OK`**
+
   ```json
   {
     "success": true,
     "message": "Nạp tiền vào ví người dùng thành công.",
     "data": {
       "user_id": 12,
-      "granted_amount": 500000,
-      "new_balance": 683800,
+      "granted_amount": 200000,
+      "new_balance": 300000,
       "transaction_type": "TOPUP"
+    }
+  }
+  ```
+
+**Ví dụ 2 — Admin có ID 9 tự cấp tiền cho mình.**
+
+**Request**
+
+  ```json
+  {
+    "user_id": 9,
+    "amount": 200000
+  }
+  ```
+
+**Response `422 Unprocessable Entity`**
+
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "TOPUP_TARGET_INVALID",
+      "message": "Chỉ được cấp tiền cho khách hàng và chủ sân.",
+      "details": [{"field": "user_id", "issue": "Tài khoản admin không được nhận tiền cấp."}]
+    }
+  }
+  ```
+
+**Ví dụ 3 — Yêu cầu cấp 999.999.999.999đ cho khách.**
+
+**Request**
+
+  ```json
+  {
+    "user_id": 12,
+    "amount": 999999999999
+  }
+  ```
+
+**Response `422 Unprocessable Entity`**
+
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "TOPUP_AMOUNT_TOO_LARGE",
+      "message": "Số tiền cấp vượt mức tối đa 50.000.000 VNĐ mỗi lần.",
+      "details": [{"field": "amount", "issue": "Số tiền cấp không được vượt quá 50000000 VNĐ."}]
     }
   }
   ```
@@ -1349,6 +1493,89 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   - `401 Unauthorized`: `AUTH_UNAUTHORIZED`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_INVALID`.
   - `403 Forbidden`: `AUTH_FORBIDDEN` (Không có quyền Admin).
   - `422 Unprocessable Entity`: `VALIDATION_ERROR` (`page` hoặc `limit` không hợp lệ).
+
+#### 5.5 Admin tra cứu toàn bộ giao dịch ví
+
+* **Endpoint:** `GET /api/v1/admin/transactions`
+* **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
+* **Query Params:** `user_id` (số nguyên dương), `type` (`TOPUP`, `DEPOSIT`, `REFUND`, `FORFEIT`, `SETTLE`), `from_date`, `to_date`, `page=1` và `limit=10` (từ 1 đến 100). Các bộ lọc đều tùy chọn và kết hợp với nhau.
+* **Lọc theo người dùng:** `user_id` là chủ ví có số dư được ghi ở `balance_after`. Với `DEPOSIT`, đó là chủ ví nguồn. Với các loại còn lại, đó là chủ ví đích. `user_name` lấy từ hồ sơ của người này. `created_by` là ID admin cấp tiền với `TOPUP` và là `null` với các loại còn lại.
+* **Lọc theo ngày:** Hai mốc dùng `YYYY-MM-DD` theo giờ Việt Nam (UTC+7) và lọc theo `created_at`. Tính từ đầu `from_date` đến hết `to_date`, nếu có. Phản hồi vẫn trả `created_at` theo UTC. Sắp xếp `created_at DESC, id DESC` trước khi phân trang.
+* **Lỗi nghiệp vụ:** `400 INVALID_REQUEST` nếu `from_date > to_date`. `422 VALIDATION_ERROR` nếu tham số sai kiểu, sai định dạng hoặc ngoài phạm vi. Nếu bộ lọc không khớp giao dịch nào, trả `200` với `data: []`, `meta.total = 0` và `meta.total_pages = 0`.
+* **Response `200 OK` cho `?user_id=12&from_date=2026-12-08&to_date=2026-12-08`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách giao dịch thành công.",
+    "data": [
+      {
+        "id": 702,
+        "user_id": 12,
+        "user_name": "Nguyễn Văn A",
+        "type": "DEPOSIT",
+        "amount": 39000,
+        "balance_after": 261000,
+        "related_booking_id": 120,
+        "created_by": null,
+        "created_at": "2026-12-08T11:00:00Z"
+      },
+      {
+        "id": 701,
+        "user_id": 12,
+        "user_name": "Nguyễn Văn A",
+        "type": "TOPUP",
+        "amount": 200000,
+        "balance_after": 300000,
+        "related_booking_id": null,
+        "created_by": 9,
+        "created_at": "2026-12-07T17:10:00Z"
+      }
+    ],
+    "meta": {"page": 1, "limit": 10, "total": 2, "total_pages": 1}
+  }
+  ```
+
+#### 5.6 Admin xem dashboard
+
+* **Endpoint:** `GET /api/v1/admin/dashboard`
+* **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
+* **Chỉ số do backend tính tại `as_of`:**
+  - `users_by_role` đếm số tài khoản theo từng vai trò `customer`, `owner` và `admin`, loại tài khoản hệ thống. Một tài khoản có thể được tính trong nhiều nhóm nếu có nhiều vai trò.
+  - `facility_count` đếm toàn bộ cơ sở. `bookings_by_status` đếm đơn theo bốn trạng thái `PENDING_DEPOSIT`, `DEPOSITED`, `COMPLETED` và `CANCELLED`. Các nhóm không có dữ liệu trả `0`.
+  - `held_deposit_amount` là số dư hiện tại của ví hệ thống. Nếu không tìm thấy ví hệ thống, trả `404 WALLET_NOT_FOUND`.
+  - `total_topup_amount` là tổng `amount` của mọi giao dịch `TOPUP` đã ghi, bằng `0` nếu chưa có giao dịch nào.
+  - `daily_transactions` có đúng 7 ngày lịch theo giờ Việt Nam (UTC+7), gồm ngày hiện tại đến thời điểm `as_of` và 6 ngày liền trước. Sắp xếp `date` tăng dần. Với mỗi ngày, `transaction_count` là số dòng sổ cái và `total_amount` là tổng `amount` của các dòng đó. Mỗi giao dịch được tính một lần. Ngày không phát sinh giao dịch trả cả hai giá trị bằng `0`.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Lấy số liệu tổng quan thành công.",
+    "data": {
+      "as_of": "2026-12-12T10:00:00Z",
+      "users_by_role": {"customer": 8, "owner": 2, "admin": 1},
+      "facility_count": 2,
+      "bookings_by_status": {
+        "PENDING_DEPOSIT": 2,
+        "DEPOSITED": 1,
+        "COMPLETED": 0,
+        "CANCELLED": 1
+      },
+      "held_deposit_amount": 39000,
+      "total_topup_amount": 300000,
+      "daily_transactions": [
+        {"date": "2026-12-06", "transaction_count": 1, "total_amount": 100000},
+        {"date": "2026-12-07", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-08", "transaction_count": 2, "total_amount": 239000},
+        {"date": "2026-12-09", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-10", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-11", "transaction_count": 0, "total_amount": 0},
+        {"date": "2026-12-12", "transaction_count": 0, "total_amount": 0}
+      ]
+    }
+  }
+  ```
 
 ---
 
@@ -1524,6 +1751,107 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 ---
 
+### 🟢 EPIC 7: ẢNH ĐẠI DIỆN, ẢNH CƠ SỞ VÀ ẢNH SÂN CON
+
+**Quy tắc chung**
+
+* Mỗi lần upload gửi đúng một phần `file` trong request `multipart/form-data`. Backend nhận tệp, kiểm tra loại và dung lượng trước khi lưu đối tượng lên Cloudflare R2.
+* Chấp nhận `image/jpeg`, `image/png` và `image/webp`. Backend xác định loại ảnh từ nội dung tệp. Giới hạn 5 MB (5.242.880 byte) tính trên nội dung tệp.
+* Backend tạo object key bằng UUID và trả URL HTTPS trên tên miền công khai dành cho ảnh. URL công khai được lưu ở `users.avatar_url`, `facility_photos.url` hoặc `court_photos.url` tùy loại ảnh. Xem [Cloudflare R2 Public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/).
+* Với ảnh cơ sở và sân con, kiểm tra giới hạn số ảnh và ghi metadata trong cùng transaction, khóa dòng cơ sở hoặc sân con để tránh vượt giới hạn khi upload đồng thời. Nếu ghi metadata thất bại, backend dọn object vừa tải lên.
+* Các API xóa ảnh xóa cả object trên R2 và bản ghi ảnh trong CSDL. Chỉ trả thành công sau khi hoàn thành cả hai. Khi xóa lại sau lỗi, object đã vắng mặt trên R2 được xem là đã xóa. Xem [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/).
+* **Lỗi chung:** Upload trả `415 FILE_TYPE_INVALID` nếu nội dung tệp không thuộc loại ảnh được hỗ trợ, `413 FILE_TOO_LARGE` nếu vượt giới hạn byte và `422 VALIDATION_ERROR` nếu thiếu hoặc gửi nhiều phần `file`. Trả `503 IMAGE_STORAGE_UNAVAILABLE` nếu thiếu cấu hình R2, không tải được ảnh mới hoặc không xóa được object qua endpoint `DELETE`.
+
+#### 7.1 Tải lên hoặc thay ảnh đại diện
+
+* **Endpoint:** `PUT /api/v1/users/me/avatar`
+* **Quyền truy cập:** Tài khoản đã đăng nhập, chỉ thay ảnh của chính mình.
+* **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
+* **Xử lý:** Upload ảnh mới và cập nhật `users.avatar_url`. Khi thay ảnh, backend xóa object cũ sau khi lưu thành công URL mới. Nếu xóa object cũ thất bại, backend ghi nhận để thử dọn lại. Nếu tải ảnh mới hoặc lưu URL mới thất bại, tài khoản vẫn dùng ảnh hiện tại. Mục 1.3 trả URL ảnh đang dùng.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Cập nhật ảnh đại diện thành công.",
+    "data": {
+      "avatar_url": "https://media.example.com/avatars/8c6d9b51-93b4-42c7-bd1a-a4387f5fc87a.webp"
+    }
+  }
+  ```
+
+#### 7.2 Thêm ảnh cơ sở
+
+* **Endpoint:** `POST /api/v1/facilities/{id}/photos`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở (`facilities.owner_id = current_user.id`). Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 FACILITY_NOT_FOUND` nếu cơ sở không tồn tại.
+* **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
+* **Xử lý:** Thêm một bản ghi `facility_photos` cho cơ sở. Tối đa 10 ảnh mỗi cơ sở. Nếu đã có 10 ảnh, trả `409 PHOTO_LIMIT_REACHED`. Mục 2.2 trả danh sách ảnh để hiển thị và xác định `photo_id` khi xóa.
+* **Response `201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Thêm ảnh cơ sở thành công.",
+    "data": {
+      "id": 31,
+      "facility_id": 1,
+      "url": "https://media.example.com/facilities/5bbf4d41-3b61-4ad0-a950-77cb8be2b831.jpg"
+    }
+  }
+  ```
+
+#### 7.3 Xóa ảnh cơ sở
+
+* **Endpoint:** `DELETE /api/v1/facilities/{id}/photos/{photo_id}`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở. Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 FACILITY_NOT_FOUND` nếu cơ sở không tồn tại.
+* **Xử lý:** Kiểm tra `photo_id` thuộc cơ sở được yêu cầu. Nếu ảnh không tồn tại hoặc thuộc cơ sở khác, trả `404 RESOURCE_NOT_FOUND`. Xóa ảnh theo quy tắc chung ở Epic 7.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Xóa ảnh cơ sở thành công.",
+    "data": null
+  }
+  ```
+
+#### 7.4 Thêm ảnh sân con
+
+* **Endpoint:** `POST /api/v1/courts/{id}/photos`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở quản lý sân (`courts.facility_id → facilities.owner_id`). Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 COURT_NOT_FOUND` nếu sân con không tồn tại.
+* **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
+* **Xử lý:** Thêm một bản ghi `court_photos` cho sân. Tối đa 5 ảnh mỗi sân con. Nếu đã có 5 ảnh, trả `409 PHOTO_LIMIT_REACHED`. Mục 2.6 trả danh sách ảnh để hiển thị và xác định `photo_id` khi xóa.
+* **Response `201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Thêm ảnh sân con thành công.",
+    "data": {
+      "id": 42,
+      "court_id": 101,
+      "url": "https://media.example.com/courts/bf690180-7bf0-4ca1-92b4-6bfe771004b0.png"
+    }
+  }
+  ```
+
+#### 7.5 Xóa ảnh sân con
+
+* **Endpoint:** `DELETE /api/v1/courts/{id}/photos/{photo_id}`
+* **Quyền truy cập:** Chỉ `owner` sở hữu cơ sở quản lý sân. Trả `403 AUTH_FORBIDDEN` nếu không có quyền và `404 COURT_NOT_FOUND` nếu sân con không tồn tại.
+* **Xử lý:** Kiểm tra `photo_id` thuộc sân con được yêu cầu. Nếu ảnh không tồn tại hoặc thuộc sân con khác, trả `404 RESOURCE_NOT_FOUND`. Xóa ảnh theo quy tắc chung ở Epic 7.
+* **Response `200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "message": "Xóa ảnh sân con thành công.",
+    "data": null
+  }
+  ```
+
+---
+
 ## 📋 BẢNG TỔNG HỢP HTTP STATUS CODES & BUSINESS ERROR CODES (TASK SCB-54)
 
 | Nhóm | Mã lỗi (`code`) | HTTP Status | Ý nghĩa & Tình huống phát sinh |
@@ -1557,6 +1885,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | **5. Ví & Tiền cọc** | `WALLET_NOT_FOUND` | **404** | Không tìm thấy ví nội bộ của người dùng trong hệ thống. |
 | | `WALLET_INSUFFICIENT_BALANCE` | **402** | Số dư ví hiện tại không đủ 30% tiền cọc (vi phạm ràng buộc số dư QĐ4, QĐ6, ánh xạ từ `chk_wallets_balance`). |
 | | `DEPOSIT_AMOUNT_INVALID` | **400** | Số tiền nạp cấp vào ví (`TOPUP`) hoặc tiền cọc phải lớn hơn 0 VNĐ. |
+| | `TOPUP_TARGET_INVALID` | **422** | Người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`. |
+| | `TOPUP_AMOUNT_TOO_LARGE` | **422** | Số tiền cấp vượt 50.000.000 VNĐ mỗi lần. |
 | **6. Ghép đội & Dịch vụ** | `BOOKING_NOT_DEPOSITED` | **400** | Đơn đặt sân chưa thanh toán cọc `DEPOSITED`, không thể tạo bài tìm đồng đội. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Người tạo bài không thể tự gửi yêu cầu ứng tuyển vào bài đăng của chính mình. |
 | | `APPLICATION_ALREADY_EXISTS` | **409** | Bạn đã có đơn ứng tuyển đang chờ duyệt hoặc đã được chấp thuận cho bài này. |
@@ -1565,4 +1895,11 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
 | | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |
 | | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
+| **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
+| | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
+| | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
+| **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
+| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
+| | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
+| | `IMAGE_STORAGE_UNAVAILABLE` | **503** | Backend thiếu cấu hình R2 hoặc không thể thao tác với R2. |
 

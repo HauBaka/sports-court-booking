@@ -8,7 +8,7 @@
 ## 1. NGUYÊN TẮC THIẾT KẾ CHUNG
 
 1. **Giao thức & Định dạng:**
-   - Toàn bộ giao tiếp sử dụng **HTTPS** và định dạng dữ liệu **JSON** (`Content-Type: application/json`).
+   - Toàn bộ giao tiếp sử dụng **HTTPS**. Request có body dùng `application/json`, riêng tải ảnh dùng `multipart/form-data` với trường `file` theo Epic 7 của `api-endpoints.md`. Phản hồi có body dùng JSON.
    - Đường dẫn API gốc: `/api/v1/`
 2. **Quy ước đặt tên (Naming Conventions):**
    - **URL/Endpoint:** Viết thường, nối bằng dấu gạch ngang (kebab-case), danh từ số nhiều cho tài nguyên.  
@@ -49,7 +49,7 @@ Mọi phản hồi từ Backend đều có cấu trúc JSON thống nhất để
 ```
 
 #### B. Danh sách có phân trang (Paginated List)
-Áp dụng cho các API lấy danh sách (`GET /courts`, `GET /bookings`, `GET /wallet/transactions`, `GET /team-posts`, `GET /team-posts/{id}/applications`).
+Áp dụng cho các API lấy danh sách như `GET /courts`, `GET /bookings`, `GET /wallets/me/transactions`, `GET /admin/transactions`, `GET /facilities/{id}/reviews`, `GET /team-posts` và `GET /team-posts/{id}/applications`.
 
 ```json
 {
@@ -103,9 +103,12 @@ Mọi phản hồi từ Backend đều có cấu trúc JSON thống nhất để
 | **403** | Forbidden | Đã xác thực nhưng không có quyền thực hiện hành động. |
 | **404** | Not Found | Tài nguyên không tồn tại trong hệ thống. |
 | **409** | Conflict | Xung đột trạng thái (ví dụ: đặt trùng khung giờ đã khóa). |
-| **422** | Unprocessable Entity | Dữ liệu gửi lên không đúng định dạng Schema (Pydantic validation). |
+| **413** | Content Too Large | Tệp gửi lên vượt giới hạn dung lượng. |
+| **415** | Unsupported Media Type | Loại tệp gửi lên không được hỗ trợ. |
+| **422** | Unprocessable Entity | Dữ liệu gửi lên sai schema hoặc vi phạm ràng buộc của trường, ví dụ số tiền cấp vượt giới hạn. |
 | **429** | Too Many Requests | Gửi yêu cầu quá tần suất cho phép (ví dụ: cooldown gửi lại OTP). |
 | **500** | Internal Server Error | Lỗi hệ thống server ngoài ý muốn. |
+| **503** | Service Unavailable | Dịch vụ cần cho thao tác hiện không khả dụng, ví dụ lưu trữ ảnh R2. |
 
 ### 3.2. Cấu trúc JSON phản hồi lỗi thống nhất
 
@@ -181,6 +184,8 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | **5. Ví & Tiền cọc (Wallets & Payments)** | `WALLET_NOT_FOUND` | **404** | Không tìm thấy ví nội bộ của người dùng trong hệ thống. |
 | | `WALLET_INSUFFICIENT_BALANCE` | **402** | Số dư ví hiện tại không đủ 30% tiền cọc (QĐ4, QĐ6, ánh xạ từ `chk_wallets_balance`). |
 | | `DEPOSIT_AMOUNT_INVALID` | **400** | Số tiền nạp cấp vào ví (`TOPUP`) hoặc tiền cọc phải lớn hơn 0 VNĐ. |
+| | `TOPUP_TARGET_INVALID` | **422** | Người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`. |
+| | `TOPUP_AMOUNT_TOO_LARGE` | **422** | Số tiền cấp vượt 50.000.000 VNĐ mỗi lần. |
 | **6. Ghép đội (Matchmaking - Epic 6)** | `BOOKING_NOT_DEPOSITED` | **400** | Chỉ đơn đặt sân đã thanh toán cọc (`DEPOSITED`) mới được phép tạo bài đăng tìm đồng đội. |
 | | `TEAM_POST_CLOSED` | **400** | Chỉ có thể ứng tuyển hoặc xử lý đơn ứng tuyển khi bài ở trạng thái `OPEN` và chưa đến giờ chơi. |
 | | `CANNOT_APPLY_OWN_POST` | **400** | Không thể tự nộp đơn ứng tuyển vào chính bài đăng do mình tạo. |
@@ -189,6 +194,13 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `TEAM_POST_ALREADY_EXISTS` | **409** | Đơn đặt sân đã có bài đăng ghép đội `OPEN`. |
 | | `APPLICATION_NOT_FOUND` | **404** | Không tìm thấy đơn ứng tuyển trong bài đăng được yêu cầu. |
 | | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
+| **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
+| | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
+| | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
+| **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
+| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
+| | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
+| | `IMAGE_STORAGE_UNAVAILABLE` | **503** | Backend thiếu cấu hình R2 hoặc không thể thao tác với R2. |
 
 *Theo QĐ5, hủy đơn `DEPOSITED` trong khoảng dưới 12 giờ và trước `start_at` trả `200 OK`, hoàn 0% và chuyển toàn bộ cọc cho chủ sân. Với đơn `PENDING_DEPOSIT` hủy hợp lệ, số tiền hoàn và bồi thường đều bằng 0 VNĐ, số dư giữ nguyên và không phát sinh giao dịch ví.*
 
@@ -222,7 +234,7 @@ Authorization: Bearer <access_token>
 Hệ thống gồm 3 nhóm quyền người dùng:
 1. `customer`: Khách hàng tìm sân, đặt sân, hủy đặt cọc, xem ví cá nhân.
 2. `owner`: Chủ sân quản lý cụm sân, sân con, giờ mở cửa và bảng giá thời điểm của mình, đồng thời xem lịch đặt và ví chủ sân. Chủ sân có thể đặt sân ở cơ sở khác, thanh toán cọc và hủy đơn do mình đặt.
-3. `admin`: Quản trị viên cấp cao: cấp tiền vào ví người dùng (QĐ6), quản lý tài khoản toàn hệ thống.
+3. `admin`: Quản trị viên cấp cao quản lý tài khoản toàn hệ thống. Theo QĐ6, admin cấp tiền mới vào hệ thống qua `TOPUP` cho ví của khách hàng và chủ sân, tối đa 50.000.000 VNĐ mỗi lần. Xem mục 5.3 của `api-endpoints.md`.
 
 ---
 
