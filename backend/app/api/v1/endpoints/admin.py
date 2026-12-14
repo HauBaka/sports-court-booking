@@ -1,21 +1,23 @@
 # pyright: reportAttributeAccessIssue=false, reportArgumentType=false
 import math
 import re
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BeforeValidator
-from sqlalchemy import case, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_role
 from app.core.booking_time import VN_TZ
 from app.core.exceptions import BusinessException
-from app.models.user import User
+from app.models.booking import Booking
+from app.models.facility import Facility
+from app.models.user import Role, User, UserRole
 from app.models.wallet import Wallet, WalletTransaction
 from app.schemas.wallet import TxType, WalletTopupRequest
-from app.services.wallet_service import get_wallet_by_user, transfer
+from app.services.wallet_service import get_system_wallet, get_wallet_by_user, transfer
 
 router = APIRouter()
 
@@ -151,6 +153,10 @@ def _vietnam_time_as_utc(day: date, local_time: time) -> datetime:
     return datetime.combine(day, local_time, tzinfo=VN_TZ).astimezone(timezone.utc).replace(tzinfo=None)
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def _format_utc_timestamp(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -222,5 +228,75 @@ def admin_list_transactions(
             "limit": limit,
             "total": total,
             "total_pages": math.ceil(total / limit),
+        },
+    }
+
+
+# ==============================================================================
+# 5.6 Admin xem dashboard
+# ==============================================================================
+@router.get("/admin/dashboard", summary="Admin xem dashboard")
+def admin_dashboard(
+    admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    as_of = _utc_now()
+    cutoff = as_of.replace(tzinfo=None)
+    held_deposit_amount = get_system_wallet(db).balance
+
+    role_name = func.lower(Role.name)
+    role_counts = dict(
+        db.query(role_name, func.count(UserRole.user_id))
+        .join(UserRole, UserRole.role_id == Role.id)
+        .join(User, User.id == UserRole.user_id)
+        .filter(User.is_system.is_(False))
+        .group_by(role_name)
+        .all()
+    )
+    facility_count = db.query(func.count(Facility.id)).scalar()
+    booking_counts = dict(db.query(Booking.status, func.count(Booking.id)).group_by(Booking.status).all())
+
+    tx = WalletTransaction
+    total_topup = (
+        db.query(func.coalesce(func.sum(tx.amount), 0))
+        .filter(tx.type == "TOPUP", tx.created_at <= cutoff)
+        .scalar()
+    )
+
+    today = as_of.astimezone(VN_TZ).date()
+    dates = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+    boundaries = [_vietnam_time_as_utc(day, time.min) for day in dates]
+    # Gộp theo ngày VN trong SQL bằng các mốc UTC để vẫn lọc được trực tiếp theo created_at.
+    day_index = case(
+        *((tx.created_at >= boundaries[index], index) for index in range(6, 0, -1)),
+        else_=0,
+    )
+    daily_totals = {
+        index: (count, int(amount))
+        for index, count, amount in (
+            db.query(day_index, func.count(tx.id), func.sum(tx.amount))
+            .filter(tx.created_at >= boundaries[0], tx.created_at <= cutoff)
+            .group_by(day_index)
+            .all()
+        )
+    }
+    daily_transactions = []
+    for index, day in enumerate(dates):
+        count, total_amount = daily_totals.get(index, (0, 0))
+        daily_transactions.append({"date": day.isoformat(), "transaction_count": count, "total_amount": total_amount})
+
+    return {
+        "success": True,
+        "message": "Lấy số liệu tổng quan thành công.",
+        "data": {
+            "as_of": _format_utc_timestamp(as_of),
+            "users_by_role": {role: role_counts.get(role, 0) for role in ("customer", "owner", "admin")},
+            "facility_count": facility_count,
+            "bookings_by_status": {
+                state: booking_counts.get(state, 0) for state in ("PENDING_DEPOSIT", "DEPOSITED", "COMPLETED", "CANCELLED")
+            },
+            "held_deposit_amount": held_deposit_amount,
+            "total_topup_amount": int(total_topup),
+            "daily_transactions": daily_transactions,
         },
     }

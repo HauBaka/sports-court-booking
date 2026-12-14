@@ -1,10 +1,11 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 
+from app.api.v1.endpoints import admin as admin_endpoints
 from app.models.booking import Booking
-from app.models.facility import Court, Sport
-from app.models.user import User
+from app.models.facility import Court, Facility, Sport
+from app.models.user import User, UserRole
 from app.models.wallet import Wallet, WalletTransaction
 from tests.db_support import ADMIN_ID, CUSTOMER_ID, FACILITY_A_ID, OWNER_A_ID, TestingSessionLocal, api_client, auth_header
 
@@ -12,6 +13,8 @@ from tests.db_support import ADMIN_ID, CUSTOMER_ID, FACILITY_A_ID, OWNER_A_ID, T
 SYSTEM_ID = 90
 SYSTEM_WALLET, CUSTOMER_WALLET, OWNER_WALLET = 31, 32, 33
 TRANSACTIONS_PATH = "/api/v1/admin/transactions"
+DASHBOARD_PATH = "/api/v1/admin/dashboard"
+DASHBOARD_NOW = datetime(2026, 12, 12, 17, tzinfo=timezone.utc)
 
 
 @pytest.fixture
@@ -124,4 +127,83 @@ def test_admin_transactions_reject_invalid_parameters(client, params):
 @pytest.mark.parametrize("user_id", [CUSTOMER_ID, OWNER_A_ID])
 def test_admin_transactions_require_admin(client, user_id):
     response = client.get(TRANSACTIONS_PATH, headers=auth_header(user_id))
+    assert response.status_code == 403 and response.json()["error"]["code"] == "AUTH_FORBIDDEN"
+
+
+def test_admin_dashboard_aggregates_by_vietnam_day(client, ledger, monkeypatch):
+    monkeypatch.setattr(admin_endpoints, "_utc_now", lambda: DASHBOARD_NOW)
+    with TestingSessionLocal.begin() as db:
+        db.add_all([
+            UserRole(user_id=OWNER_A_ID, role_id=1),
+            UserRole(user_id=SYSTEM_ID, role_id=3),
+        ])
+        db.get(Facility, FACILITY_A_ID).is_active = False
+        db.get(Wallet, SYSTEM_WALLET).balance = 39_000
+        db.add_all([
+            Booking(id=booking_id, user_id=CUSTOMER_ID, court_id=1, status=booking_status,
+                    play_date=date(2026, 12, 14), start_at=datetime(2026, 12, 14, 18),
+                    total_amount=130_000, subtotal=130_000, deposit_amount=39_000,
+                    cancelled_at=datetime(2026, 12, 11) if booking_status == "CANCELLED" else None)
+            for booking_id, booking_status in [(121, "DEPOSITED"), (122, "PENDING_DEPOSIT"), (123, "CANCELLED")]
+        ])
+        db.flush()
+        cutoff = DASHBOARD_NOW.replace(tzinfo=None)
+        db.add_all([
+            WalletTransaction(
+                id=698, type="TOPUP", to_wallet_id=CUSTOMER_WALLET, amount=5_000, balance_after=5_000,
+                created_by=ADMIN_ID, created_at=datetime(2026, 12, 6, 16, 59, 59),
+            ),
+            WalletTransaction(
+                id=699, type="TOPUP", to_wallet_id=CUSTOMER_WALLET, amount=2_000, balance_after=7_000,
+                created_by=ADMIN_ID, created_at=datetime(2026, 12, 6, 17),
+            ),
+            WalletTransaction(
+                id=705, type="DEPOSIT", from_wallet_id=CUSTOMER_WALLET, to_wallet_id=SYSTEM_WALLET,
+                amount=39_000, balance_after=222_000, related_booking_id=121, created_at=cutoff,
+            ),
+            WalletTransaction(
+                id=706, type="TOPUP", to_wallet_id=CUSTOMER_WALLET, amount=100_000, balance_after=322_000,
+                created_by=ADMIN_ID, created_at=cutoff + timedelta(seconds=1),
+            ),
+        ])
+
+    response = client.get(DASHBOARD_PATH, headers=auth_header(ADMIN_ID))
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {
+        "as_of": "2026-12-12T17:00:00Z",
+        "users_by_role": {"customer": 2, "owner": 2, "admin": 1},
+        "facility_count": 2,
+        "bookings_by_status": {"PENDING_DEPOSIT": 1, "DEPOSITED": 1, "COMPLETED": 1, "CANCELLED": 1},
+        "held_deposit_amount": 39_000,
+        "total_topup_amount": 314_000,
+        "daily_transactions": [
+            {"date": "2026-12-07", "transaction_count": 2, "total_amount": 102_000},
+            {"date": "2026-12-08", "transaction_count": 3, "total_amount": 278_000},
+            {"date": "2026-12-09", "transaction_count": 1, "total_amount": 7_000},
+            {"date": "2026-12-10", "transaction_count": 0, "total_amount": 0},
+            {"date": "2026-12-11", "transaction_count": 0, "total_amount": 0},
+            {"date": "2026-12-12", "transaction_count": 0, "total_amount": 0},
+            {"date": "2026-12-13", "transaction_count": 1, "total_amount": 39_000},
+        ],
+    }
+
+
+def test_admin_dashboard_fills_days_and_statuses_without_activity(client, reporting_wallets):
+    response = client.get(DASHBOARD_PATH, headers=auth_header(ADMIN_ID))
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["held_deposit_amount"] == data["total_topup_amount"] == 0
+    assert data["bookings_by_status"] == dict.fromkeys(("PENDING_DEPOSIT", "DEPOSITED", "COMPLETED", "CANCELLED"), 0)
+    assert len(data["daily_transactions"]) == 7
+    assert all(day["total_amount"] == day["transaction_count"] == 0 for day in data["daily_transactions"])
+
+
+def test_admin_dashboard_requires_system_wallet(client):
+    response = client.get(DASHBOARD_PATH, headers=auth_header(ADMIN_ID))
+    assert response.status_code == 404 and response.json()["error"]["code"] == "WALLET_NOT_FOUND"
+
+
+@pytest.mark.parametrize("user_id", [CUSTOMER_ID, OWNER_A_ID])
+def test_admin_dashboard_requires_admin(client, user_id):
+    response = client.get(DASHBOARD_PATH, headers=auth_header(user_id))
     assert response.status_code == 403 and response.json()["error"]["code"] == "AUTH_FORBIDDEN"
