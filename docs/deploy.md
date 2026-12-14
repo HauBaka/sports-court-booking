@@ -39,6 +39,7 @@ exec bash deploy/start.sh
 | --- | --- | --- |
 | `BRANCH` | Tab Startup, ô nhánh có sẵn | `dev` |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | File `/home/container/backend/.env` | Lấy ở tab Databases |
+| `JWT_SECRET` | File `/home/container/backend/.env` | Dùng khóa ngẫu nhiên riêng, dài ít nhất 32 ký tự sau khi bỏ khoảng trắng ở hai đầu. Backend từ chối khởi động ở production nếu thiếu khóa, dùng giá trị mẫu hoặc khóa quá ngắn. |
 | `EMAIL_BACKEND`, `BREVO_API_KEY`, `EMAIL_FROM` | File `/home/container/backend/.env` | Bản thử/prod đặt `EMAIL_BACKEND=brevo` và khóa API Brevo thật. `EMAIL_FROM` phải là người gửi đã xác minh ở Brevo |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT_URL`, `R2_BUCKET`, `R2_PUBLIC_URL` | File `/home/container/backend/.env` | Lấy ở Cloudflare R2: access key và secret của API token, endpoint S3 của tài khoản, tên bucket, domain công khai của bucket. Thiếu thì endpoint upload ảnh trả 503, server vẫn chạy |
 | `ENVIRONMENT`, `DEBUG` | Không cần đặt | `start.sh` mặc định `production` và `False` |
