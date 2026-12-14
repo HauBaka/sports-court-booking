@@ -17,12 +17,13 @@ DELETE FROM wallet_transactions WHERE related_booking_id = 6;
 DELETE FROM booking_slots WHERE booking_id = 6;
 DELETE FROM bookings WHERE id = 6;
 
--- Đơn 6: khách A, Sân Cầu Lông 2, 5 ngày trước, COMPLETED
+-- Đơn 6: khách C, Sân Cầu Lông 2, 5 ngày trước, COMPLETED
+-- Không dùng khách A, B: test kịch bản (backend/tests_scenarios) giữ cố định số dư ví A 500.000, B 200.000
 INSERT INTO bookings
     (id, booking_code, user_id, court_id, play_date, start_at, status,
      subtotal, service_total, total_amount, deposit_amount, deposit_percent)
 VALUES
-(6, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-6'), 5, 2,
+(6, CONCAT('SB', DATE_FORMAT(@today_vn, '%y%m'), '-6'), 7, 2,
  @today_vn - INTERVAL 5 DAY, TIMESTAMP(@today_vn - INTERVAL 5 DAY, '10:00:00'),
  'COMPLETED', 200000, 0, 200000, 100000, 50);
 
@@ -34,7 +35,7 @@ INSERT INTO booking_slots
 INSERT INTO wallet_transactions
     (from_wallet_id, to_wallet_id, type, amount, balance_after, related_booking_id, created_by)
 VALUES
-(5, 1, 'DEPOSIT', 100000, 400000, 6, NULL),  -- A còn 400.000
+(7, 1, 'DEPOSIT', 100000, 100000, 6, NULL),  -- C còn 100.000
 (1, 3, 'SETTLE',  100000, 220000, 6, NULL);  -- chủ sân 1 còn 220.000
 
 -- Tính lại số dư từ sổ cái (VI-05), giống S4

@@ -56,9 +56,9 @@ mysql -h <host> -P <port> -u <user> -p'<password>' <database> \
 | `admin@scb.vn` | Admin | `TestPass123@` | 0đ |
 | `owner1@scb.vn` | Owner (Cơ sở 1) | `TestPass123@` | 220.000đ |
 | `owner2@scb.vn` | Owner (Cơ sở 2) | `TestPass123@` | 0đ |
-| `customer.a@scb.vn` | Customer | `TestPass123@` | 400.000đ |
+| `customer.a@scb.vn` | Customer | `TestPass123@` | 500.000đ |
 | `customer.b@scb.vn` | Customer | `TestPass123@` | 200.000đ |
-| `customer.c@scb.vn` | Customer | `TestPass123@` | 200.000đ |
+| `customer.c@scb.vn` | Customer | `TestPass123@` | 100.000đ |
 | `customer.d@scb.vn` | Customer | `TestPass123@` | 280.000đ |
 
 Đơn mẫu: 1 đơn `DEPOSITED` của `customer.b@scb.vn`, Sân Cầu Lông 1, ngày mai (theo giờ VN) 08:00 đến 10:00, tổng 200.000đ, cọc 100.000đ.
@@ -91,7 +91,7 @@ Chỉ đơn `COMPLETED` mới được đánh giá. S5 thêm đơn 6 (cùng các
 | Đơn | Khách | Ngày chơi | Trạng thái | Giao dịch ví | Đánh giá |
 |---|---|---|---|---|---|
 | 4 | D | 3 ngày trước | `COMPLETED` | (của S4) | 5 sao, "Sân sạch, đèn sáng, chủ sân hỗ trợ nhiệt tình" |
-| 6 | A | 5 ngày trước (Sân 2, 10:00 đến 12:00) | `COMPLETED` | `DEPOSIT`, `SETTLE` 100.000đ (hệ thống sang chủ sân 1) | Chưa đánh giá (T6 dùng đơn này) |
+| 6 | C | 5 ngày trước (Sân 2, 10:00 đến 12:00) | `COMPLETED` | `DEPOSIT`, `SETTLE` 100.000đ (hệ thống sang chủ sân 1) | Chưa đánh giá (T6 dùng đơn này) |
 
 Ảnh mẫu (URL công khai, không dùng khóa R2):
 
@@ -101,6 +101,7 @@ Chỉ đơn `COMPLETED` mới được đánh giá. S5 thêm đơn 6 (cùng các
 | `court_photos` (ảnh sân con) | Sân Cầu Lông 1, Sân Cầu Lông 2 | Mỗi sân 1 ảnh chính |
 
 > - Tổng số dư các ví vẫn là 1.600.000đ.
+> - Đơn 6 dùng khách C, không dùng A, B, vì test kịch bản (`backend/tests_scenarios`) giữ cố định số dư ví A 500.000đ, B 200.000đ.
 > - S5 TRUNCATE `reviews`, `court_photos`, `facility_photos` và xóa riêng đơn 6 rồi nạp lại, nên chạy lại nhiều lần không bị trùng.
 > - Chạy lại S4 thì phải chạy lại S5, vì S4 xóa đơn 6 và giao dịch của nó.
 
