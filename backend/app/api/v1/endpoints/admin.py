@@ -1,16 +1,20 @@
 # pyright: reportAttributeAccessIssue=false, reportArgumentType=false
 import math
-from typing import Optional
+import re
+from datetime import date, datetime, time, timezone
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import or_
+from pydantic import BeforeValidator
+from sqlalchemy import case, or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_role
+from app.core.booking_time import VN_TZ
 from app.core.exceptions import BusinessException
 from app.models.user import User
-from app.models.wallet import Wallet
-from app.schemas.wallet import WalletTopupRequest
+from app.models.wallet import Wallet, WalletTransaction
+from app.schemas.wallet import TxType, WalletTopupRequest
 from app.services.wallet_service import get_wallet_by_user, transfer
 
 router = APIRouter()
@@ -138,5 +142,85 @@ def admin_list_users(
             "limit": limit,
             "total": total,
             "total_pages": math.ceil(total / limit) if total > 0 else 0,
+        },
+    }
+
+
+def _vietnam_time_as_utc(day: date, local_time: time) -> datetime:
+    # created_at trong sổ cái lưu UTC dưới dạng DATETIME không kèm múi giờ.
+    return datetime.combine(day, local_time, tzinfo=VN_TZ).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _format_utc_timestamp(value: datetime) -> str:
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _validate_date_format(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Ngày phải có định dạng YYYY-MM-DD.")
+    return value
+
+
+_CalendarDate = Annotated[date, BeforeValidator(_validate_date_format)]
+
+
+# ==============================================================================
+# 5.5 Admin tra cứu toàn bộ giao dịch ví
+# ==============================================================================
+@router.get("/admin/transactions", summary="Admin tra cứu toàn bộ giao dịch ví")
+def admin_list_transactions(
+    user_id: Optional[int] = Query(None, ge=1),
+    transaction_type: Optional[TxType] = Query(None, alias="type"),
+    from_date: Optional[_CalendarDate] = Query(None, description="Ngày bắt đầu theo giờ Việt Nam (YYYY-MM-DD)"),
+    to_date: Optional[_CalendarDate] = Query(None, description="Ngày kết thúc theo giờ Việt Nam (YYYY-MM-DD)"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=100),
+    admin: User = Depends(require_role("admin")),
+    db: Session = Depends(get_db),
+):
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise BusinessException(status.HTTP_400_BAD_REQUEST, "INVALID_REQUEST", "from_date không được sau to_date.")
+
+    tx = WalletTransaction
+    # balance_after thuộc ví nguồn với DEPOSIT và ví đích với các loại còn lại.
+    wallet_id = case((tx.type == "DEPOSIT", tx.from_wallet_id), else_=tx.to_wallet_id)
+    query = (
+        db.query(tx, User.id.label("user_id"), User.name.label("user_name"))
+        .join(Wallet, Wallet.id == wallet_id)
+        .join(User, User.id == Wallet.user_id)
+    )
+    if user_id is not None:
+        query = query.filter(User.id == user_id)
+    if transaction_type is not None:
+        query = query.filter(tx.type == transaction_type)
+    if from_date is not None and from_date > date.min:
+        query = query.filter(tx.created_at >= _vietnam_time_as_utc(from_date, time.min))
+    if to_date is not None:
+        query = query.filter(tx.created_at <= _vietnam_time_as_utc(to_date, time.max))
+
+    total = query.count()
+    rows = query.order_by(tx.created_at.desc(), tx.id.desc()).offset((page - 1) * limit).limit(limit).all()
+    return {
+        "success": True,
+        "message": "Lấy danh sách giao dịch thành công.",
+        "data": [
+            {
+                "id": transaction.id,
+                "user_id": owner_id,
+                "user_name": owner_name,
+                "type": transaction.type,
+                "amount": transaction.amount,
+                "balance_after": transaction.balance_after,
+                "related_booking_id": transaction.related_booking_id,
+                "created_by": transaction.created_by,
+                "created_at": _format_utc_timestamp(transaction.created_at),
+            }
+            for transaction, owner_id, owner_name in rows
+        ],
+        "meta": {
+            "page": page,
+            "limit": limit,
+            "total": total,
+            "total_pages": math.ceil(total / limit),
         },
     }
