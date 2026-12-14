@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { Icon } from "../../components/ui";
 import { getCourt } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
 import { formatTime } from "../../utils/format";
-import "../../styles/facility.css";
 
 const SPORTS = [
   { id: 1, label: "Cầu lông" },
@@ -60,90 +60,69 @@ export default function CourtDetailPage() {
   }, [courtId, user.id, navigate]);
 
   if (loadStatus === "loading") {
-    return <div className="owner-page"><p>Đang tải...</p></div>;
-  }
-
-  if (loadStatus === "error") {
     return (
-      <div className="owner-page">
-        <p className="notice error" role="alert">{loadError}</p>
-        <Link className="btn btn-outline btn-link" to="/owner/facilities">← Quay lại</Link>
+      <div className="page-head" aria-busy="true">
+        <div className="skel" style={{ width: 200, height: 28 }} />
       </div>
     );
   }
 
+  if (loadStatus === "error") {
+    return (
+      <div className="notice notice--danger" role="alert">
+        <Icon name="alert" size={16} />{loadError}
+        <Link className="btn btn--sm btn--ghost" style={{ marginLeft: "auto" }} to="/owner/facilities">Quay lại</Link>
+      </div>
+    );
+  }
+
+  const envLabel = court.environment === "INDOOR" ? "Trong nhà" : "Ngoài trời";
+
   return (
-    <div className="owner-page">
-      {/* ── Header ── */}
+    <>
       <div className="page-head">
         <div>
-          <Link className="back-link" to={`/owner/facilities/${facility.id}`}>←</Link>
+          <Link className="small muted" to={`/owner/facilities/${facility.id}`}>← {facility.name}</Link>
           <h1>{court.name}</h1>
-          <p className="facility-address">
-            {SPORT_LABEL[court.sport_id] ?? `Môn #${court.sport_id}`}
-            {" · "}
-            {court.environment === "INDOOR" ? "Trong nhà" : "Ngoài trời"}
-          </p>
         </div>
-        <Link
-          className="btn btn-link"
-          to={`/owner/courts/${court.id}/edit`}
-        >
-          Sửa thông tin
+        <Link className="btn btn--primary" to={`/owner/courts/${court.id}/edit`}>
+          <Icon name="edit" size={16} />Sửa thông tin
         </Link>
       </div>
 
-      {/* ── Thông tin chi tiết ── */}
-      <section className="detail-section">
-        <div className="section-head">
-          <h2>Thông tin sân</h2>
+      {location.state?.updatedCourt && (
+        <div className="notice notice--ok" role="status" style={{ marginBottom: 16 }}>
+          Đã lưu thay đổi thành công.
         </div>
+      )}
 
-        {location.state?.updatedCourt && (
-          <p className="notice success" role="status">Đã lưu thay đổi thành công.</p>
-        )}
-
-        <dl className="court-meta-list">
-          <div className="court-meta-row">
-            <dt>Tên sân</dt>
-            <dd>{court.name}</dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>Môn thể thao</dt>
-            <dd>{SPORT_LABEL[court.sport_id] ?? `ID ${court.sport_id}`}</dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>Loại sân</dt>
-            <dd>{court.court_type || "—"}</dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>Môi trường</dt>
-            <dd>{court.environment === "INDOOR" ? "Trong nhà (Indoor)" : "Ngoài trời (Outdoor)"}</dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>Giờ hoạt động</dt>
-            <dd>{formatTime(court.open_time)} – {formatTime(court.close_time)}</dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>Trạng thái</dt>
-            <dd>
-              {court.is_active
-                ? <span className="badge">Đang hoạt động</span>
-                : <span className="badge badge-inactive">Ngừng hoạt động</span>}
-            </dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>ID sân</dt>
-            <dd>#{court.id}</dd>
-          </div>
-          <div className="court-meta-row">
-            <dt>Thuộc cơ sở</dt>
-            <dd>
-              <Link to={`/owner/facilities/${facility.id}`}>{facility.name}</Link>
-            </dd>
-          </div>
+      <section className="card">
+        <div className="card__head"><h2>Thông tin sân</h2></div>
+        <dl className="kv">
+          <dt>Tên sân</dt>
+          <dd>{court.name}</dd>
+          <dt>Môn</dt>
+          <dd>{SPORT_LABEL[court.sport_id] ?? `#${court.sport_id}`}</dd>
+          <dt>Loại</dt>
+          <dd className="ink2">{[court.court_type, envLabel].filter(Boolean).join(" · ")}</dd>
+          <dt>Giờ</dt>
+          <dd className="mono">{formatTime(court.open_time)}–{formatTime(court.close_time)}</dd>
+          <dt>Hoạt động</dt>
+          <dd>
+            <button
+              type="button"
+              role="switch"
+              className="switch"
+              aria-checked={court.is_active ? "true" : "false"}
+              aria-label={court.is_active ? "Đang hoạt động" : "Ngừng hoạt động"}
+              tabIndex={-1}
+              style={{ pointerEvents: "none" }}
+            />
+          </dd>
+          <dt>Thuộc cơ sở</dt>
+          <dd><Link to={`/owner/facilities/${facility.id}`}>{facility.name}</Link></dd>
         </dl>
       </section>
-    </div>
+    </>
   );
 }
