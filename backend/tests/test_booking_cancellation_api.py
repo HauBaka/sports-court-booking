@@ -210,8 +210,30 @@ def test_cancellation_permissions_and_missing_booking(cancellation_api):
         missing = action(client, booking_id + 1)
         assert missing.status_code == 404 and missing.json()["error"]["code"] == "BOOKING_NOT_FOUND"
 
-    assert preview(client, booking_id, ADMIN_ID).status_code == 403
-    assert cancel(client, booking_id, ADMIN_ID).status_code == 200
+
+def test_admin_can_preview_and_cancel_customer_booking(cancellation_api):
+    client, sessions = cancellation_api
+    booking_id = book_slot(client, paid=True)
+
+    response = preview(client, booking_id, ADMIN_ID)
+    assert response.status_code == 200, response.json()
+    data = response.json()["data"]
+    assert data["deposit_amount_paid"] == 39_000
+    financial_result = data["financial_result"]
+    assert "người đặt sân sẽ được hoàn" in financial_result["customer_display_message"]
+    with sessions() as db:
+        assert db.get(Booking, booking_id).status == "DEPOSITED"
+        assert db.query(BookingSlot).one().released_at is None
+        assert db.query(WalletTransaction).one().type == "DEPOSIT"
+
+    response = cancel(client, booking_id, ADMIN_ID)
+    assert response.status_code == 200, response.json()
+    cancelled = response.json()["data"]
+    assert cancelled["refunded_to_customer_wallet"] == financial_result["refund_amount_to_player"] == 31_200
+    assert cancelled["compensated_to_facility_wallet"] == financial_result["penalty_amount_to_facility"] == 7_800
+
+    response = preview(client, booking_id, ADMIN_ID)
+    assert response.status_code == 400 and response.json()["error"]["code"] == "CANNOT_CANCEL_BOOKING"
 
 
 @pytest.mark.parametrize(("booking_status", "hours_left"), [("DEPOSITED", 0), ("DEPOSITED", -1), ("COMPLETED", 30)])
