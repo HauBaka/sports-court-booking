@@ -297,7 +297,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Lấy thông tin chi tiết một cơ sở kèm danh sách các sân con (`courts`) trực thuộc.
 * **Quyền truy cập:** Public.
 * **Điểm đánh giá:** Trả `avg_rating` và `review_count` theo cùng cách tính với 2.1.
-* **Ảnh cơ sở:** `photos` là mảng ảnh của cơ sở, mỗi mục gồm `id` và `url` theo mục 7.2. Khi chưa có ảnh, trả `photos: []`.
+* **Ảnh cơ sở:** `photos` trả `id`, `url`, `is_primary` và `sort_order` cho từng ảnh theo quy tắc sắp xếp ở Epic 7. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -319,7 +319,14 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "is_active": true,
     "avg_rating": 4.3,
     "review_count": 3,
-    "photos": [],
+    "photos": [
+      {
+        "id": 31,
+        "url": "https://media.example.com/facilities/5bbf4d41-3b61-4ad0-a950-77cb8be2b831.jpg",
+        "is_primary": true,
+        "sort_order": 0
+      }
+    ],
     "courts": [
       {
         "id": 101,
@@ -453,7 +460,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/courts/{court_id}`
 * **Mô tả:** Lấy thông tin chi tiết một sân con cụ thể.
 * **Quyền truy cập:** Public.
-* **Ảnh sân con:** `photos` là mảng ảnh của sân, mỗi mục gồm `id` và `url` theo mục 7.4. Khi chưa có ảnh, trả `photos: []`.
+* **Ảnh sân con:** `photos` trả `id`, `url`, `is_primary` và `sort_order` cho từng ảnh theo quy tắc sắp xếp ở Epic 7. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -470,7 +477,14 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "open_time": "06:00:00",
     "close_time": "23:00:00",
     "is_active": true,
-    "photos": []
+    "photos": [
+      {
+        "id": 42,
+        "url": "https://media.example.com/courts/bf690180-7bf0-4ca1-92b4-6bfe771004b0.png",
+        "is_primary": true,
+        "sort_order": 0
+      }
+    ]
   }
 }
 ```
@@ -752,7 +766,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Quyền truy cập:** Public. Cơ sở không tồn tại trả `404 FACILITY_NOT_FOUND`.
 * **Query Params:** `page=1`, `limit=10` (từ 1 đến 100). Sắp xếp `created_at DESC, id DESC` trước khi phân trang. Cơ sở chưa có đánh giá trả `200` với `data: []`, `meta.total = 0` và `meta.total_pages = 0`.
 * **Dữ liệu:** Lấy đánh giá của mọi sân con thuộc cơ sở. Mỗi mục trả `id`, `rating`, `comment`, `created_at` (UTC) và `reviewer_name` từ `users.name` của người đặt sân. Phản hồi công khai chỉ hiển thị tên người đánh giá trong các trường thông tin cá nhân.
-* **Tổng hợp cho 2.1 và 2.2:** `review_count` là số đánh giá của cơ sở. `avg_rating` là trung bình cộng của toàn bộ `rating`, làm tròn đến một chữ số thập phân. Với ba điểm `5`, `4`, `4` trong ví dụ bên dưới, `avg_rating` là `4.3` và `review_count` là `3`. Khi chưa có đánh giá, trả `avg_rating: null` và `review_count: 0`.
+* **Tổng hợp cho 2.1 và 2.2:** `review_count` là số đánh giá của cơ sở. Backend tính `avg_rating` trên toàn bộ `rating` bằng `ROUND(AVG(rating), 1)` trong SQL, theo quy tắc half-up trên dữ liệu số chính xác. Ví dụ `4.25` thành `4.3`. Với ba điểm `5`, `4`, `4` bên dưới, `avg_rating` là `4.3` và `review_count` là `3`. Khi chưa có đánh giá, trả `avg_rating: null` và `review_count: 0`. Xem [MariaDB ROUND](https://mariadb.com/docs/server/reference/sql-functions/numeric-functions/round).
 * **Response `200 OK` cho cơ sở ID 1**
 
   ```json
@@ -1151,9 +1165,10 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 * **Endpoint:** `POST /api/v1/bookings/{id}/review`
 * **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`bookings.user_id = current_user.id`). Chủ cơ sở chỉ được đánh giá các đơn do chính mình đặt.
-* **Request Body:** `rating` bắt buộc là số nguyên từ 1 đến 5. `comment` là chuỗi tùy chọn, tối đa 1.000 ký tự. Có thể bỏ qua hoặc gửi `null`.
+* **Request Body:** `rating` bắt buộc là số nguyên JSON từ 1 đến 5. Backend kiểm tra giá trị gốc trước khi ép kiểu. `comment` là chuỗi tùy chọn, tối đa 1.000 ký tự sau khi bỏ khoảng trắng ở hai đầu. Bỏ qua, gửi `null` hoặc gửi chuỗi trống sau khi bỏ khoảng trắng đều lưu và trả `null`.
 * **Database Transaction:** Chỉ tạo đánh giá cho đơn `COMPLETED`. Mỗi đơn có tối đa một đánh giá theo `uq_reviews_booking` (`UNIQUE (booking_id)`). Ánh xạ lỗi trùng khóa thành `409 REVIEW_ALREADY_EXISTS`. Khi có hai yêu cầu đồng thời, chỉ một yêu cầu tạo được đánh giá. Đánh giá đã tạo chỉ có thể đọc.
-* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại. `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ đơn. `400 BOOKING_NOT_COMPLETED` nếu đơn chưa ở trạng thái `COMPLETED`. `409 REVIEW_ALREADY_EXISTS` nếu đơn đã có đánh giá. `422 RATING_INVALID` nếu `rating` không phải số nguyên trong khoảng 1–5. `422 VALIDATION_ERROR` nếu trường bắt buộc bị thiếu hoặc `comment` sai định dạng.
+* **Lỗi nghiệp vụ:** `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại. `403 AUTH_FORBIDDEN` nếu người gọi không phải chủ đơn. `400 BOOKING_NOT_COMPLETED` nếu đơn chưa ở trạng thái `COMPLETED`. `409 REVIEW_ALREADY_EXISTS` nếu đơn đã có đánh giá.
+* **Lỗi dữ liệu:** Thiếu trường `rating` trả `422 VALIDATION_ERROR`. Có `rating` nhưng sai kiểu hoặc ngoài khoảng 1–5 trả `422 RATING_INVALID`, gồm `"5"`, `5.0`, `true`, `null` và `6`. Backend có thể giữ trường bắt buộc với kiểu `Any` trong Pydantic và kiểm tra kiểu nghiêm ngặt trước khi lưu. `comment` sai kiểu hoặc vượt giới hạn sau khi bỏ khoảng trắng trả `422 VALIDATION_ERROR`.
 * **Request**
 
   ```json
@@ -1366,6 +1381,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Quyền truy cập:** Chỉ `admin`. Vai trò khác nhận `403 AUTH_FORBIDDEN`.
 * **Request Body:** `user_id` là ID người nhận. `amount` là số nguyên VNĐ từ 1 đến 50.000.000 mỗi lần, bao gồm cả mức tối đa. `reason` là chuỗi tùy chọn, tối đa 500 ký tự.
 * **Database Transaction:** **BẮT BUỘC**. Cộng số dư và ghi đúng một giao dịch `TOPUP` trong cùng transaction. Giao dịch có `from_wallet_id = NULL`, `to_wallet_id` là ví người nhận, `created_by = current_admin.id`, `related_booking_id = NULL`. Yêu cầu bị từ chối giữ nguyên số dư và sổ cái.
+* **Thứ tự kiểm tra:** Sau xác thực và kiểm tra schema, kiểm tra `amount` là số nguyên dương, rồi kiểm tra ngưỡng 50.000.000 VNĐ. Chỉ sau đó mới tìm người nhận, kiểm tra quyền nhận và tìm ví. Nếu cả người nhận và số tiền đều không hợp lệ, trả lỗi số tiền trước.
 * **Lỗi nghiệp vụ:**
   - `422 TOPUP_TARGET_INVALID` nếu người nhận là admin, tài khoản hệ thống hoặc không có vai trò `customer` hay `owner`.
   - `422 TOPUP_AMOUNT_TOO_LARGE` nếu `amount > 50000000`.
@@ -1545,7 +1561,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   - `facility_count` đếm toàn bộ cơ sở. `bookings_by_status` đếm đơn theo bốn trạng thái `PENDING_DEPOSIT`, `DEPOSITED`, `COMPLETED` và `CANCELLED`. Các nhóm không có dữ liệu trả `0`.
   - `held_deposit_amount` là số dư hiện tại của ví hệ thống. Nếu không tìm thấy ví hệ thống, trả `404 WALLET_NOT_FOUND`.
   - `total_topup_amount` là tổng `amount` của mọi giao dịch `TOPUP` đã ghi, bằng `0` nếu chưa có giao dịch nào.
-  - `daily_transactions` có đúng 7 ngày lịch theo giờ Việt Nam (UTC+7), gồm ngày hiện tại đến thời điểm `as_of` và 6 ngày liền trước. Sắp xếp `date` tăng dần. Với mỗi ngày, `transaction_count` là số dòng sổ cái và `total_amount` là tổng `amount` của các dòng đó. Mỗi giao dịch được tính một lần. Ngày không phát sinh giao dịch trả cả hai giá trị bằng `0`.
+  - `daily_transactions` có đúng 7 ngày lịch theo giờ Việt Nam (UTC+7), gồm ngày hiện tại đến thời điểm `as_of` và 6 ngày liền trước. Sắp xếp `date` tăng dần. Với mỗi ngày, `transaction_count` là số dòng sổ cái và `total_amount` đo khối lượng giao dịch bằng tổng `amount` của mọi loại giao dịch. Một khoản cọc 39.000đ có cả `DEPOSIT` và `SETTLE` trong cùng ngày đóng góp 78.000đ vào khối lượng giao dịch. Hai giao dịch đó không làm tăng `total_topup_amount`. Ngày không có giao dịch trả cả hai chỉ số ngày bằng `0`.
 * **Response `200 OK`**
 
   ```json
@@ -1759,7 +1775,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * Chấp nhận `image/jpeg`, `image/png` và `image/webp`. Backend xác định loại ảnh từ nội dung tệp. Giới hạn 5 MB (5.242.880 byte) tính trên nội dung tệp.
 * Backend tạo object key bằng UUID và trả URL HTTPS trên tên miền công khai dành cho ảnh. URL công khai được lưu ở `users.avatar_url`, `facility_photos.url` hoặc `court_photos.url` tùy loại ảnh. Xem [Cloudflare R2 Public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/).
 * Với ảnh cơ sở và sân con, kiểm tra giới hạn số ảnh và ghi metadata trong cùng transaction, khóa dòng cơ sở hoặc sân con để tránh vượt giới hạn khi upload đồng thời. Nếu ghi metadata thất bại, backend dọn object vừa tải lên.
+* Trong cùng transaction, backend gán `sort_order = 0` và `is_primary = true` cho ảnh đầu tiên của cơ sở hoặc sân. Các ảnh thêm sau nhận `sort_order = MAX(sort_order) + 1` trong cùng bộ ảnh và `is_primary = false`. Hai API thêm ảnh trả cả hai trường này. API chi tiết sắp xếp `photos` theo `sort_order ASC, id ASC`. Giao diện chọn ảnh bìa từ mục đầu tiên có `is_primary = true`, hoặc ảnh đầu tiên nếu bộ ảnh cũ chưa có ảnh chính.
 * Các API xóa ảnh xóa cả object trên R2 và bản ghi ảnh trong CSDL. Chỉ trả thành công sau khi hoàn thành cả hai. Khi xóa lại sau lỗi, object đã vắng mặt trên R2 được xem là đã xóa. Xem [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/).
+* Khi xóa ảnh chính của cơ sở hoặc sân, đặt ảnh đứng đầu trong số ảnh còn lại làm ảnh chính trong cùng transaction CSDL. Giữ nguyên `sort_order` của các ảnh còn lại.
 * **Lỗi chung:** Upload trả `415 FILE_TYPE_INVALID` nếu nội dung tệp không thuộc loại ảnh được hỗ trợ, `413 FILE_TOO_LARGE` nếu vượt giới hạn byte và `422 VALIDATION_ERROR` nếu thiếu hoặc gửi nhiều phần `file`. Trả `503 IMAGE_STORAGE_UNAVAILABLE` nếu thiếu cấu hình R2, không tải được ảnh mới hoặc không xóa được object qua endpoint `DELETE`.
 
 #### 7.1 Tải lên hoặc thay ảnh đại diện
@@ -1767,7 +1785,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `PUT /api/v1/users/me/avatar`
 * **Quyền truy cập:** Tài khoản đã đăng nhập, chỉ thay ảnh của chính mình.
 * **Request Body:** `multipart/form-data` với trường `file` bắt buộc.
-* **Xử lý:** Upload ảnh mới và cập nhật `users.avatar_url`. Khi thay ảnh, backend xóa object cũ sau khi lưu thành công URL mới. Nếu xóa object cũ thất bại, backend ghi nhận để thử dọn lại. Nếu tải ảnh mới hoặc lưu URL mới thất bại, tài khoản vẫn dùng ảnh hiện tại. Mục 1.3 trả URL ảnh đang dùng.
+* **Xử lý:** Upload ảnh mới và cập nhật `users.avatar_url`. Sau khi lưu thành công URL mới, backend thử xóa object cũ. Nếu xóa ảnh cũ thất bại, backend ghi log cảnh báo và vẫn trả `200` với URL mới. Object cũ có thể còn trên R2. Nếu tải ảnh mới hoặc lưu URL mới thất bại, tài khoản vẫn dùng ảnh hiện tại. Mục 1.3 trả URL ảnh đang dùng.
+* **Phạm vi:** Endpoint này cho phép thêm hoặc thay avatar. Thao tác xóa avatar riêng nằm ngoài hợp đồng hiện tại.
 * **Response `200 OK`**
 
   ```json
@@ -1795,7 +1814,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "data": {
       "id": 31,
       "facility_id": 1,
-      "url": "https://media.example.com/facilities/5bbf4d41-3b61-4ad0-a950-77cb8be2b831.jpg"
+      "url": "https://media.example.com/facilities/5bbf4d41-3b61-4ad0-a950-77cb8be2b831.jpg",
+      "is_primary": true,
+      "sort_order": 0
     }
   }
   ```
@@ -1830,7 +1851,9 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "data": {
       "id": 42,
       "court_id": 101,
-      "url": "https://media.example.com/courts/bf690180-7bf0-4ca1-92b4-6bfe771004b0.png"
+      "url": "https://media.example.com/courts/bf690180-7bf0-4ca1-92b4-6bfe771004b0.png",
+      "is_primary": true,
+      "sort_order": 0
     }
   }
   ```
@@ -1897,7 +1920,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
 | **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
 | | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
-| | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
+| | `RATING_INVALID` | **422** | Đã gửi `rating` nhưng giá trị gốc không phải số nguyên JSON từ 1 đến 5. |
 | **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
 | | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
 | | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |

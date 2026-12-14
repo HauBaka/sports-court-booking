@@ -196,7 +196,7 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `APPLICATION_NOT_PENDING` | **400** | Đơn ứng tuyển không còn ở trạng thái `PENDING` nên không thể duyệt hoặc từ chối. |
 | **7. Đánh giá sân** | `BOOKING_NOT_COMPLETED` | **400** | Chỉ đơn ở trạng thái `COMPLETED` được đánh giá. |
 | | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
-| | `RATING_INVALID` | **422** | `rating` phải là số nguyên từ 1 đến 5. |
+| | `RATING_INVALID` | **422** | Đã gửi `rating` nhưng giá trị gốc không phải số nguyên JSON từ 1 đến 5. |
 | **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
 | | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
 | | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
