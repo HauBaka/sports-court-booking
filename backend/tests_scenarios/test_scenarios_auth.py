@@ -1,6 +1,7 @@
 """Kịch bản AUTH-01..06 (docs/test-scenarios.md mục 4). Chạy trên CSDL test đã nạp seed."""
 import random
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import text
@@ -101,3 +102,22 @@ def test_auth_08_dang_ky_sai_otp_khong_tao_user(client):
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "AUTH_OTP_INVALID"
     assert login(client, email).status_code == 401  # không có user nào được tạo
+
+
+def test_auth_15_concurrent_login_failures_share_one_counter(client):
+    email = f"scb335.{uuid.uuid4().hex}@example.com"
+
+    def login_with_wrong_password(_):
+        return login(client, email, "SaiMatKhau123@")
+
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            responses = list(pool.map(login_with_wrong_password, range(6)))
+
+        assert sorted(response.status_code for response in responses) == [401] * 5 + [429]
+        blocked = next(response for response in responses if response.status_code == 429)
+        assert blocked.json()["error"]["code"] == "AUTH_LOGIN_TOO_MANY_ATTEMPTS"
+        assert 0 < int(blocked.headers["Retry-After"]) <= 900
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM login_attempts WHERE email = :email"), {"email": email})

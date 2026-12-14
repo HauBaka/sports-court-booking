@@ -41,7 +41,9 @@ Tạo database rỗng, tạo bảng (migration), nạp dữ liệu mẫu (seed):
 
 ```bash
 mysql -u root -p -e "CREATE DATABASE sports_court_booking CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u root -p sports_court_booking < database/migrations/V1__create_all_tables.sql
+for migration in database/migrations/V*.sql; do
+  mysql -u root -p sports_court_booking < "$migration" || break
+done
 mysql -u root -p sports_court_booking < database/seeds/S1__sample_data.sql
 ```
 

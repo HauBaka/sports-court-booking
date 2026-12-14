@@ -182,6 +182,7 @@ Dữ liệu lấy từ seed E3 (`database/seeds/S3__seed_e3.sql`), mọi dòng O
 | AUTH-12 | Gửi lại OTP trong 60 giây | | Chưa có OTP nào của `otp.resend@scb.vn` | 1. `POST /auth/otp` với email `otp.resend@scb.vn`, `purpose` = `REGISTER`<br>2. Gọi lại ngay | Bước 1: 200<br>Bước 2: `AUTH_OTP_TOO_SOON`, không gửi mail mới |
 | AUTH-13 | Đặt lại mật khẩu | | Seed E3 đã nạp | 1. `POST /auth/password/reset` với email `customer.a@scb.vn`, `otp_code` = `123456`, `new_password` = `MatKhauMoi123@`<br>2. Đăng nhập bằng mật khẩu cũ `TestPass123@`<br>3. Đăng nhập bằng `MatKhauMoi123@` | Bước 1: 200<br>Bước 2: 401 `AUTH_INVALID_CREDENTIALS`<br>Bước 3: 200, có `access_token` |
 | AUTH-14 | Quên mật khẩu với email không tồn tại | | Không có user `khong.co@scb.vn` | `POST /auth/otp` với email `khong.co@scb.vn`, `purpose` = `RESET_PASSWORD` | 200, cùng câu thông báo như email có thật<br>Vẫn lưu một dòng OTP để tính cooldown (API 1.5), không gửi mail |
+| AUTH-15 | Giới hạn đăng nhập theo email | | Email thử nghiệm mới | Gửi 6 yêu cầu `POST /auth/login` với cùng email và mật khẩu sai trong 15 phút. Pytest gửi đồng thời, Postman gửi tuần tự. | 5 phản hồi `401 AUTH_INVALID_CREDENTIALS` và 1 phản hồi `429 AUTH_LOGIN_TOO_MANY_ATTEMPTS` có `Retry-After` |
 
 AUTH-13 đổi mật khẩu của Khách A rồi trả lại mật khẩu cũ khi kết thúc (pytest ghi lại hash cũ, Postman xin OTP mới để đặt lại), nên chạy theo thứ tự nào cũng được.
 

@@ -102,7 +102,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `POST /api/v1/auth/login`
 * **Mô tả:** Xác thực thông tin qua email/mật khẩu, cấp mã Access Token JWT chuẩn HMAC-SHA256.
 * **Quyền truy cập:** Public.
-* **Database Transaction:** Không.
+* **Database Transaction:** Khóa và cập nhật bộ đếm theo email trong cùng transaction xác thực.
+* **Giới hạn đăng nhập:** Tính theo email đã bỏ khoảng trắng ở hai đầu và chuyển thành chữ thường, kể cả email chưa đăng ký. Nếu có 5 lần sai trong 15 phút tính từ lần sai đầu tiên, các yêu cầu tiếp theo bị chặn 15 phút tính từ lần sai thứ 5. Đăng nhập thành công xóa bộ đếm.
 * **Request Body:**
 ```json
 {
@@ -129,6 +130,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 ```
 * **Mã lỗi phát sinh:**
   - `401 Unauthorized`: `AUTH_INVALID_CREDENTIALS` (Sai email hoặc mật khẩu).
+  - `429 Too Many Requests`: `AUTH_LOGIN_TOO_MANY_ATTEMPTS` (Email đang bị giới hạn đăng nhập). `Retry-After` và `error.details.retry_after_seconds` cho biết số giây còn phải chờ.
 
 #### 1.3 Lấy thông tin hồ sơ & Số dư ví hiện tại
 * **Endpoint:** `GET /api/v1/auth/me`
@@ -1533,6 +1535,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `RESOURCE_NOT_FOUND` | **404** | Không tìm thấy tài nguyên yêu cầu trong hệ thống. |
 | | `INTERNAL_SERVER_ERROR` | **500** | Lỗi server nội bộ hoặc Database Exception ngoài ý muốn. |
 | **2. Xác thực & Phân quyền** | `AUTH_INVALID_CREDENTIALS` | **401** | Email hoặc mật khẩu không chính xác khi đăng nhập. |
+| | `AUTH_LOGIN_TOO_MANY_ATTEMPTS` | **429** | Email đang bị giới hạn đăng nhập sau 5 lần sai trong 15 phút. |
 | | `AUTH_TOKEN_EXPIRED` | **401** | Access token JWT đã hết hạn (`exp`), cần đăng nhập lại. |
 | | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT hoặc chữ ký xác thực HMAC không hợp lệ. |
 | | `AUTH_UNAUTHORIZED` | **401** | Request yêu cầu đăng nhập nhưng thiếu Header `Authorization: Bearer <token>`. |

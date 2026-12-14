@@ -22,6 +22,7 @@ from app.schemas.auth import (
     WalletBrief,
 )
 from app.schemas.common import SingleResponse
+from app.services.login_attempt_service import begin_login_attempt, record_login_failure
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +228,7 @@ def reset_password(
     response_model=SingleResponse[LoginResponseData],
     summary="Đăng nhập hệ thống",
     description="Xác thực thông tin qua email/mật khẩu, cấp mã Access Token JWT chuẩn HMAC-SHA256.",
+    responses={429: {"description": "Đăng nhập bị giới hạn tạm thời theo email."}},
 )
 def login(
     payload: LoginRequest,
@@ -234,18 +236,20 @@ def login(
 ):
     """
     Quy trình đăng nhập:
-    - Tìm kiếm người dùng qua email chuẩn hóa (chữ thường).
+    - Kiểm tra giới hạn đăng nhập theo email chuẩn hóa trước khi xác thực mật khẩu.
     - So sánh mật khẩu băm Bcrypt.
     - Bảo mật: Nếu sai email hoặc mật khẩu, trả về cùng mã HTTP 401 Unauthorized
       với cùng error code 'AUTH_INVALID_CREDENTIALS' và message 'Email hoặc mật khẩu không chính xác.'.
     - Kiểm tra trạng thái tài khoản: Nếu is_active = False, từ chối với HTTP 400 Bad Request.
-    - Tạo JWT Access Token chứa sub=user.id và role.
+    - Tạo JWT Access Token chứa sub=user.id và role, sau đó xóa bộ đếm đăng nhập sai.
     """
     normalized_email = payload.email.strip().lower()
+    attempt = begin_login_attempt(db, normalized_email)
     user = db.query(User).filter(User.email == normalized_email).first()
 
     # Chống enumeration: sai email hay sai mật khẩu đều trả cùng mã lỗi
     if not user or not verify_password(payload.password, user.password_hash):
+        record_login_failure(db, attempt)
         raise BusinessException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code="AUTH_INVALID_CREDENTIALS",
@@ -272,7 +276,7 @@ def login(
     }
     access_token = create_access_token(data=token_payload)
 
-    return SingleResponse(
+    response = SingleResponse(
         success=True,
         message="Đăng nhập thành công.",
         data=LoginResponseData(
@@ -286,6 +290,9 @@ def login(
             ),
         ),
     )
+    db.delete(attempt)
+    db.commit()
+    return response
 
 
 @router.get(

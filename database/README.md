@@ -15,7 +15,8 @@ database/
 ├── migrations/
 │   ├── V1__create_all_tables.sql   # Tạo toàn bộ bảng, ràng buộc và trigger
 │   ├── V2 ... V4                   # Bổ sung cột, bảng email_otps, UNIQUE (email, purpose)
-│   └── V5__team_posts_indexes.sql  # Ghép đội: thêm created_at cho đơn ứng tuyển, index (status, created_at)
+│   ├── V5__team_posts_indexes.sql  # Ghép đội: thêm created_at cho đơn ứng tuyển, index (status, created_at)
+│   └── V6__create_login_attempts.sql # Bộ đếm đăng nhập sai theo email
 ├── seeds/
 │   ├── S1__sample_data.sql         # Dữ liệu cũ (bị S2 xóa và nạp lại)
 │   ├── S2__seed_e2.sql             # Người dùng, ví, cơ sở, sân, giá
@@ -31,8 +32,9 @@ database/
 ### 1. Chạy migration (tạo bảng)
 
 ```bash
-mysql -h <host> -P <port> -u <user> -p'<password>' <database> \
-  < database/migrations/V1__create_all_tables.sql
+for migration in database/migrations/V*.sql; do
+  mysql -h <host> -P <port> -u <user> -p'<password>' <database> < "$migration" || break
+done
 ```
 
 ### 2. Chạy seed (dữ liệu mẫu — chỉ dùng cho dev/test)
@@ -60,7 +62,9 @@ mysql -h <host> -P <port> -u <user> -p'<password>' <database> \
 Đơn mẫu: 1 đơn `DEPOSITED` của `customer.b@scb.vn`, Sân Cầu Lông 1, ngày mai (theo giờ VN) 08:00 đến 10:00, tổng 200.000đ, cọc 100.000đ.
 
 > - Đơn mẫu và OTP còn hạn tính theo ngày giờ lúc nạp seed. Nạp lại S3 trước mỗi lần test để có dữ liệu đúng ngày.
-> - Thứ tự chạy: migrations (V1 đến V5), rồi S2, S3, S4. S3 và S4 dựa vào user, ví, sân và khung giờ của S2. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
+> - Thứ tự chạy: migrations (V1 đến V6), rồi S2, S3, S4. S3 và S4 dựa vào user, ví, sân và khung giờ của S2. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
+
+Với CSDL đã chạy đến V5, áp dụng `V6__create_login_attempts.sql` trước khi cập nhật backend.
 
 ### 4. Dữ liệu mẫu E4 (S4)
 
