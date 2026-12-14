@@ -15,6 +15,8 @@ from app.services.wallet_service import get_wallet_by_user, transfer
 
 router = APIRouter()
 
+_MAX_TOPUP_AMOUNT = 50_000_000
+
 
 def _parse_amount(raw) -> int:
     """Chỉ nhận số nguyên dương; 0, âm, có phần lẻ, chuỗi, bool đều bị từ chối."""
@@ -39,11 +41,31 @@ def admin_topup(
     db: Session = Depends(get_db),
 ):
     amount = _parse_amount(body.amount)
+    if amount > _MAX_TOPUP_AMOUNT:
+        raise BusinessException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "TOPUP_AMOUNT_TOO_LARGE",
+            "Số tiền cấp vượt mức tối đa 50.000.000 VNĐ mỗi lần.",
+            details=[{"field": "amount", "issue": f"Số tiền cấp không được vượt quá {_MAX_TOPUP_AMOUNT} VNĐ."}],
+        )
 
     target = db.query(User).filter(User.id == body.user_id).first()
     if not target:
         raise BusinessException(
             status.HTTP_404_NOT_FOUND, "RESOURCE_NOT_FOUND", f"Người dùng với ID {body.user_id} không tồn tại."
+        )
+    roles = set(target.role_names)
+    if "admin" in roles or target.is_system or not roles.intersection({"customer", "owner"}):
+        issue = (
+            "Tài khoản admin không được nhận tiền cấp."
+            if "admin" in roles
+            else "Tài khoản người nhận không đủ điều kiện nhận tiền cấp."
+        )
+        raise BusinessException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "TOPUP_TARGET_INVALID",
+            "Chỉ được cấp tiền cho khách hàng và chủ sân.",
+            details=[{"field": "user_id", "issue": issue}],
         )
     wallet = get_wallet_by_user(db, target.id)
 
