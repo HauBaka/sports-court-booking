@@ -5,6 +5,7 @@ import StatusBadge from "../../components/ui/StatusBadge";
 import { formatVnd, formatTime } from "../../utils/format";
 import { getBookingDetail, getCancelPreview, cancelBooking } from "../../services/bookingService";
 import { useUser } from "../../context/UserContext";
+import { useRole } from "../../context/RoleContext";
 import "../../styles/my-bookings.css";
 
 // ─── Helpers ─────────────────────────────────────────────────
@@ -203,7 +204,8 @@ function CancelModal({ bookingId, depositStatus, onClose, onDone }) {
 // ─── Trang chi tiết ──────────────────────────────────────────
 export default function BookingDetailPage() {
   const { id } = useParams();
-  const { fetchUser } = useUser();
+  const { user, fetchUser } = useUser();
+  const { role } = useRole();
 
   const [booking, setBooking] = useState(null);
   const [fetchStatus, setFetchStatus] = useState("loading"); // "loading"|"ready"|"error"
@@ -258,7 +260,12 @@ export default function BookingDetailPage() {
   const status   = booking.status;
   // Nút hủy: chỉ hiện với PENDING_DEPOSIT / DEPOSITED và chưa tới giờ chơi (spec 4.1)
   const notStarted = booking.start_at ? new Date(booking.start_at) > new Date() : true;
-  const canCancel = ["PENDING_DEPOSIT", "DEPOSITED"].includes(status) && notStarted;
+  // Owner chỉ thao tác trên đơn mình đặt; đơn của khách tại cơ sở mình xử lý ở /owner/bookings.
+  // Chưa tải xong user thì ẩn thao tác, tránh nháy nút rồi mất.
+  const isOwner = role === "owner";
+  const isMine = !isOwner || (user != null && booking.user_id === user.id);
+  const isGuestAtMyFacility = isOwner && user != null && booking.user_id !== user.id;
+  const canCancel = isMine && ["PENDING_DEPOSIT", "DEPOSITED"].includes(status) && notStarted;
 
   // Tính time_range từ slots nếu có
   const slotTimes = booking.slots?.length
@@ -299,7 +306,12 @@ export default function BookingDetailPage() {
           </div>
 
           <div className="bkd-head-actions">
-            {status === "PENDING_DEPOSIT" && (
+            {isGuestAtMyFacility && (
+              <Link className="btn" to="/owner/bookings">
+                Đơn của khách tại cơ sở bạn · Xem ở trang chủ sân
+              </Link>
+            )}
+            {isMine && status === "PENDING_DEPOSIT" && (
               <Link
                 className="btn btn--primary"
                 to={`/bookings/${booking.id}/deposit`}

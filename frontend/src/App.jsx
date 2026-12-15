@@ -90,10 +90,7 @@ export default function App() {
                 <Route path="courts/:id" element={<CustomerCourtDetailPage />} />
                 <Route path="booking/confirm" element={<BookingConfirmPage />} />
                 <Route path="bookings/:id/deposit" element={<DepositPage />} />
-              </Route>
-
-              {/* Chỉ customer (owner xem lịch đặt ở trang console của mình) */}
-              <Route element={<RequireRole roles="customer" />}>
+                {/* Owner xem đơn chính mình đặt ở đây; đơn của khách tại cơ sở mình xem ở /owner/bookings */}
                 <Route path="bookings" element={<MyBookingsPage />} />
                 <Route path="bookings/:id" element={<BookingDetailPage />} />
               </Route>

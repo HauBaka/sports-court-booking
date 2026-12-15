@@ -60,6 +60,21 @@ describe("RequireRole", () => {
     expect(await screen.findByText("TRANG_BAO_VE")).toBeTruthy();
   });
 
+  // Route /bookings và /bookings/:id dùng roles customer + owner (SCB-334)
+  it("owner vao route lich dat (customer, owner) thi hien trang", async () => {
+    localStorage.setItem("access_token", "tok");
+    getMe.mockResolvedValue({ data: { id: 2, role: "owner" } });
+    setup({ roles: ["customer", "owner"] });
+    expect(await screen.findByText("TRANG_BAO_VE")).toBeTruthy();
+  });
+
+  it("admin vao route lich dat (customer, owner) thi redirect ve /unauthorized", async () => {
+    localStorage.setItem("access_token", "tok");
+    getMe.mockResolvedValue({ data: { id: 3, role: "admin" } });
+    setup({ roles: ["customer", "owner"] });
+    expect(await screen.findByText("TRANG_KHONG_QUYEN")).toBeTruthy();
+  });
+
   // --- Sai role ---
   it("customer vao route owner thi redirect ve /unauthorized", async () => {
     localStorage.setItem("access_token", "tok");
