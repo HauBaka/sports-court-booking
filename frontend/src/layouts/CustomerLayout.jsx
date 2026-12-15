@@ -80,7 +80,7 @@ function UserMenu() {
           <Link to="/profile" onClick={() => setOpen(false)}>
             Hồ sơ <Icon name="user" size={16} />
           </Link>
-          {role === "customer" && (
+          {(role === "customer" || role === "owner") && (
             <Link to="/bookings" onClick={() => setOpen(false)}>
               Lịch đặt của tôi <Icon name="list" size={16} />
             </Link>
@@ -135,7 +135,7 @@ export default function CustomerLayout() {
           >
             {(!user || role === "customer" || role === "owner") && <NavLink to="/courts">Tìm sân</NavLink>}
             {(!user || role === "customer" || role === "owner") && <NavLink to="/team-posts">Ghép đội</NavLink>}
-            {role === "customer" && <NavLink to="/bookings">Lịch đặt</NavLink>}
+            {(role === "customer" || role === "owner") && <NavLink to="/bookings">Lịch đặt</NavLink>}
             {(!user || role === "customer" || role === "owner") && <NavLink to="/wallet">Ví</NavLink>}
           </nav>
 
@@ -191,7 +191,7 @@ export default function CustomerLayout() {
         {[
           ...((!user || role === "customer" || role === "owner") ? [["/courts", "search", "Tìm sân"]] : []),
           ...((!user || role === "customer" || role === "owner") ? [["/team-posts", "users", "Ghép đội"]] : []),
-          ...((role === "customer") ? [["/bookings", "calendar", "Lịch đặt"]] : []),
+          ...((role === "customer" || role === "owner") ? [["/bookings", "calendar", "Lịch đặt"]] : []),
           ...((!user || role === "customer" || role === "owner") ? [["/wallet", "wallet", "Ví"]] : []),
         ].map(([to, ic, label]) => (
           <NavLink key={to} to={to}>

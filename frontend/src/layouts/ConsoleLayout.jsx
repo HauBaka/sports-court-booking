@@ -33,7 +33,8 @@ const SIDE = {
       { to: "/owner/wallet",               icon: "wallet",   label: "Ví chủ sân" },
     ],
     customerItems: [
-      { to: "/courts", icon: "search", label: "Tìm sân" },
+      { to: "/courts",   icon: "search", label: "Tìm sân" },
+      { to: "/bookings", icon: "list",   label: "Lịch đặt của tôi" },
     ],
   },
   admin: {
