@@ -1,4 +1,3 @@
-
 # Database
 
 Thư mục chứa migration và dữ liệu mẫu cho hệ thống Sports Court Booking.
@@ -102,7 +101,8 @@ Chỉ đơn `COMPLETED` mới được đánh giá. S5 thêm đơn 6 (cùng các
 
 > - Tổng số dư các ví vẫn là 1.600.000đ.
 > - Đơn 6 dùng khách C, không dùng A, B, vì test kịch bản (`backend/tests_scenarios`) giữ cố định số dư ví A 500.000đ, B 200.000đ.
-> - S5 TRUNCATE `reviews`, `court_photos`, `facility_photos` và xóa riêng đơn 6 rồi nạp lại, nên chạy lại nhiều lần không bị trùng.
+> - S5 TRUNCATE `reviews`, `court_photos`, `facility_photos` rồi nạp lại. Đơn 6 chỉ được chèn khi chưa có (không xóa, vì trigger của V1 chặn `DELETE` trên `bookings`, `booking_slots`, `wallet_transactions`), nên chạy lại S5 nhiều lần không lỗi, không trùng.
+> - Đơn 6 giữ ngày chơi của lần nạp đầu. Muốn ngày tính lại theo hôm nay thì chạy lại S4 rồi S5.
 > - Chạy lại S4 thì phải chạy lại S5, vì S4 xóa đơn 6 và giao dịch của nó.
 
 ## Lưu ý
