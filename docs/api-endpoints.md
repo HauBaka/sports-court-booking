@@ -808,8 +808,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/courts/{court_id}/slots`
 * **Mô tả:** Lấy danh sách toàn bộ các khung giờ trong ngày chỉ định (`date=YYYY-MM-DD`). 
 * **Quy tắc phân loại trạng thái khung giờ (Gắn kết thời gian thực `:now` theo giờ Việt Nam UTC+7):**
-  * **`BOOKED` (Đã đặt cọc):** Tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'DEPOSITED'` (áp dụng cho cả khung giờ trong quá khứ lẫn tương lai).
-  * **`UNAVAILABLE` (Không khả dụng / Đã qua giờ):** Khung giờ nằm trong quá khứ hoặc đang diễn ra (`ngày chơi < hôm nay` hoặc `ngày chơi = hôm nay và start_time <= giờ hiện tại theo giờ Việt Nam`), chưa có ai đặt cọc (`BOOKED`). Khung này không thể đặt được nữa.
+  * **`BOOKED` (Đã có đơn):** Khung chưa nhả (`booking_slots.released_at IS NULL`) của đơn `DEPOSITED` ở mọi thời điểm, hoặc của đơn `COMPLETED` khi chưa đến `end_time` của chính khung đó theo giờ Việt Nam.
+  * **`UNAVAILABLE` (Không khả dụng / Đã qua giờ):** Khung có `start_time` đã đến hoặc đã qua theo giờ Việt Nam và không thỏa điều kiện `BOOKED`. Khung này không thể đặt được nữa.
   * **`HOLDING` (Đang giữ chỗ chờ cọc):** Khung giờ trong tương lai, tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'PENDING_DEPOSIT'` VÀ `bookings.hold_expires_at > :now`.
   * **`AVAILABLE` (Trống - có thể đặt):** Khung giờ trong tương lai, VÀ:
     - Chưa có bản ghi `booking_slots` nào, HOẶC

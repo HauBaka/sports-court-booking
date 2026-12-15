@@ -44,6 +44,7 @@ Request kịch bản đặt tên `<tên request> - <mã kịch bản>`, ví dụ
 - AUTH-01 đăng ký `new.user@scb.vn`, chạy lại phải nạp lại seed.
 - SAN-07 tự tạo đơn "Đã đặt cọc" của sân 1 khung 22:00 đến 23:00 ngày mai (Khách B) ở pre-request. Dùng Khách B để không đổi ví Khách A mà DAT-01 kiểm.
 - SAN-01 đến 03 kiểm hàm hệ số bằng unit test, không có request Postman.
+- DAT-09 dùng một đơn nhiều khung đã `COMPLETED` trên môi trường test. Đặt và cọc hai khung liên tiếp, rồi gọi 4.3 sau khi đơn đến giờ bắt đầu hoặc lùi `start_at` của đơn trên CSDL test để mô phỏng thời điểm đó. Điền `dat_09_date` (ngày chơi theo giờ Việt Nam), `dat_09_court_id` và `dat_09_slot_id` (ID một khung chưa kết thúc) trước khi chạy request `3.1 Xem khung giờ của đơn đã kết toán - DAT-09`. Runner bỏ qua request khi chưa điền `dat_09_date`.
 - Từ Sprint 3 đăng ký cần OTP. Request đăng ký tự gọi `POST /auth/otp` ở pre-request rồi gửi `{{otp_code}}`. Ở `local` mã luôn là `123456`, điền `otp_code` = `123456`. Ở `dev` mã gửi qua email thật, mở mail rồi điền `otp_code` trước khi chạy request.
 - Các ca ở mục 4.1, 6 của `docs/test-scenarios.md` cần seed E3 (`S3__seed_e3.sql`). Request tự đăng nhập đúng tài khoản ở pre-request (dùng `user_password`), không cần chạy 1.2 trước. Ngày chơi tự tính: `date_t` là thứ Ba kế tiếp, `date_tomorrow` là ngày mai.
 - AUTH-13 đổi mật khẩu Khách A rồi tự xin OTP mới để trả lại mật khẩu cũ (chờ hết cooldown 60 giây nếu cần). Ca này dùng mã OTP seed `123456` nên chỉ chạy ở `local`, ở `dev` tự bỏ qua để không đổi mật khẩu tài khoản thật.
