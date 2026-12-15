@@ -36,6 +36,15 @@ import TeamPostsPage from "./pages/customer/TeamPostsPage";
 import MyBookingsPage from "./pages/customer/MyBookingsPage";
 import BookingDetailPage from "./pages/customer/BookingDetailPage";
 
+/** Khách (chưa có token) → landing page tĩnh. Đã đăng nhập → HomePage như cũ. */
+function HomeRoute() {
+  if (!localStorage.getItem("access_token")) {
+    window.location.replace("/landing/index.html");
+    return null;
+  }
+  return <HomePage />;
+}
+
 export default function App() {
   return (
     <RoleProvider>
@@ -77,9 +86,11 @@ export default function App() {
               <Route path="health" element={<HealthCheckPage />} />
               <Route path="team-posts" element={<TeamPostsPage />} />
 
+              {/* / — landing cho khách, trang chính cho người đã đăng nhập */}
+              <Route index element={<HomeRoute />} />
+
               {/* Yêu cầu đăng nhập */}
               <Route element={<RequireAuth />}>
-                <Route index element={<HomePage />} />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="wallet" element={<WalletPage />} />
               </Route>
