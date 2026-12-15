@@ -1,6 +1,6 @@
 from app.models.user import Role, User, UserRole
 from app.models.wallet import Wallet, WalletTransaction
-from app.models.facility import Facility, Court, Sport, TimeSlot, CourtSlot, Service
+from app.models.facility import Facility, Court, CourtPhoto, FacilityPhoto, Sport, TimeSlot, CourtSlot, Service
 from app.models.booking import Booking, BookingSlot, BookingService
 from app.models.pricing import Holiday, PricingRule
 from app.models.email_otp import EmailOtp
@@ -14,6 +14,8 @@ __all__ = [
     "WalletTransaction",
     "Facility",
     "Court",
+    "CourtPhoto",
+    "FacilityPhoto",
     "Sport",
     "TimeSlot",
     "CourtSlot",

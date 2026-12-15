@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = "no-reply@example.com"
     EMAIL_FROM_NAME: str = "Sports Court Booking"
 
+    # Cloudflare R2 (S3-compatible) lưu ảnh. Không có giá trị mặc định thật:
+    # thiếu một biến thì endpoint upload trả 503 IMAGE_STORAGE_UNAVAILABLE, server vẫn khởi động.
+    R2_ACCESS_KEY_ID: Optional[str] = None
+    R2_SECRET_ACCESS_KEY: Optional[str] = None
+    R2_ENDPOINT_URL: Optional[str] = None
+    R2_BUCKET: Optional[str] = None
+    R2_PUBLIC_URL: Optional[str] = None  # Tên miền công khai của bucket, ví dụ https://media.example.com
+
     # Thư mục bản build frontend. Có giá trị thì backend phục vụ luôn frontend ở "/"
     FRONTEND_DIST: Optional[str] = None
 
