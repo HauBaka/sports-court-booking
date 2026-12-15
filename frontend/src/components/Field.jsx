@@ -4,9 +4,9 @@ export default function Field({ label, htmlFor, error, children }) {
       <label htmlFor={htmlFor}>{label}</label>
       {children}
       {error && (
-        <p className="field-error" role="alert">
+        <span className="field__err" role="alert">
           {error}
-        </p>
+        </span>
       )}
     </div>
   );

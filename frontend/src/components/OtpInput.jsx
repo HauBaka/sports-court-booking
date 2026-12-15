@@ -30,7 +30,7 @@ export default function OtpInput({ value, onChange, length = 6, invalid = false 
         <input
           key={i}
           ref={(el) => (refs.current[i] = el)}
-          className={`otp-box${invalid ? " invalid" : ""}`}
+          aria-invalid={invalid || undefined}
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
