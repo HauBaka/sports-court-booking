@@ -199,6 +199,7 @@ Endpoint xem ở `docs/api-endpoints.md` mục 2.7, 2.8. Dữ liệu dùng chung
 | SAN-06 | Sửa sân của chủ khác | QĐ7 | Chủ sân cơ sở 2 (`owner2@scb.vn`, không sở hữu sân 1) đã đăng nhập | `PATCH /courts/1` với token của Chủ sân cơ sở 2, đổi `name` | 403 `AUTH_FORBIDDEN`<br>Tên sân 1 không đổi |
 | SAN-07 | Đổi giờ khi còn lịch cọc | QĐ3, QĐ7 | Có đơn "Đã đặt cọc" của sân 1 ngày mai, khung 22:00 đến 23:00. Chủ sân A đã đăng nhập | `PATCH /courts/1` đổi `close_time` thành `22:00:00` | 400 `CANNOT_UPDATE_COURT_SCHEDULE_ACTIVE_BOOKINGS`<br>`close_time` sân 1 vẫn 23:00, `court_slots` không đổi |
 | SAN-08 | Đổi giờ khi không có lịch | QĐ3 | Sân 2 không có đơn đặt cọc nào. Chủ sân A đã đăng nhập | `PATCH /courts/2` đổi `close_time` thành `22:00:00` | 200<br>`close_time` sân 2 là 22:00<br>`court_slots` khung 22:00 đến 23:00 của sân 2 chuyển `is_active = false`, các khung từ 06:00 đến 22:00 vẫn `true` |
+| SAN-09 | Giờ hủy đơn khi ngưng sân | | Có sân test đang hoạt động, có đơn `PENDING_DEPOSIT` và không có đơn `DEPOSITED` trong tương lai | Chủ sân gọi `PATCH /courts/{id}` với `is_active = false`, rồi gọi `GET /bookings/{id}` cho đơn bị hủy | Đơn `CANCELLED`. `cancelled_at` và `released_at` trong CSDL cùng lưu giờ Việt Nam tại thời điểm tạm ngưng. API trả `cancelled_at` tương ứng theo UTC |
 
 ## 6. Kịch bản đặt sân, đặt cọc và ví - Epic 3, Epic 5 (SCB-176)
 

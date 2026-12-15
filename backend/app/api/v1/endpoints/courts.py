@@ -192,7 +192,7 @@ def update_court(
                 )
                 .all()
             )
-            now = datetime.now(timezone.utc)
+            now = now_vn().replace(tzinfo=None)
             for pb in pending_bookings:
                 pb.status = "CANCELLED"
                 pb.cancelled_at = now
