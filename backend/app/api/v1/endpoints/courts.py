@@ -2,7 +2,7 @@
 # pyright: reportAttributeAccessIssue=false
 from datetime import date, datetime, time, timedelta, timezone
 from typing import cast
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,7 @@ from app.core.exceptions import BusinessException
 from app.models.booking import Booking, BookingSlot
 from app.models.facility import Court, CourtSlot, Facility, TimeSlot
 from app.models.user import User
-from app.schemas.court import CourtUpdate
+from app.schemas.court import CourtSlotPriceUpdate, CourtUpdate
 
 router = APIRouter()
 
@@ -223,6 +223,60 @@ def update_court(
     except Exception:
         db.rollback()
         raise
+
+
+# ==============================================================================
+# 2.15 Cập nhật giá cơ sở theo khung giờ (Chủ sân)
+# ==============================================================================
+@router.patch("/courts/{court_id}/slot-prices", summary="Cập nhật giá cơ sở theo khung giờ")
+def update_court_slot_prices(
+    court_id: int,
+    body: list[CourtSlotPriceUpdate] = Body(min_length=1),
+    current_user: User = Depends(require_role("owner")),
+    court: Court = Depends(get_court_for_owner),
+    db: Session = Depends(get_db),
+):
+    slot_ids = {item.time_slot_id for item in body}
+    rows = (
+        db.query(CourtSlot)
+        .enable_eagerloads(False)
+        .filter(CourtSlot.court_id == court.id, CourtSlot.time_slot_id.in_(slot_ids))
+        .order_by(CourtSlot.time_slot_id)
+        .with_for_update()
+        .all()
+    )
+    slots = {row.time_slot_id: row for row in rows}
+    seen_ids = set()
+    details = []
+    for index, item in enumerate(body):
+        slot_id = item.time_slot_id
+        if slot_id in seen_ids:
+            details.append({"field": f"{index}.time_slot_id", "issue": f"Khung giờ {slot_id} bị lặp."})
+        elif slot_id not in slots:
+            details.append({"field": f"{index}.time_slot_id", "issue": f"Khung giờ {slot_id} không thuộc sân này."})
+        seen_ids.add(slot_id)
+
+    if details:
+        raise BusinessException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "VALIDATION_ERROR",
+            "Danh sách khung giờ không hợp lệ.",
+            details=details,
+        )
+
+    try:
+        for item in body:
+            slots[item.time_slot_id].base_price = item.base_price
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "message": "Cập nhật giá cơ sở theo khung giờ thành công.",
+        "data": {"court_id": court_id, "slots": [item.model_dump() for item in body]},
+    }
 
 
 # ==============================================================================

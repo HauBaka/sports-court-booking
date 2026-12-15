@@ -425,6 +425,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Thêm sân con mới vào cơ sở thể thao, thiết lập giờ hoạt động (`open_time`, `close_time`), môi trường thi đấu và khởi tạo giá cơ sở (`court_slots.base_price`) cho các khung giờ hoạt động.
 * **Quyền truy cập:** `owner` (chủ sở hữu cơ sở thể thao).
 * **Database Transaction:** **BẮT BUỘC** (Tạo bản ghi `courts` và khởi tạo các bản ghi `court_slots` ban đầu trong cùng một transaction).
+* **Giới hạn giá:** `default_base_price` từ `0` đến `10000000` VNĐ, cùng giới hạn với mục 2.15.
 * **Request Body:**
 ```json
 {
@@ -799,6 +800,38 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "meta": {"page": 1, "limit": 10, "total": 3, "total_pages": 1}
   }
   ```
+
+#### 2.15 Cập nhật giá cơ sở theo khung giờ của sân
+
+* **Endpoint:** `PATCH /api/v1/courts/{court_id}/slot-prices`
+* **Quyền truy cập:** `owner` sở hữu cơ sở của sân.
+* **Request Body:** Mảng có ít nhất một phần tử. Mỗi `time_slot_id` là số nguyên thuộc sân và chỉ xuất hiện một lần. `base_price` là số nguyên JSON từ `0` đến `10000000` VNĐ.
+  ```json
+  [
+    {"time_slot_id": 1, "base_price": 140000},
+    {"time_slot_id": 2, "base_price": 160000}
+  ]
+  ```
+* **Database Transaction:** Chỉ cập nhật `court_slots.base_price` của các khung được gửi. Nếu có phần tử không hợp lệ, toàn bộ yêu cầu bị từ chối. Giá mới xuất hiện ở mục 3.1 và được dùng khi xem giá hoặc tạo đơn mới. Đơn đã tạo giữ giá đã lưu trong `booking_slots` theo QĐ2.
+* **Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Cập nhật giá cơ sở theo khung giờ thành công.",
+    "data": {
+      "court_id": 101,
+      "slots": [
+        {"time_slot_id": 1, "base_price": 140000},
+        {"time_slot_id": 2, "base_price": 160000}
+      ]
+    }
+  }
+  ```
+  `data.slots` gồm các giá vừa lưu theo thứ tự trong yêu cầu.
+* **Mã lỗi phát sinh:**
+  - `401` nếu chưa đăng nhập, `403 AUTH_FORBIDDEN` nếu không sở hữu cơ sở hoặc không có vai trò `owner`.
+  - `404 COURT_NOT_FOUND` nếu sân không tồn tại.
+  - `422 VALIDATION_ERROR` nếu mảng rỗng, giá sai kiểu hoặc ngoài giới hạn, ID khung giờ bị lặp hoặc không thuộc sân. `error.details[].field` định vị ô lỗi theo chỉ số từ 0, ví dụ `0.base_price` hoặc `1.time_slot_id`.
 
 ---
 

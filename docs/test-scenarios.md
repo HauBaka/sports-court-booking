@@ -43,6 +43,7 @@ Cột "Cấp" là nơi nên kiểm: Unit (hàm tính, không cần CSDL), DB (r�
 | GIA-08 | Quy tắc giá sai dạng (cuối tuần có giờ, ngày lễ thiếu ngày) | Bị từ chối, không lưu | QĐ1 | DB |
 | GIA-09 | Đổi bảng giá sau khi đã có đơn | Đơn cũ giữ nguyên giá đã chụp, chỉ đơn mới theo giá mới | QĐ1, QĐ2 | API |
 | GIA-10 | Client tự gửi số tiền lên | Server bỏ qua, tự tính lại | QĐ2 | API |
+| GIA-11 | Sửa giá cơ sở từng khung | Đơn mới dùng giá mới, đơn cũ giữ giá đã chốt | QĐ2 | API |
 
 ### Tạo đơn và giữ chỗ
 
@@ -235,6 +236,7 @@ Mỗi ca đặt một khung giờ riêng để các ca không đặt trùng nhau
 | --- | --- | --- | --- | --- | --- |
 | GIA-09 | Đổi bảng giá sau khi có đơn | QĐ1, QĐ2 | Khách A, chủ sân cơ sở 1 đã đăng nhập | 1. Khách A gọi 3.3 đặt sân 1, ngày T, 20:00 đến 21:00<br>2. Chủ sân gọi 2.8 đổi cao điểm thành hệ số 1,50, giữ các quy tắc khác<br>3. Khách A gọi 3.3 đặt sân 2, ngày T, 20:00 đến 21:00<br>4. Chủ sân trả bảng giá về như seed | Bước 1: `total_amount` 130.000đ, cọc 39.000đ<br>Bước 3: `total_amount` 150.000đ, cọc 45.000đ<br>Đơn bước 1 vẫn 130.000đ |
 | GIA-10 | Client tự gửi số tiền | QĐ2 | Khách A đã đăng nhập | Gọi 3.3 đặt sân 1, ngày T, 19:00 đến 20:00, body thêm `"total_amount": 1000, "deposit_amount": 300` | Server bỏ qua, `total_amount` 130.000đ, cọc 39.000đ |
+| GIA-11 | Sửa giá cơ sở từng khung | QĐ2 | Sân thử có giá cơ sở 100.000đ và có đơn đã tạo | Chủ sân gọi 2.15 đổi một khung thành 140.000đ, rồi đọc giá ở 3.1 và chi tiết đơn cũ ở 3.6 | 3.1 trả giá mới cho khung đã sửa. Đơn cũ giữ giá cơ sở, giá chốt và tổng tiền |
 | DAT-01 | Tạo đơn hợp lệ | QĐ3, QĐ7 | Khách A đã đăng nhập, ví 500.000đ | 1. Gọi 3.3 đặt sân 1, ngày T, 12:00 đến 13:00<br>2. Gọi 3.1 sân 1 ngày T<br>3. Gọi 5.1, 5.2 | Bước 1: 201, `PENDING_DEPOSIT`, `total_amount` 100.000đ, cọc 30.000đ, `hold_expires_at` khoảng 10 phút sau lúc gọi<br>Bước 2: khung 12:00 là `HOLDING`<br>Bước 3: ví vẫn 500.000đ, không có giao dịch mới |
 | DAT-02 | Hết hạn giữ chỗ | QĐ3, QĐ7 | Khách A đã đăng nhập. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 2, ngày T, 06:00 đến 07:00<br>2. Sửa DB: `hold_expires_at = NOW() - INTERVAL 1 MINUTE`<br>3. Admin gọi 3.7<br>4. Gọi 3.1 sân 2 ngày T | Bước 3: đơn chuyển `CANCELLED`<br>Bước 4: khung 06:00 là `AVAILABLE`<br>Ví A không đổi, không có giao dịch ví |
 | DAT-04 | Đặt khung giờ đã qua | QĐ3 | Khách A đã đăng nhập | Gọi 3.3 đặt sân 1, ngày hôm qua, 10:00 đến 11:00 | 400 `INVALID_BOOKING_TIME`. Không tạo đơn |
