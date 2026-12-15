@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
-import Field from "../../components/Field";
+import { Icon, Select } from "../../components/ui";
 import { getCourt, updateCourt } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
 import { formatTime } from "../../utils/format";
-import "../../styles/facility.css";
 
 const SPORTS = [
   { id: 1, label: "Cầu lông" },
@@ -14,12 +13,25 @@ const SPORTS = [
 const SPORT_LABEL = Object.fromEntries(SPORTS.map((s) => [s.id, s.label]));
 
 const ENVIRONMENTS = [
-  { value: "INDOOR", label: "Trong nhà (Indoor)" },
-  { value: "OUTDOOR", label: "Ngoài trời (Outdoor)" },
+  ["INDOOR", "Trong nhà"],
+  ["OUTDOOR", "Ngoài trời"],
 ];
 
+const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const toHHmm = (t) => (t ? t.slice(0, 5) : "");
+
+// Giờ chọn được: các giờ chẵn trong giờ cơ sở, cộng giờ đóng của cơ sở.
+// Sân đang có giờ lẻ (VD 06:30) thì giữ giá trị đó để form không tự đổi giờ của sân.
+function hourOptions(facility, current) {
+  const open = toHHmm(facility.open_time);
+  const close = toHHmm(facility.close_time);
+  const list = HOURS.filter((h) => h >= open && h <= close);
+  for (const extra of [open, close, current]) {
+    if (extra && !list.includes(extra)) list.push(extra);
+  }
+  return list.sort();
+}
 
 export default function CourtEditPage() {
   const { courtId } = useParams();
@@ -152,131 +164,161 @@ export default function CourtEditPage() {
     const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
     setForm((f) => ({ ...f, [key]: value }));
   };
-  const cls = (key) => `input${errors[key] ? " invalid" : ""}`;
+  const setValue = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const fieldError = (key) => errors[key] && (
+    <span className="field__err" role="alert">{errors[key]}</span>
+  );
 
   // ── Render ──
   if (loadStatus === "loading") {
-    return <div className="owner-page"><p>Đang tải...</p></div>;
-  }
-
-  if (loadStatus === "error") {
     return (
-      <div className="owner-page">
-        <p className="notice error" role="alert">{loadError}</p>
-        <Link className="btn btn-outline btn-link" to="/owner/facilities">← Quay lại</Link>
+      <div className="page-head" aria-busy="true">
+        <div className="skel" style={{ width: 200, height: 28 }} />
       </div>
     );
   }
 
+  if (loadStatus === "error") {
+    return (
+      <div className="notice notice--danger" role="alert">
+        <Icon name="alert" size={16} />{loadError}
+        <Link className="btn btn--sm btn--ghost" style={{ marginLeft: "auto" }} to="/owner/facilities">Quay lại</Link>
+      </div>
+    );
+  }
+
+  const backTo = `/owner/facilities/${facility.id}`;
+
   return (
-    <div className="owner-page">
+    <form onSubmit={handleSubmit} noValidate>
       {/* ── Header ── */}
       <div className="page-head">
         <div>
-          <Link className="back-link" to={`/owner/facilities/${facility.id}`}>←</Link>
-          <h1>Sửa thông tin sân</h1>
-          <p className="facility-address">
-            {SPORT_LABEL[court.sport_id] ?? `Môn #${court.sport_id}`}
-            {" · "}
-            {facility.name}
-          </p>
+          <Link className="small muted" to={backTo}>← {facility.name}</Link>
+          <h1>Sửa {court.name}</h1>
+        </div>
+        <div className="row">
+          <Link className="btn btn--ghost" to={backTo}>Hủy</Link>
+          <button className="btn btn--primary" type="submit" disabled={saving}>
+            {saving ? "Đang lưu…" : "Lưu sân"}
+          </button>
         </div>
       </div>
 
       {/* ── Form ── */}
-      <section className="detail-section">
-        <form className="inline-form" onSubmit={handleSubmit} noValidate>
-          {apiError && (
-            <p className="notice error" role="alert">{apiError}</p>
-          )}
+      <section className="card">
+        {apiError && (
+          <div className="notice notice--danger" role="alert" style={{ marginBottom: 16 }}>
+            <Icon name="alert" size={16} />{apiError}
+          </div>
+        )}
 
-          <Field label="Tên sân" htmlFor="court_name" error={errors.name}>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="court_name">Tên sân</label>
             <input
               id="court_name"
-              className={cls("name")}
-              type="text"
+              className="input"
               value={form.name}
               onChange={set("name")}
+              aria-invalid={!!errors.name}
             />
-          </Field>
-
-          <div className="form-grid">
-            <Field label="Môi trường" htmlFor="court_env" error={errors.environment}>
-              <select
-                id="court_env"
-                className={cls("environment")}
-                value={form.environment}
-                onChange={set("environment")}
-              >
-                {ENVIRONMENTS.map((env) => (
-                  <option key={env.value} value={env.value}>{env.label}</option>
-                ))}
-              </select>
-            </Field>
-
-            <Field label="Loại sân" htmlFor="court_type" error={errors.court_type}>
-              <input
-                id="court_type"
-                className={cls("court_type")}
-                type="text"
-                placeholder="VD: STANDARD"
-                value={form.court_type}
-                onChange={set("court_type")}
-              />
-            </Field>
-
-            <Field label="Giờ mở cửa" htmlFor="court_open" error={errors.open_time}>
-              <input
-                id="court_open"
-                className={cls("open_time")}
-                type="time"
-                value={form.open_time}
-                onChange={set("open_time")}
-              />
-            </Field>
-
-            <Field label="Giờ đóng cửa" htmlFor="court_close" error={errors.close_time}>
-              <input
-                id="court_close"
-                className={cls("close_time")}
-                type="time"
-                value={form.close_time}
-                onChange={set("close_time")}
-              />
-            </Field>
+            {fieldError("name")}
           </div>
 
-          <p className="hint">
-            Giờ sân phải nằm trong giờ cơ sở:&nbsp;
-            <strong>{formatTime(facility.open_time)} – {formatTime(facility.close_time)}</strong>.
+          <div className="field">
+            <label htmlFor="court_sport">Môn</label>
+            {/* API sửa sân không nhận sport_id nên chỉ hiển thị */}
+            <input
+              id="court_sport"
+              className="input"
+              value={SPORT_LABEL[court.sport_id] ?? `#${court.sport_id}`}
+              disabled
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="court_type">Mặt sân</label>
+            <input
+              id="court_type"
+              className="input"
+              placeholder="VD: STANDARD"
+              value={form.court_type}
+              onChange={set("court_type")}
+              aria-invalid={!!errors.court_type}
+            />
+            {fieldError("court_type")}
+          </div>
+
+          <div className="field">
+            <span className="label" id="court_env_label">Vị trí</span>
+            <div className="seg" role="radiogroup" aria-labelledby="court_env_label">
+              {ENVIRONMENTS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.environment === value}
+                  className={form.environment === value ? "on" : ""}
+                  onClick={() => setValue("environment", value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {fieldError("environment")}
+          </div>
+
+          <div className="field">
+            <label htmlFor="court_open">Mở</label>
+            <Select
+              id="court_open"
+              className="select mono"
+              value={form.open_time}
+              onChange={set("open_time")}
+              aria-invalid={!!errors.open_time}
+            >
+              {hourOptions(facility, form.open_time).map((h) => <option key={h} value={h}>{h}</option>)}
+            </Select>
+            {fieldError("open_time")}
+          </div>
+
+          <div className="field">
+            <label htmlFor="court_close">Đóng</label>
+            <Select
+              id="court_close"
+              className="select mono"
+              value={form.close_time}
+              onChange={set("close_time")}
+              aria-invalid={!!errors.close_time}
+            >
+              {hourOptions(facility, form.close_time).map((h) => <option key={h} value={h}>{h}</option>)}
+            </Select>
+            {fieldError("close_time")}
+          </div>
+
+          <p className="field__hint full">
+            Giờ sân phải nằm trong giờ cơ sở{" "}
+            <span className="mono">{formatTime(facility.open_time)}–{formatTime(facility.close_time)}</span>.
           </p>
 
-          <div className="court-active-toggle">
-            <label className="toggle-label" htmlFor="is_active">
-              <input
-                id="is_active"
-                type="checkbox"
-                checked={form.is_active}
-                onChange={set("is_active")}
-              />
-              <span>Sân đang hoạt động</span>
-            </label>
-            <p className="hint">Tắt để ẩn sân khỏi danh sách nhận lịch đặt mới.</p>
+          <div className="full row" style={{ justifyContent: "space-between" }}>
+            <div>
+              <span className="label" id="is_active_label">Sân đang hoạt động</span>
+              <p className="field__hint">Tắt để ẩn sân khỏi danh sách nhận lịch đặt mới.</p>
+            </div>
+            <button
+              id="is_active"
+              type="button"
+              role="switch"
+              className="switch"
+              aria-labelledby="is_active_label"
+              aria-checked={form.is_active ? "true" : "false"}
+              onClick={() => setValue("is_active", !form.is_active)}
+            />
           </div>
-
-          <div className="form-actions">
-            <Link
-              className="btn btn-outline btn-link"
-              to={`/owner/facilities/${facility.id}`}
-            >
-              Hủy
-            </Link>
-            <button className="btn" type="submit" disabled={saving}>
-              {saving ? "Đang lưu..." : "Lưu thay đổi"}
-            </button>
-          </div>
-        </form>
+        </div>
       </section>
-    </div>
+    </form>
   );
 }
