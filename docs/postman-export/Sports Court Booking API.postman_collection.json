@@ -3767,6 +3767,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -3804,7 +3806,7 @@
                       "      r => cb(email, r.json().data.id)));",
                       "};",
                       "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
-                      "login(\"customer.d@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                      "login(\"customer.c@scb.vn\", t => pm.variables.set(\"case_token\", t));"
                     ]
                   }
                 },
@@ -3820,21 +3822,21 @@
                       "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
                       "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
                       "const d = pm.response.json().data;",
-                      "pm.test(\"REV-01: Khách D đánh giá đơn 4 (COMPLETED) 5 điểm\", () => {",
+                      "pm.test(\"REV-01: Khách C đánh giá đơn 6 (COMPLETED) 5 điểm\", () => {",
                       "  pm.response.to.have.status(201);",
-                      "  pm.expect(d.booking_id).to.eql(4);",
+                      "  pm.expect(d.booking_id).to.eql(6);",
                       "  pm.expect(d.rating).to.eql(5);",
                       "});",
-                      "req(\"GET\", \"/bookings/4\", pm.variables.get(\"case_token\"), null, r => {",
+                      "req(\"GET\", \"/bookings/6\", pm.variables.get(\"case_token\"), null, r => {",
                       "  pm.test(\"REV-01: chi tiết đơn có review\", () => {",
                       "    pm.expect(r.json().data.review.rating).to.eql(5);",
                       "    pm.expect(r.json().data.review.comment).to.eql(\"Sân sạch, ánh sáng tốt.\");",
                       "  });",
                       "});",
                       "req(\"GET\", \"/facilities/1/reviews?limit=100\", null, null, r => {",
-                      "  pm.test(\"REV-01: danh sách đánh giá cơ sở 1 có tên Khách D\", () => {",
+                      "  pm.test(\"REV-01: danh sách đánh giá cơ sở 1 có tên Khách C\", () => {",
                       "    const mine = r.json().data.find(x => x.id === d.id);",
-                      "    pm.expect(mine.reviewer_name).to.eql(\"Đặng Khách D\");",
+                      "    pm.expect(mine.reviewer_name).to.eql(\"Vũ Khách C\");",
                       "  });",
                       "});"
                     ]
@@ -3850,13 +3852,13 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{base_url}}/bookings/4/review",
+                  "raw": "{{base_url}}/bookings/6/review",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "bookings",
-                    "4",
+                    "6",
                     "review"
                   ]
                 },
@@ -3889,6 +3891,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5168,6 +5172,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5290,6 +5296,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5394,6 +5402,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5512,6 +5522,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5625,6 +5637,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5714,7 +5728,18 @@
                       "    pm.expect(r.code).to.eql(400);",
                       "    pm.expect(r.json().error.code).to.eql(\"INVALID_REQUEST\");",
                       "  });",
-                      "});"
+                      "});",
+                      "const page = (n, cb) => req(\"GET\", \"/admin/transactions?user_id=\" + uid + \"&limit=1&page=\" + n, token, null, cb);",
+                      "page(1, r1 => page(2, r2 => {",
+                      "  pm.test(\"ADM-05: limit=1 trang 1 là DEPOSIT, trang 2 là TOPUP, không trùng giao dịch\", () => {",
+                      "    pm.expect(r1.json().data.map(x => x.type)).to.eql([\"DEPOSIT\"]);",
+                      "    pm.expect(r2.json().data.map(x => x.type)).to.eql([\"TOPUP\"]);",
+                      "    pm.expect(r1.json().data[0].id).to.not.eql(r2.json().data[0].id);",
+                      "  });",
+                      "  pm.test(\"ADM-05: meta.total 2 và meta.total_pages 2 ở cả hai trang\", () => {",
+                      "    [r1, r2].forEach(r => { pm.expect(r.json().meta.total).to.eql(2); pm.expect(r.json().meta.total_pages).to.eql(2); });",
+                      "  });",
+                      "}));"
                     ]
                   }
                 }
@@ -5762,6 +5787,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -5866,6 +5893,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -7063,6 +7092,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -7171,6 +7202,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -7286,6 +7319,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
@@ -7384,6 +7419,8 @@
                   "script": {
                     "type": "text/javascript",
                     "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
                       "const base = pm.environment.get(\"base_url\");",
                       "const pad = n => String(n).padStart(2, \"0\");",
                       "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",

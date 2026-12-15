@@ -122,6 +122,14 @@ def test_adm_05_admin_xem_giao_dich(client):
     assert res.status_code == 400
     assert error_code(res) == "INVALID_REQUEST"
 
+    first = transactions(client, user_id=uid, limit=1, page=1).json()
+    second = transactions(client, user_id=uid, limit=1, page=2).json()
+    assert [r["type"] for r in first["data"]] == ["DEPOSIT"]
+    assert [r["type"] for r in second["data"]] == ["TOPUP"]
+    assert first["data"][0]["id"] != second["data"][0]["id"]
+    assert first["meta"]["total"] == second["meta"]["total"] == 2
+    assert first["meta"]["total_pages"] == second["meta"]["total_pages"] == 2
+
 
 @wait_for("SCB-293", "SCB-294")
 def test_adm_06_vai_tro_khac_bi_tu_choi(client):
