@@ -75,7 +75,7 @@ def test_rev_03_danh_gia_lan_2(client, monkeypatch):
 def test_rev_04_rating_sai(client, monkeypatch):
     headers = auth(client, new_customer(client, 100000, "rev04"))
     [booking_id] = completed(client, monkeypatch, headers, OWNER, 2, [7])
-    for rating in (0, 6, 4.5):
+    for rating in (0, 6, 4.5, 5.0, "5", True, None):
         res = review(client, headers, booking_id, rating=rating)
         assert res.status_code == 422, f"rating {rating}"
         assert error_code(res) == "RATING_INVALID"

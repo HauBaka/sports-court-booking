@@ -105,11 +105,18 @@ def test_up_02_them_xoa_anh_co_so_va_san(client, fake_r2):
     res = upload(client, headers, "/facilities/1/photos", "anh.png")
     assert res.status_code == 201, res.text
     photo = res.json()["data"]
-    assert photo["facility_id"] == 1
-    assert {"id": photo["id"], "url": photo["url"]} in photos(client, "/facilities/1")
+    assert (photo["facility_id"], photo["is_primary"], photo["sort_order"]) == (1, True, 0)  # seed S2 chưa có ảnh
+    res = upload(client, headers, "/facilities/1/photos", "anh.jpg")
+    assert res.status_code == 201, res.text
+    second = res.json()["data"]
+    assert (second["is_primary"], second["sort_order"]) == (False, 1)
+    assert [p["id"] for p in photos(client, "/facilities/1")] == [photo["id"], second["id"]]
     assert client.delete(f"{API}/facilities/1/photos/{photo['id']}", headers=headers).status_code == 200
-    assert photo["id"] not in [p["id"] for p in photos(client, "/facilities/1")]
+    left = photos(client, "/facilities/1")
+    assert [(p["id"], p["is_primary"], p["sort_order"]) for p in left] == [(second["id"], True, 1)]
     assert not fake_r2.has(photo["url"])
+    assert client.delete(f"{API}/facilities/1/photos/{second['id']}", headers=headers).status_code == 200
+    assert photos(client, "/facilities/1") == []
 
     res = upload(client, headers, "/courts/1/photos", "anh.jpg")
     assert res.status_code == 201, res.text
