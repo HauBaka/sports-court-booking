@@ -153,3 +153,46 @@ describe("BookingDetailPage — modal hủy khi preview lỗi", () => {
     expect(screen.getByText("Hoàn 80% cọc.")).toBeTruthy();
   });
 });
+
+// ─── Owner (SCB-334) ──────────────────────────────────────────
+
+const fakeToken = (role) => `x.${btoa(JSON.stringify({ role }))}.y`;
+
+function setupOwner() {
+  localStorage.setItem("access_token", fakeToken("owner"));
+  getMe.mockResolvedValue({ data: { id: 2, name: "Owner", role: "owner", wallet: { balance: 0 } } });
+  return render(
+    <MemoryRouter initialEntries={["/bookings/7"]}>
+      <RoleProvider>
+        <UserProvider>
+          <Routes>
+            <Route path="/bookings/:id" element={<BookingDetailPage />} />
+          </Routes>
+        </UserProvider>
+      </RoleProvider>
+    </MemoryRouter>
+  );
+}
+
+describe("BookingDetailPage — owner", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
+
+  it("owner hủy được đơn chính mình đặt", async () => {
+    getBookingDetail.mockResolvedValue(bkDetail({ user_id: 2, status: "DEPOSITED", start_at: FUTURE }));
+    getCancelPreview.mockResolvedValue(preview());
+    setupOwner();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Hủy đặt sân/ }));
+    expect(getCancelPreview).toHaveBeenCalledWith(7);
+  });
+
+  it("đơn của khách tại cơ sở mình: ẩn nút hủy, chỉ sang trang chủ sân", async () => {
+    getBookingDetail.mockResolvedValue(bkDetail({ user_id: 5, status: "PENDING_DEPOSIT", start_at: FUTURE }));
+    setupOwner();
+
+    const link = await screen.findByRole("link", { name: /Xem ở trang chủ sân/ });
+    expect(link.getAttribute("href")).toBe("/owner/bookings");
+    expect(screen.queryByRole("button", { name: /Hủy đặt sân/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Đặt cọc ngay/ })).toBeNull();
+  });
+});
