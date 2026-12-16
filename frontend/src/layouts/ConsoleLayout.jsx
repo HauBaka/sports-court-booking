@@ -40,9 +40,10 @@ const SIDE = {
   admin: {
     title: "Quản trị",
     items: [
-      { to: "/admin",          end: true, icon: "gift", label: "Cấp tiền vào ví" },
-      { to: "/admin/holidays",            icon: "sun",  label: "Danh mục ngày lễ" },
-      { to: "/health",                    icon: "info", label: "Health check" },
+      { to: "/admin",          end: true, icon: "chart", label: "Tổng quan" },
+      { to: "/admin/topup",               icon: "gift",  label: "Cấp tiền vào ví" },
+      { to: "/admin/holidays",            icon: "sun",   label: "Danh mục ngày lễ" },
+      { to: "/health",                    icon: "info",  label: "Health check" },
     ],
     customerItems: [],
   },

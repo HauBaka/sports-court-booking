@@ -13,3 +13,6 @@ export const topupWallet = ({ user_id, amount, reason }) =>
 // POST /admin/holidays — thêm ngày lễ mới (spec 2.10, admin only)
 export const createHoliday = ({ name, holiday_date, recurring_yearly }) =>
   api.post("/admin/holidays", { name, holiday_date, recurring_yearly });
+
+// GET /admin/dashboard — số liệu tổng quan (spec 5.6)
+export const getAdminDashboard = () => api.get("/admin/dashboard");
