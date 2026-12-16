@@ -943,14 +943,13 @@ _CANCELLATION_RULES = {
     0: "QĐ5.3 - Hủy dưới 12 giờ trước giờ chơi (Không hoàn cọc)",
 }
 _CANNOT_CANCEL_MESSAGE = "Chỉ có thể hủy đơn đang chờ cọc hoặc đã cọc trước giờ bắt đầu chơi."
+_require_cancellation_role = require_role("customer", "owner", "admin")
 
 
 def _evaluate_cancellation(
-    booking: Booking, current_user: User, now: datetime, *, allow_admin: bool = False
+    booking: Booking, current_user: User, now: datetime
 ) -> tuple[float, CancellationRefund]:
-    if booking.user_id != current_user.id and not (
-        allow_admin and any(role.name.lower() == "admin" for role in current_user.roles)
-    ):
+    if booking.user_id != current_user.id and not current_user.has_role("admin"):
         raise BusinessException(
             status.HTTP_403_FORBIDDEN, "AUTH_FORBIDDEN", "Bạn không có quyền hủy đơn đặt sân này."
         )
@@ -968,7 +967,7 @@ def _evaluate_cancellation(
 @router.get("/bookings/{id}/cancel-preview", summary="Xem trước số tiền hoàn khi hủy lịch")
 def preview_booking_cancellation(
     id: int,
-    current_user: User = Depends(require_role("customer", "owner")),
+    current_user: User = Depends(_require_cancellation_role),
     db: Session = Depends(get_db),
 ):
     booking = _get_booking(db, id)
@@ -982,8 +981,9 @@ def preview_booking_cancellation(
         rule = _CANCELLATION_RULES[amounts.refund_percentage]
         penalty_percentage = 100 - amounts.refund_percentage
         refund_text = f"{amounts.refund:,}".replace(",", ".")
+        recipient = "bạn" if booking.user_id == current_user.id else "người đặt sân"
         display_message = (
-            f"Khi xác nhận hủy, bạn sẽ được hoàn {refund_text} VNĐ vào ví nội bộ theo QĐ5."
+            f"Khi xác nhận hủy, {recipient} sẽ được hoàn {refund_text} VNĐ vào ví nội bộ theo QĐ5."
         )
 
     return {
@@ -1045,13 +1045,13 @@ def _refund_cancelled_booking(db: Session, booking: Booking, amounts: Cancellati
 def cancel_booking(
     id: int,
     body: BookingCancelIn,
-    current_user: User = Depends(require_role("customer", "owner", "admin")),
+    current_user: User = Depends(_require_cancellation_role),
     db: Session = Depends(get_db),
 ):
     try:
         booking = _get_booking(db, id, for_update=True)
         now = now_vn()
-        hours_until_start, amounts = _evaluate_cancellation(booking, current_user, now, allow_admin=True)
+        hours_until_start, amounts = _evaluate_cancellation(booking, current_user, now)
         cancelled_at = now.replace(tzinfo=None)  # DATETIME của booking lưu theo giờ Việt Nam.
         updated = (
             db.query(Booking)

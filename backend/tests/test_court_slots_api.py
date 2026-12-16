@@ -2,7 +2,7 @@
 from datetime import date, datetime, time, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import BigInteger, create_engine
+from sqlalchemy import BigInteger, create_engine, event
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -340,6 +340,47 @@ def test_khung_gio_da_qua_tra_ve_unavailable(client):
     # Mốc thời gian mock là 15:00:00 ngày 2026-11-10
     # Khung 08:00 - 09:00 (slot 6) đã qua giờ bắt đầu -> UNAVAILABLE
     assert slots[6]["status"] == "UNAVAILABLE"
+
+
+@pytest.mark.parametrize(("minute_offset", "first_slot"), [(90, "BOOKED"), (120, "UNAVAILABLE")])
+def test_completed_booking_stays_booked_until_each_slot_ends(client, monkeypatch, minute_offset, first_slot):
+    play_date = FIXED_NOW_VN.date()
+    current_vn = FIXED_NOW_VN + timedelta(minutes=minute_offset)
+    monkeypatch.setattr("app.api.v1.endpoints.courts.now_vn", lambda: current_vn)
+    with TestingSessionLocal.begin() as db:
+        booking = db.get(Booking, 201)
+        booking.status = "COMPLETED"
+        booking.start_at = datetime.combine(play_date, time(16))
+        db.add_all([
+            BookingSlot(booking_id=booking.id, court_id=101, play_date=play_date, time_slot_id=1,
+                        base_price=100_000, final_price=100_000),
+            BookingSlot(booking_id=booking.id, court_id=101, play_date=play_date, time_slot_id=5,
+                        base_price=100_000, final_price=100_000, released_at=FIXED_NOW_UTC),
+        ])
+
+    res = client.get(f"/api/v1/courts/101/slots?date={play_date}")
+    assert res.status_code == 200
+    states = {slot["time_slot_id"]: slot["status"] for slot in res.json()["data"]["slots"]}
+    assert states[2] == "BOOKED"
+    assert states[1] == first_slot
+    assert states[5] == "AVAILABLE"
+
+
+def test_slot_grid_loads_bookings_in_the_booking_slots_query(client):
+    booking_queries = []
+
+    def record_booking_queries(conn, cursor, statement, parameters, context, executemany):
+        if "FROM booking_slots" in statement or "FROM bookings" in statement:
+            booking_queries.append(statement)
+
+    event.listen(test_engine, "before_cursor_execute", record_booking_queries)
+    try:
+        res = client.get("/api/v1/courts/101/slots?date=2026-11-10")
+    finally:
+        event.remove(test_engine, "before_cursor_execute", record_booking_queries)
+
+    assert res.status_code == 200
+    assert len(booking_queries) == 1, booking_queries
 
 
 def test_tra_cuu_ngay_qua_khu_tra_ve_unavailable_va_booked(client):
