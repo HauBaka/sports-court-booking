@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, time
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from typing import Optional
 
@@ -143,7 +143,7 @@ def calculate_booking_price(
     - GIA-05: Đơn nhiều khung tính hệ số riêng từng khung; tổng tiền bằng tổng các khung.
     - GIA-06: Khung bắt đầu đúng giờ kết thúc cao điểm thì không tính cao điểm.
     - GIA-10: Giá cơ sở và đơn giá dịch vụ do server quản lý, không dùng số tiền từ client.
-    - QĐ4: Bắt buộc đặt cọc 30% tổng tiền qua ví nội bộ (làm tròn số nguyên VNĐ).
+    - QĐ4: Bắt buộc đặt cọc 30% tổng tiền qua ví nội bộ (lấy phần nguyên VNĐ, khớp CHECK trong CSDL).
     """
     if holiday_ids is None:
         holiday_ids = set()
@@ -158,7 +158,9 @@ def calculate_booking_price(
 
     for s in sorted_slots:
         mult, rule_name = resolve_applied_rule_name(play_date, s.start_time, rules, holiday_ids)
-        final_price = round(s.base_price * mult)
+        # Khớp chk_bs_final_price: ROUND(base_price * multiplier, 0) của MySQL làm tròn .5 lên,
+        # còn round() của Python làm tròn chẵn (50.010 x 1,25 = 62.512,5 -> 62.512 thay vì 62.513).
+        final_price = int((Decimal(s.base_price) * mult).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
         subtotal += final_price
 
         slots_breakdown.append(
@@ -181,7 +183,8 @@ def calculate_booking_price(
 
     # Tiền cọc 30% (QĐ4)
     deposit_percentage = 30
-    deposit_amount_required = round(grand_total_amount * deposit_percentage / 100)
+    # Khớp chk_bookings_deposit: total_amount * deposit_percent DIV 100 (lấy phần nguyên)
+    deposit_amount_required = grand_total_amount * deposit_percentage // 100
     remaining_amount_due_at_court = grand_total_amount - deposit_amount_required
 
     # Chuỗi hiển thị khoảng thời gian

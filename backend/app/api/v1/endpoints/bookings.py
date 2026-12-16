@@ -558,12 +558,24 @@ def create_booking(
                 )
 
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        # Chỉ vi phạm uq_no_double_booking mới là đặt trùng (đơn khác vừa giữ khung giữa lúc kiểm tra và lúc ghi).
+        # Lỗi CSDL khác (CHECK, FK...) là lỗi hệ thống: ghi log và trả 500, không che thành 409.
+        if "uq_no_double_booking" in str(exc.orig):
+            raise BusinessException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="SLOT_ALREADY_BOOKED",
+                message="Một hoặc nhiều khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ.",
+            )
+        logger.exception(
+            "Lỗi CSDL khi tạo đơn: court_id=%s play_date=%s time_slot_ids=%s",
+            body.court_id, body.play_date, body.time_slot_ids,
+        )
         raise BusinessException(
-            status_code=status.HTTP_409_CONFLICT,
-            code="SLOT_ALREADY_BOOKED",
-            message="Một hoặc nhiều khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            code="INTERNAL_SERVER_ERROR",
+            message="Không tạo được đơn do lỗi hệ thống. Vui lòng thử lại sau.",
         )
 
     # Bước 6: Trả về kết quả 201 Created
