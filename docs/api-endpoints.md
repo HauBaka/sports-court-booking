@@ -499,7 +499,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     2. *Đồng bộ cấu hình `court_slots`:* Nếu không có xung đột, cập nhật `courts.open_time`, `courts.close_time`, đồng thời tự động cập nhật cờ `is_active` trên bảng `court_slots` của sân: các slot ngoài khoảng `[open_time, close_time]` chuyển sang `is_active = false`; các slot trong khoảng chuyển sang `is_active = true` (hoặc chèn mới). Ràng buộc khóa ngoại ghép ở `booking_slots` nhờ đó luôn phản ánh đúng giờ mở cửa thực tế.
   * **Xử lý khi tạm ngưng hoạt động sân (`is_active = false`):**
     1. *Kiểm tra đơn cọc:* Nếu sân đang có lịch đặt `DEPOSITED` trong tương lai ➔ **Từ chối cập nhật**, trả về lỗi `400 Bad Request` (Mã lỗi `CANNOT_DEACTIVATE_COURT_ACTIVE_BOOKINGS`).
-    2. *Hủy giữ chỗ tạm thời:* Cập nhật `courts.is_active = false`. Toàn bộ các đơn đang giữ chỗ tạm (`PENDING_DEPOSIT`) trên sân này được tự động hủy (`status = 'CANCELLED'`) và nhả slot (`released_at = :now`). Sân con bị ẩn khỏi danh sách nhận lịch mới trên `GET /courts/{id}/slots`.
+    2. *Hủy giữ chỗ tạm thời:* Cập nhật `courts.is_active = false`. Các đơn `PENDING_DEPOSIT` trên sân chuyển sang `CANCELLED` và được nhả khung giờ. `cancelled_at` và `released_at` cùng lưu giờ Việt Nam (UTC+7) dưới dạng `DATETIME`. Mục 3.6 trả `cancelled_at` đã chuyển sang UTC với hậu tố `Z`. Sân con bị ẩn khỏi `GET /courts/{id}/slots`.
 * **Request Body:**
   ```json
   {
