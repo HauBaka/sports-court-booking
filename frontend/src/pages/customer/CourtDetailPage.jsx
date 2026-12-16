@@ -78,6 +78,21 @@ export default function CourtDetailPage() {
   const [priceData, setPriceData]     = useState(null);
   const [priceStatus, setPriceStatus] = useState("idle");
 
+  // ── Khôi phục pendingBooking sau khi đăng nhập ──
+  useEffect(() => {
+    const raw = sessionStorage.getItem("pendingBooking");
+    if (!raw || !localStorage.getItem("access_token")) return;
+    try {
+      const pending = JSON.parse(raw);
+      if (String(pending.courtId) === String(id) ||
+          String(pending.facilityId) === String(id)) {
+        sessionStorage.removeItem("pendingBooking");
+        navigate("/booking/confirm", { state: pending, replace: true });
+      }
+    } catch { /* ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ── Load facility + services ──
   useEffect(() => {
     let cancelled = false;
@@ -196,6 +211,22 @@ export default function CourtDetailPage() {
 
   // ── Tiếp tục → navigate sang trang xác nhận ──
   const handleProceed = () => {
+    if (!localStorage.getItem("access_token")) {
+      // Lưu payload vào sessionStorage để khôi phục sau khi đăng nhập
+      sessionStorage.setItem(
+        "pendingBooking",
+        JSON.stringify({
+          courtId:     selectedCourt,
+          playDate:    selectedDate,
+          timeSlotIds: selectedSlotsSorted,
+          services:    servicesPayload,
+        })
+      );
+      navigate("/login", {
+        state: { from: `/courts/${id}` },
+      });
+      return;
+    }
     navigate("/booking/confirm", {
       state: {
         courtId:     selectedCourt,
