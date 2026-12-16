@@ -2343,6 +2343,54 @@
               ]
             },
             {
+              "name": "3.1 Xem khung giờ của đơn đã kết toán - DAT-09",
+              "request": {
+                "description": "Kiểm tra một khung chưa kết thúc của đơn COMPLETED trên CSDL test. Điền dat_09_date, dat_09_court_id và dat_09_slot_id theo docs/postman.md.",
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{base_url}}/courts/{{dat_09_court_id}}/slots?date={{dat_09_date}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{dat_09_court_id}}", "slots"],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "{{dat_09_date}}"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get('dat_09_date')) pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('DAT-09: khung chưa kết thúc của đơn COMPLETED là BOOKED', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const slotId = Number(pm.variables.get('dat_09_slot_id'));",
+                      "  const slot = pm.response.json().data.slots.find(item => item.time_slot_id === slotId);",
+                      "  pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
+                      "  pm.expect(slot.status).to.eql('BOOKED');",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "3.3 Tạo lịch đặt sân và giữ chỗ tạm - DAT-01",
               "request": {
                 "method": "POST",

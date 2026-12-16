@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import cast
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_court_for_owner, get_db, require_role
 from app.core.exceptions import BusinessException
@@ -269,7 +269,7 @@ def get_court_slots_by_date(
     # Lấy các booking_slots trong ngày query_date của sân con
     booking_slots = (
         db.query(BookingSlot)
-        .join(Booking, Booking.id == BookingSlot.booking_id)
+        .options(joinedload(BookingSlot.booking, innerjoin=True))
         .filter(
             BookingSlot.court_id == court_id,
             BookingSlot.play_date == query_date,
@@ -292,9 +292,14 @@ def get_court_slots_by_date(
 
         slot_status = "AVAILABLE"
 
-        # 1. Kiểm tra trạng thái BOOKED: booking_slots.released_at IS NULL VÀ bookings.status = 'DEPOSITED'
+        # 1. Khung chưa nhả của đơn đã cọc, hoặc đơn đã kết toán nhưng khung chưa kết thúc.
+        slot_end_dt = datetime.combine(query_date, cs.time_slot.end_time, tzinfo=VN_TZ)
         is_booked = any(
-            bs.released_at is None and bs.booking and bs.booking.status == "DEPOSITED"
+            bs.released_at is None
+            and (
+                bs.booking.status == "DEPOSITED"
+                or (bs.booking.status == "COMPLETED" and current_vn < slot_end_dt)
+            )
             for bs in assigned
         )
 
