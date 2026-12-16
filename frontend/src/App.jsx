@@ -8,8 +8,8 @@ import AuthLayout from "./layouts/AuthLayout";
 
 import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole";
+import HomeRoute from "./components/HomeRoute";
 
-import HomePage from "./pages/HomePage";
 import HealthCheckPage from "./pages/HealthCheckPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
@@ -71,6 +71,9 @@ export default function App() {
               </Route>
             </Route>
 
+            {/* / — không wrap layout: khách redirect ra ngoài SPA, không flash topnav */}
+            <Route index element={<HomeRoute />} />
+
             {/* ── Customer / public (topnav) ───────────────────── */}
             <Route element={<CustomerLayout />}>
               <Route path="unauthorized" element={<UnauthorizedPage />} />
@@ -79,7 +82,6 @@ export default function App() {
 
               {/* Yêu cầu đăng nhập */}
               <Route element={<RequireAuth />}>
-                <Route index element={<HomePage />} />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="wallet" element={<WalletPage />} />
               </Route>
