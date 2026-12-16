@@ -56,6 +56,7 @@ Cột "Cấp" là nơi nên kiểm: Unit (hàm tính, không cần CSDL), DB (r�
 | DAT-06 | Chưa đăng nhập | Bị từ chối 401 | QĐ7 | API |
 | DAT-07 | Chủ sân đặt sân của cơ sở khác | Đặt và cọc như khách | QĐ7 | API |
 | DAT-08 | Chủ sân đặt sân của cơ sở mình | Bị từ chối | QĐ7 | API |
+| DAT-09 | Xem lưới giờ sau khi đơn nhiều khung đã kết toán | Khung chưa kết thúc vẫn `BOOKED` | QĐ3 | API |
 
 ### Đặt cọc
 
@@ -199,6 +200,7 @@ Endpoint xem ở `docs/api-endpoints.md` mục 2.7, 2.8. Dữ liệu dùng chung
 | SAN-06 | Sửa sân của chủ khác | QĐ7 | Chủ sân cơ sở 2 (`owner2@scb.vn`, không sở hữu sân 1) đã đăng nhập | `PATCH /courts/1` với token của Chủ sân cơ sở 2, đổi `name` | 403 `AUTH_FORBIDDEN`<br>Tên sân 1 không đổi |
 | SAN-07 | Đổi giờ khi còn lịch cọc | QĐ3, QĐ7 | Có đơn "Đã đặt cọc" của sân 1 ngày mai, khung 22:00 đến 23:00. Chủ sân A đã đăng nhập | `PATCH /courts/1` đổi `close_time` thành `22:00:00` | 400 `CANNOT_UPDATE_COURT_SCHEDULE_ACTIVE_BOOKINGS`<br>`close_time` sân 1 vẫn 23:00, `court_slots` không đổi |
 | SAN-08 | Đổi giờ khi không có lịch | QĐ3 | Sân 2 không có đơn đặt cọc nào. Chủ sân A đã đăng nhập | `PATCH /courts/2` đổi `close_time` thành `22:00:00` | 200<br>`close_time` sân 2 là 22:00<br>`court_slots` khung 22:00 đến 23:00 của sân 2 chuyển `is_active = false`, các khung từ 06:00 đến 22:00 vẫn `true` |
+| SAN-09 | Giờ hủy đơn khi ngưng sân | | Có sân test đang hoạt động, có đơn `PENDING_DEPOSIT` và không có đơn `DEPOSITED` trong tương lai | Chủ sân gọi `PATCH /courts/{id}` với `is_active = false`, rồi gọi `GET /bookings/{id}` cho đơn bị hủy | Đơn `CANCELLED`. `cancelled_at` và `released_at` trong CSDL cùng lưu giờ Việt Nam tại thời điểm tạm ngưng. API trả `cancelled_at` tương ứng theo UTC |
 
 ## 6. Kịch bản đặt sân, đặt cọc và ví - Epic 3, Epic 5 (SCB-176)
 
@@ -239,6 +241,7 @@ Mỗi ca đặt một khung giờ riêng để các ca không đặt trùng nhau
 | DAT-02 | Hết hạn giữ chỗ | QĐ3, QĐ7 | Khách A đã đăng nhập. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 2, ngày T, 06:00 đến 07:00<br>2. Sửa DB: `hold_expires_at = NOW() - INTERVAL 1 MINUTE`<br>3. Admin gọi 3.7<br>4. Gọi 3.1 sân 2 ngày T | Bước 3: đơn chuyển `CANCELLED`<br>Bước 4: khung 06:00 là `AVAILABLE`<br>Ví A không đổi, không có giao dịch ví |
 | DAT-04 | Đặt khung giờ đã qua | QĐ3 | Khách A đã đăng nhập | Gọi 3.3 đặt sân 1, ngày hôm qua, 10:00 đến 11:00 | 400 `INVALID_BOOKING_TIME`. Không tạo đơn |
 | DAT-06 | Chưa đăng nhập | QĐ7 | Không gửi `Authorization` | Gọi 3.3 đặt sân 1, ngày T, 11:00 đến 12:00 | 401 `AUTH_UNAUTHORIZED`. Không tạo đơn |
+| DAT-09 | Xem lưới giờ sau khi kết toán | QĐ3 | Đơn nhiều khung đã chuyển `COMPLETED` và còn khung chưa đến giờ kết thúc | Gọi 3.1 với sân và ngày chơi của đơn | Khung chưa kết thúc và chưa nhả vẫn `BOOKED`. Khung đã kết thúc là `UNAVAILABLE` |
 | COC-01 | Cọc đơn hợp lệ | QĐ4, QĐ6 | Khách A ví 500.000đ, ví hệ thống 100.000đ | 1. Khách A gọi 3.3 đặt sân 1, ngày T, 18:00 đến 19:00<br>2. Gọi 3.4 với đơn vừa tạo<br>3. Gọi 5.2 | Bước 1: `total_amount` 130.000đ, cọc 39.000đ<br>Bước 2: `DEPOSITED`, `deposit_amount_paid` 39.000đ, `remaining_amount_due_at_court` 91.000đ, `wallet_balance_remaining` 461.000đ. Ví hệ thống 139.000đ<br>Bước 3: có 1 giao dịch `DEPOSIT` 39.000đ, `balance_after` 461.000đ |
 | COC-02 | Số dư đúng bằng tiền cọc | QĐ6 | Khách mới, Admin cấp 39.000đ | 1. Gọi 3.3 đặt sân 2, ngày T, 18:00 đến 19:00<br>2. Gọi 3.4 | Bước 2: `DEPOSITED`, ví còn 0đ |
 | COC-03 | Số dư thiếu 1đ | QĐ4, QĐ6 | Khách mới, Admin cấp 38.999đ | 1. Gọi 3.3 đặt sân 2, ngày T, 19:00 đến 20:00<br>2. Gọi 3.4 | Bước 2: 402 `WALLET_INSUFFICIENT_BALANCE`<br>Đơn vẫn `PENDING_DEPOSIT`, ví vẫn 38.999đ, không có giao dịch `DEPOSIT` |

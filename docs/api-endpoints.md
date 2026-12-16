@@ -499,7 +499,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     2. *Đồng bộ cấu hình `court_slots`:* Nếu không có xung đột, cập nhật `courts.open_time`, `courts.close_time`, đồng thời tự động cập nhật cờ `is_active` trên bảng `court_slots` của sân: các slot ngoài khoảng `[open_time, close_time]` chuyển sang `is_active = false`; các slot trong khoảng chuyển sang `is_active = true` (hoặc chèn mới). Ràng buộc khóa ngoại ghép ở `booking_slots` nhờ đó luôn phản ánh đúng giờ mở cửa thực tế.
   * **Xử lý khi tạm ngưng hoạt động sân (`is_active = false`):**
     1. *Kiểm tra đơn cọc:* Nếu sân đang có lịch đặt `DEPOSITED` trong tương lai ➔ **Từ chối cập nhật**, trả về lỗi `400 Bad Request` (Mã lỗi `CANNOT_DEACTIVATE_COURT_ACTIVE_BOOKINGS`).
-    2. *Hủy giữ chỗ tạm thời:* Cập nhật `courts.is_active = false`. Toàn bộ các đơn đang giữ chỗ tạm (`PENDING_DEPOSIT`) trên sân này được tự động hủy (`status = 'CANCELLED'`) và nhả slot (`released_at = :now`). Sân con bị ẩn khỏi danh sách nhận lịch mới trên `GET /courts/{id}/slots`.
+    2. *Hủy giữ chỗ tạm thời:* Cập nhật `courts.is_active = false`. Các đơn `PENDING_DEPOSIT` trên sân chuyển sang `CANCELLED` và được nhả khung giờ. `cancelled_at` và `released_at` cùng lưu giờ Việt Nam (UTC+7) dưới dạng `DATETIME`. Mục 3.6 trả `cancelled_at` đã chuyển sang UTC với hậu tố `Z`. Sân con bị ẩn khỏi `GET /courts/{id}/slots`.
 * **Request Body:**
   ```json
   {
@@ -808,8 +808,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/courts/{court_id}/slots`
 * **Mô tả:** Lấy danh sách toàn bộ các khung giờ trong ngày chỉ định (`date=YYYY-MM-DD`). 
 * **Quy tắc phân loại trạng thái khung giờ (Gắn kết thời gian thực `:now` theo giờ Việt Nam UTC+7):**
-  * **`BOOKED` (Đã đặt cọc):** Tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'DEPOSITED'` (áp dụng cho cả khung giờ trong quá khứ lẫn tương lai).
-  * **`UNAVAILABLE` (Không khả dụng / Đã qua giờ):** Khung giờ nằm trong quá khứ hoặc đang diễn ra (`ngày chơi < hôm nay` hoặc `ngày chơi = hôm nay và start_time <= giờ hiện tại theo giờ Việt Nam`), chưa có ai đặt cọc (`BOOKED`). Khung này không thể đặt được nữa.
+  * **`BOOKED` (Đã có đơn):** Khung chưa nhả (`booking_slots.released_at IS NULL`) của đơn `DEPOSITED` ở mọi thời điểm, hoặc của đơn `COMPLETED` khi chưa đến `end_time` của chính khung đó theo giờ Việt Nam.
+  * **`UNAVAILABLE` (Không khả dụng / Đã qua giờ):** Khung có `start_time` đã đến hoặc đã qua theo giờ Việt Nam và không thỏa điều kiện `BOOKED`. Khung này không thể đặt được nữa.
   * **`HOLDING` (Đang giữ chỗ chờ cọc):** Khung giờ trong tương lai, tồn tại `booking_slots.released_at IS NULL` VÀ `bookings.status = 'PENDING_DEPOSIT'` VÀ `bookings.hold_expires_at > :now`.
   * **`AVAILABLE` (Trống - có thể đặt):** Khung giờ trong tương lai, VÀ:
     - Chưa có bản ghi `booking_slots` nào, HOẶC
@@ -1201,7 +1201,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 4.1 Xem trước số tiền hoàn khi hủy lịch (Frontend Zero-Math)
 * **Endpoint:** `GET /api/v1/bookings/{id}/cancel-preview`
 * **Mô tả:** **Server tính toán toàn bộ số tiền hoàn trả theo QĐ5**. Đo khoảng cách từ thời điểm hiện tại (`:now`) đến giờ bắt đầu chơi (`start_at`) và trả về chi tiết chính sách hoàn cọc để Frontend hiển thị hộp thoại xác nhận.
-* **Quyền truy cập:** Chỉ `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`).
+* **Quyền truy cập:** `customer` hoặc `owner` sở hữu đơn (`booking.user_id = current_user.id`), hoặc `admin`, giống mục 4.2. Khi admin xem đơn đã cọc của người khác, `customer_display_message` nêu người nhận khoản hoàn là người đặt sân.
 * **Điều kiện hủy:** Đơn phải có trạng thái `PENDING_DEPOSIT` hoặc `DEPOSITED`, và `:now < start_at`. Trả `400 CANNOT_CANCEL_BOOKING` nếu không thỏa điều kiện, `404 BOOKING_NOT_FOUND` nếu đơn không tồn tại, hoặc `403 AUTH_FORBIDDEN` nếu người gọi không có quyền.
 * **Thời gian còn lại:** `hours_until_start` trong phản hồi 4.1 và 4.2 được làm tròn đến một chữ số thập phân. Mức hoàn cọc được tính theo thời gian thực đến `start_at` trước khi làm tròn.
 * **Đơn `PENDING_DEPOSIT`:** Trả `deposit_amount_paid`, `refund_percentage`, `penalty_percentage`, `refund_amount_to_player` và `penalty_amount_to_facility` đều bằng `0`. `rule_matched` và `customer_display_message` cho biết đơn chưa thanh toán cọc. Xem trước chỉ đọc dữ liệu.

@@ -1802,6 +1802,82 @@
               ]
             },
             {
+              "name": "2.7 Kiểm tra giờ hủy khi tạm ngưng sân - SAN-09",
+              "request": {
+                "description": "Dùng sân và đơn thử theo docs/postman.md. Sau khi tạm ngưng sân, đọc chi tiết đơn để đối chiếu cancelled_at với thời điểm PATCH.",
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{"key": "token", "value": "{{access_token}}", "type": "string"}]
+                },
+                "url": {
+                  "raw": "{{base_url}}/courts/{{san_09_court_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{san_09_court_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"is_active\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const required = ['san_09_court_id', 'san_09_booking_id', 'access_token'];",
+                      "if (required.some(key => !pm.variables.get(key))) pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('SAN-09: sân đã tạm ngưng', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().data.is_active).to.eql(false);",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "  const patchTime = Date.parse(pm.response.headers.get('Date'));",
+                      "  const baseUrl = pm.variables.get('base_url');",
+                      "  const bookingId = pm.variables.get('san_09_booking_id');",
+                      "  const ownerToken = pm.variables.get('access_token');",
+                      "  pm.sendRequest({",
+                      "    url: `${baseUrl}/bookings/${bookingId}`,",
+                      "    method: 'GET',",
+                      "    header: { Authorization: `Bearer ${ownerToken}` }",
+                      "  }, (err, response) => {",
+                      "    pm.test('SAN-09: cancelled_at là giờ UTC lúc tạm ngưng', () => {",
+                      "      pm.expect(err).to.not.exist;",
+                      "      pm.expect(response.code).to.eql(200);",
+                      "      const booking = response.json().data;",
+                      "      pm.expect(booking.court_id).to.eql(Number(pm.variables.get('san_09_court_id')));",
+                      "      pm.expect(booking.status).to.eql('CANCELLED');",
+                      "      pm.expect(booking.cancelled_at).to.match(/Z$/);",
+                      "      pm.expect(Date.parse(booking.cancelled_at)).to.be.within(patchTime - 30000, patchTime + 1000);",
+                      "    });",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "2.8 Cấu hình quy tắc giá theo thời điểm - SAN-04",
               "request": {
                 "method": "POST",
@@ -2260,6 +2336,54 @@
                       "pm.test(\"GIA-10: server bỏ qua số tiền client gửi, 130.000đ, cọc 39.000đ\", () => {",
                       "  pm.expect(d.total_amount).to.eql(130000);",
                       "  pm.expect(d.deposit_amount_required).to.eql(39000);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.1 Xem khung giờ của đơn đã kết toán - DAT-09",
+              "request": {
+                "description": "Kiểm tra một khung chưa kết thúc của đơn COMPLETED trên CSDL test. Điền dat_09_date, dat_09_court_id và dat_09_slot_id theo docs/postman.md.",
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{base_url}}/courts/{{dat_09_court_id}}/slots?date={{dat_09_date}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{dat_09_court_id}}", "slots"],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "{{dat_09_date}}"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get('dat_09_date')) pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('DAT-09: khung chưa kết thúc của đơn COMPLETED là BOOKED', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const slotId = Number(pm.variables.get('dat_09_slot_id'));",
+                      "  const slot = pm.response.json().data.slots.find(item => item.time_slot_id === slotId);",
+                      "  pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
+                      "  pm.expect(slot.status).to.eql('BOOKED');",
                       "});"
                     ]
                   }
