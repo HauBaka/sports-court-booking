@@ -43,6 +43,7 @@ const SIDE = {
       { to: "/admin",          end: true, icon: "chart", label: "Tổng quan" },
       { to: "/admin/topup",               icon: "gift",  label: "Cấp tiền vào ví" },
       { to: "/admin/holidays",            icon: "sun",   label: "Danh mục ngày lễ" },
+      { to: "/admin/transactions", icon: "list", label: "Giao dịch ví" },
       { to: "/health",                    icon: "info",  label: "Health check" },
     ],
     customerItems: [],

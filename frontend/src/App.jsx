@@ -36,6 +36,7 @@ import DepositPage from "./pages/customer/DepositPage";
 import TeamPostsPage from "./pages/customer/TeamPostsPage";
 import MyBookingsPage from "./pages/customer/MyBookingsPage";
 import BookingDetailPage from "./pages/customer/BookingDetailPage";
+import AdminTransactionsPage from "./pages/admin/AdminTransactionsPage";
 
 export default function App() {
   return (
@@ -70,6 +71,7 @@ export default function App() {
                 <Route path="admin" element={<AdminDashboardPage />} />
                 <Route path="admin/topup" element={<AdminTopupPage />} />
                 <Route path="admin/holidays" element={<AdminHolidaysPage />} />
+                <Route path="admin/transactions" element={<AdminTransactionsPage />} />
               </Route>
             </Route>
 

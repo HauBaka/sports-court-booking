@@ -1246,3 +1246,7 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .stepper .btn { width: 34px; padding: 0; }
 .stepper b { min-width: 20px; text-align: center; font: 500 15px var(--mono); }
 
+/* ── Admin transactions page ─────────────────────────────────── */
+.txf { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; align-items: start; margin-bottom: 16px; }
+@media (max-width: 1023px) { .txf { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 639px) { .txf { grid-template-columns: 1fr; } }
