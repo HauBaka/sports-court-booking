@@ -113,12 +113,14 @@ def add_photo(
         setattr(photo, photo_set.parent_column, parent_id)
         db.add(photo)
         db.commit()
-        db.refresh(photo)
-        return photo
     except Exception:
         db.rollback()
         storage.try_delete_url(url)
         raise
+
+    # Đã commit: bản ghi trỏ tới object nên mọi lỗi từ đây không được dọn object trên R2
+    db.refresh(photo)
+    return photo
 
 
 def delete_photo(

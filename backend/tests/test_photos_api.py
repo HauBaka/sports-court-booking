@@ -3,6 +3,7 @@
 from datetime import time
 
 import pytest
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.main import app
@@ -335,6 +336,23 @@ class TestAddFacilityPhoto:
         assert storage.client.delete_calls == [storage.client.put_calls[0]["Key"]]
         assert photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID) == []
 
+    def test_loi_sau_khi_commit_khong_xoa_object_r2(self, client, storage, monkeypatch):
+        # commit đã thành công thì bản ghi trỏ tới object này, không được dọn object dù bước sau lỗi
+        def refresh_fails(self, *args, **kwargs):
+            raise RuntimeError("refresh failed")
+
+        monkeypatch.setattr(Session, "refresh", refresh_fails)
+        no_raise_client = client.__class__(app, raise_server_exceptions=False)
+
+        res = no_raise_client.post(facility_photos_url(FACILITY_A_ID), files=files(), headers=auth_header(OWNER_A_ID))
+
+        assert res.status_code == 500
+        key = storage.client.put_calls[0]["Key"]
+        assert storage.client.delete_calls == []
+        assert key in storage.client.objects
+        rows = photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID)
+        assert [r[1] for r in rows] == [f"{PUBLIC_URL}/{key}"]
+
     def test_r2_loi_tra_503_khong_ghi_csdl(self, client, storage):
         storage.client.put_error = client_error("InternalError", 500, "PutObject")
         res = client.post(facility_photos_url(FACILITY_A_ID), files=files(), headers=auth_header(OWNER_A_ID))
@@ -342,6 +360,55 @@ class TestAddFacilityPhoto:
         assert res.status_code == 503
         assert error_code(res) == "IMAGE_STORAGE_UNAVAILABLE"
         assert photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID) == []
+
+
+class TestFacilityTargetFromPath:
+    """Cơ sở đích lấy từ path; query facility_id hoặc id không được đổi cơ sở."""
+
+    @pytest.mark.parametrize("param", ["facility_id", "id"])
+    def test_them_anh_query_khong_doi_co_so_dich(self, client, storage, param):
+        # Chủ sân B gọi vào cơ sở A, chèn query trỏ sang cơ sở B của mình
+        res = client.post(f"{facility_photos_url(FACILITY_A_ID)}?{param}={FACILITY_B_ID}",
+                          files=files(), headers=auth_header(OWNER_B_ID))
+
+        assert res.status_code == 403
+        assert error_code(res) == "AUTH_FORBIDDEN"
+        assert photo_rows(FacilityPhoto, "facility_id", FACILITY_B_ID) == []
+        assert storage.client.put_calls == []
+
+    @pytest.mark.parametrize("param", ["facility_id", "id"])
+    def test_them_anh_vao_dung_co_so_tren_path(self, client, storage, param):
+        res = client.post(f"{facility_photos_url(FACILITY_A_ID)}?{param}={FACILITY_B_ID}",
+                          files=files(), headers=auth_header(OWNER_A_ID))
+
+        assert res.status_code == 201
+        assert res.json()["data"]["facility_id"] == FACILITY_A_ID
+        assert len(photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID)) == 1
+        assert photo_rows(FacilityPhoto, "facility_id", FACILITY_B_ID) == []
+
+    @pytest.mark.parametrize("param", ["facility_id", "id"])
+    def test_xoa_anh_query_khong_doi_co_so_dich(self, client, storage, param):
+        add_photo_rows(FacilityPhoto, "facility_id", FACILITY_B_ID, 1)
+        photo_id = photo_rows(FacilityPhoto, "facility_id", FACILITY_B_ID)[0][0]
+
+        # Chủ sân A xóa qua đường dẫn cơ sở A của mình, query trỏ sang cơ sở B
+        res = client.delete(f"{facility_photos_url(FACILITY_A_ID)}/{photo_id}?{param}={FACILITY_B_ID}",
+                            headers=auth_header(OWNER_A_ID))
+
+        assert res.status_code == 404
+        assert error_code(res) == "RESOURCE_NOT_FOUND"
+        assert len(photo_rows(FacilityPhoto, "facility_id", FACILITY_B_ID)) == 1
+
+    @pytest.mark.parametrize("param", ["facility_id", "id"])
+    def test_xoa_anh_chu_khac_dung_query_van_403(self, client, storage, param):
+        add_photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID, 1)
+        photo_id = photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID)[0][0]
+
+        res = client.delete(f"{facility_photos_url(FACILITY_A_ID)}/{photo_id}?{param}={FACILITY_B_ID}",
+                            headers=auth_header(OWNER_B_ID))
+
+        assert res.status_code == 403
+        assert len(photo_rows(FacilityPhoto, "facility_id", FACILITY_A_ID)) == 1
 
 
 class TestFacilityDetailPhotos:

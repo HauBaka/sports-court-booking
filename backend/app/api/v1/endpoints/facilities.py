@@ -390,12 +390,12 @@ def create_court_for_facility(
 # 7.2 Thêm ảnh cơ sở (Chủ sân sở hữu cơ sở)
 # ==============================================================================
 @router.post(
-    "/facilities/{id}/photos",
+    "/facilities/{facility_id}/photos",
     status_code=status.HTTP_201_CREATED,
     summary="Thêm ảnh cơ sở",
 )
 def add_facility_photo(
-    id: int,
+    facility_id: int,
     file: List[UploadFile] = File(..., description="Đúng một tệp ảnh JPEG, PNG hoặc WebP, tối đa 5 MB"),
     current_user: User = Depends(require_role("owner")),
     facility: Facility = Depends(get_facility_for_owner),
@@ -421,9 +421,9 @@ def add_facility_photo(
 # ==============================================================================
 # 7.3 Xóa ảnh cơ sở (Chủ sân sở hữu cơ sở)
 # ==============================================================================
-@router.delete("/facilities/{id}/photos/{photo_id}", summary="Xóa ảnh cơ sở")
+@router.delete("/facilities/{facility_id}/photos/{photo_id}", summary="Xóa ảnh cơ sở")
 def delete_facility_photo(
-    id: int,
+    facility_id: int,
     photo_id: int,
     current_user: User = Depends(require_role("owner")),
     facility: Facility = Depends(get_facility_for_owner),
