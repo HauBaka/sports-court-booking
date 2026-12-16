@@ -8,6 +8,7 @@ import AuthLayout from "./layouts/AuthLayout";
 
 import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole";
+import HomeRoute from "./components/HomeRoute";
 
 import HomePage from "./pages/HomePage";
 import HealthCheckPage from "./pages/HealthCheckPage";
@@ -36,14 +37,6 @@ import TeamPostsPage from "./pages/customer/TeamPostsPage";
 import MyBookingsPage from "./pages/customer/MyBookingsPage";
 import BookingDetailPage from "./pages/customer/BookingDetailPage";
 
-/** Khách (chưa có token) → landing page tĩnh. Đã đăng nhập → HomePage như cũ. */
-function HomeRoute() {
-  if (!localStorage.getItem("access_token")) {
-    window.location.replace("/landing/index.html");
-    return null;
-  }
-  return <HomePage />;
-}
 
 export default function App() {
   return (
