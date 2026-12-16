@@ -73,14 +73,14 @@ export default function App() {
               </Route>
             </Route>
 
+            {/* / — không wrap layout: khách redirect ra ngoài SPA, không flash topnav */}
+            <Route index element={<HomeRoute />} />
+
             {/* ── Customer / public (topnav) ───────────────────── */}
             <Route element={<CustomerLayout />}>
               <Route path="unauthorized" element={<UnauthorizedPage />} />
               <Route path="health" element={<HealthCheckPage />} />
               <Route path="team-posts" element={<TeamPostsPage />} />
-
-              {/* / — landing cho khách, trang chính cho người đã đăng nhập */}
-              <Route index element={<HomeRoute />} />
 
               {/* Yêu cầu đăng nhập */}
               <Route element={<RequireAuth />}>
