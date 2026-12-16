@@ -10,7 +10,6 @@ import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole";
 import HomeRoute from "./components/HomeRoute";
 
-import HomePage from "./pages/HomePage";
 import HealthCheckPage from "./pages/HealthCheckPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
@@ -36,7 +35,6 @@ import DepositPage from "./pages/customer/DepositPage";
 import TeamPostsPage from "./pages/customer/TeamPostsPage";
 import MyBookingsPage from "./pages/customer/MyBookingsPage";
 import BookingDetailPage from "./pages/customer/BookingDetailPage";
-
 
 export default function App() {
   return (
