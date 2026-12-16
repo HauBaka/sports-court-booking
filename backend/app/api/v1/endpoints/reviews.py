@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_role
 from app.core.exceptions import BusinessException
 from app.models.booking import Booking
 from app.models.facility import Court, Facility
@@ -17,6 +17,13 @@ from app.services.review_service import format_review, format_utc
 router = APIRouter()
 
 
+def _is_duplicate_review(exc: IntegrityError) -> bool:
+    """Chỉ lỗi trùng uq_reviews_booking mới là đánh giá trùng.
+    MariaDB: "Duplicate entry '6' for key 'uq_reviews_booking'". SQLite: "UNIQUE constraint failed: reviews.booking_id"."""
+    message = str(exc.orig)
+    return "uq_reviews_booking" in message or "UNIQUE constraint failed: reviews.booking_id" in message
+
+
 # ==============================================================================
 # 3.8 Tạo đánh giá cho đơn đã hoàn tất
 # ==============================================================================
@@ -24,7 +31,7 @@ router = APIRouter()
 def create_review(
     id: int,
     body: ReviewCreateIn,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role("customer", "owner")),
     db: Session = Depends(get_db),
 ):
     if not is_valid_rating(body.rating):
@@ -52,9 +59,13 @@ def create_review(
     db.add(review)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise BusinessException(status.HTTP_409_CONFLICT, "REVIEW_ALREADY_EXISTS", "Đơn đặt sân này đã được đánh giá.")
+        if _is_duplicate_review(exc):
+            raise BusinessException(
+                status.HTTP_409_CONFLICT, "REVIEW_ALREADY_EXISTS", "Đơn đặt sân này đã được đánh giá."
+            )
+        raise  # lỗi ràng buộc khác: để cơ chế xử lý lỗi chung lo
     db.refresh(review)
 
     return JSONResponse(

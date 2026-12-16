@@ -6,9 +6,11 @@ from datetime import datetime, time
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.api.deps import get_db
+from app.api.v1.endpoints import reviews as reviews_ep
 from app.core.database import Base
 from app.core.security import hash_password
 from app.main import app
@@ -165,6 +167,24 @@ class TestCreateReview:
     def test_admin_cannot_review_others_booking(self, client):
         res = post_review(client, make_booking(), {"rating": 5}, user_id=ADMIN_ID)
         assert res.status_code == 403
+
+    def test_admin_only_account_forbidden_even_on_own_booking(self, client):
+        """3.8 chỉ cho customer hoặc owner: tài khoản chỉ có vai trò admin bị chặn dù đứng tên đơn."""
+        bid = make_booking(user_id=ADMIN_ID)
+        res = post_review(client, bid, {"rating": 5}, user_id=ADMIN_ID)
+        assert res.status_code == 403
+        assert error_code(res) == "AUTH_FORBIDDEN"
+        assert review_count_in_db() == 0
+
+    def test_other_integrity_error_not_mapped_to_conflict(self, client, monkeypatch):
+        """Chỉ trùng uq_reviews_booking mới là 409. Lỗi ràng buộc khác (ở đây CHECK rating) được ném tiếp."""
+        monkeypatch.setattr(reviews_ep, "is_valid_rating", lambda value: True)
+        with pytest.raises(IntegrityError, match="chk_reviews_rating"):
+            post_review(client, make_booking(), {"rating": 9})
+        assert review_count_in_db() == 0
+        # Session đã rollback: yêu cầu hợp lệ sau đó vẫn tạo được
+        monkeypatch.undo()
+        assert post_review(client, make_booking(), {"rating": 5}).status_code == 201
 
     def test_owner_reviews_own_booking_at_other_facility(self, client):
         """SCB-254: chủ sân B đặt sân ở cơ sở A rồi đánh giá đơn của chính mình."""
