@@ -233,7 +233,7 @@ function FacilityCard({ facility }) {
             )}
             {hasRating ? (
               <span className="fac-rating">
-                <Icon name="star" size={13} fill style={{ color: "var(--accent)" }} />
+                <Icon name="star" size={13} fill style={{ color: "var(--star)" }} />
                 <b>{facility.avg_rating.toFixed(1)}</b>
                 <span className="muted">({facility.review_count})</span>
               </span>

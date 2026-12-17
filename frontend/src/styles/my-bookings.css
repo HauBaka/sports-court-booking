@@ -619,7 +619,7 @@
   line-height: 1;
 }
 .rev-star:hover,
-.rev-star.on { color: #f59e0b; }
+.rev-star.on { color: var(--star); }
 .rev-star:active { transform: scale(.9); }
 .rev-star svg { display: block; }
 
@@ -631,7 +631,7 @@
 .rev-submitted__stars {
   display: flex;
   gap: 4px;
-  color: #f59e0b;
+  color: var(--star);
   flex-shrink: 0;
 }
 .rev-submitted__body { display: grid; gap: 6px; }

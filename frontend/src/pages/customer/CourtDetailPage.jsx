@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
@@ -50,7 +50,7 @@ function StarDisplay({ value, size = 14 }) {
   return (
     <span className="rev-stars-display" aria-label={`${value} sao`}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Icon key={n} name="star" size={size} fill={n <= value} style={{ color: n <= value ? "var(--accent)" : "var(--surface-3)" }} />
+        <Icon key={n} name="star" size={size} fill={n <= value} style={{ color: n <= value ? "var(--star)" : "var(--surface-3)" }} />
       ))}
     </span>
   );
@@ -63,7 +63,7 @@ function RatingBadge({ avg, count }) {
   if (avg == null) return null;
   return (
     <span className="fac-rating">
-      <Icon name="star" size={13} fill style={{ color: "var(--accent)" }} />
+      <Icon name="star" size={13} fill style={{ color: "var(--star)" }} />
       <b>{avg.toFixed(1)}</b>
       <span className="muted">({count} đánh giá)</span>
     </span>
@@ -76,26 +76,34 @@ function RatingBadge({ avg, count }) {
 const REVIEWS_PAGE_LIMIT = 10;
 
 function ReviewsTab({ facilityId }) {
-  const [reviews, setReviews]   = useState([]);
-  const [status, setStatus]     = useState("loading");
-  const [page, setPage]         = useState(1);
+  const [reviews, setReviews]       = useState([]);
+  const [status, setStatus]         = useState("loading");
+  const [page, setPage]             = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal]       = useState(0);
+  const [total, setTotal]           = useState(0);
+
+  const reqId = useRef(0);
 
   const load = useCallback(async (pg) => {
+    const my = ++reqId.current;
     setStatus("loading");
     try {
       const res = await getFacilityReviews(facilityId, { page: pg, limit: REVIEWS_PAGE_LIMIT });
+      if (my !== reqId.current) return;
       setReviews(res.data ?? []);
       setTotal(res.meta?.total ?? 0);
       setTotalPages(res.meta?.total_pages ?? 1);
       setStatus("ready");
     } catch {
+      if (my !== reqId.current) return;
       setStatus("error");
     }
   }, [facilityId]);
 
-  useEffect(() => { load(1); }, [load]);
+  useEffect(() => {
+    load(1);
+    return () => { ++reqId.current; }; // bỏ qua phản hồi sau khi unmount
+  }, [load]);
 
   const goTo = (pg) => { setPage(pg); load(pg); };
 
@@ -121,7 +129,7 @@ function ReviewsTab({ facilityId }) {
         {reviews.map((r) => (
           <div key={r.id} className="review-item">
             <div className="review-item__head">
-              <span className="avatar avatar--sm">{r.reviewer_name?.trim().slice(-1).toUpperCase() ?? "?"}</span>
+              <span className="avatar avatar--sm">{r.reviewer_name?.trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || "?"}</span>
               <div>
                 <div style={{ fontWeight: 500, fontSize: 14 }}>{r.reviewer_name}</div>
                 <div className="small muted">
@@ -424,7 +432,7 @@ export default function CourtDetailPage() {
         </div>
 
         {/* Tab: Đánh giá */}
-        {tab === "reviews" && <ReviewsTab facilityId={id} />}
+        {tab === "reviews" && <ReviewsTab key={id} facilityId={id} />}
 
         {/* Tab: Đặt sân */}
         {tab === "booking" && courts.length === 0 && (

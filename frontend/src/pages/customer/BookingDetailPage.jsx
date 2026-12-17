@@ -75,9 +75,10 @@ function StarPicker({ value, onChange, disabled }) {
         <button
           key={n}
           type="button"
+          role="radio"
           className={`rev-star${display >= n ? " on" : ""}`}
           aria-label={`${n} sao`}
-          aria-pressed={value === n}
+          aria-checked={value === n}
           disabled={disabled}
           onClick={() => onChange(n)}
           onMouseEnter={() => setHovered(n)}

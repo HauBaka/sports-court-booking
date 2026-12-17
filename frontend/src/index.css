@@ -17,6 +17,7 @@
   --shadow-sm: 0 0 0 1px rgb(22 40 28 / .05), 0 1px 2px rgb(22 40 28 / .04);
   --shadow-md: 0 0 0 1px rgb(22 40 28 / .045), 0 2px 4px -1px rgb(22 40 28 / .04), 0 12px 28px -14px rgb(22 40 28 / .14);
   --shadow-lg: 0 0 0 1px rgb(22 40 28 / .045), 0 2px 4px -1px rgb(22 40 28 / .04), 0 14px 32px -12px rgb(22 40 28 / .1), 0 40px 72px -36px rgb(22 40 28 / .18);
+  --star: #f59e0b;
   --ring: 0 0 0 1px var(--accent), 0 0 0 4px rgb(31 107 58 / .12);
   --r-sm: 12px; --r-md: 16px; --r-lg: 20px; --r-xl: 24px;
   --font: "Mona Sans", system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, monospace;
