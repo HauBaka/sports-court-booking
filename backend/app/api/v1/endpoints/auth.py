@@ -323,6 +323,7 @@ def get_me(
             email=current_user.email,
             phone=current_user.phone,
             role=user_role,
+            avatar_url=current_user.avatar_url,
             wallet=wallet_brief,
         ),
     )

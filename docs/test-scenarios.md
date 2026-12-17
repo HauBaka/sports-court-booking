@@ -1,6 +1,6 @@
 # Kịch bản kiểm thử
 
-Tài liệu liệt kê các tình huống cần kiểm thử của phần xác thực và phân quyền (mục 4), quản lý sân và bảng giá (mục 5), lịch đặt và ghép đội (mục 7) và phần tiền: tính giá, giữ chỗ, đặt cọc, đặt trùng, hủy và hoàn cọc, kết toán, ví. Mỗi kịch bản nêu tình huống và kết quả đúng, chưa đi vào từng bước hay dữ liệu cụ thể. Khi API hoàn thành, mỗi mã kịch bản được triển khai thành test case (unit test, test CSDL hoặc request Postman) mang cùng mã.
+Tài liệu liệt kê các tình huống cần kiểm thử của phần xác thực và phân quyền (mục 4), quản lý sân và bảng giá (mục 5), lịch đặt và ghép đội (mục 7), Admin, đánh giá sân và ảnh (mục 8) và phần tiền: tính giá, giữ chỗ, đặt cọc, đặt trùng, hủy và hoàn cọc, kết toán, ví. Mỗi kịch bản nêu tình huống và kết quả đúng, chưa đi vào từng bước hay dữ liệu cụ thể. Khi API hoàn thành, mỗi mã kịch bản được triển khai thành test case (unit test, test CSDL hoặc request Postman) mang cùng mã.
 
 Quy định QĐ1 đến QĐ7 xem ở `docs/project-proposal.md`. Công thức tiền và luồng xử lý xem ở `docs/database-entities.md`.
 
@@ -10,7 +10,7 @@ Quy định QĐ1 đến QĐ7 xem ở `docs/project-proposal.md`. Công thức ti
 | --- | --- | --- | --- | --- | --- | --- |
 | `<NHÓM>-<số>` | Tên story | QĐ liên quan | Dữ liệu và trạng thái cần có | 1. Bước một<br>2. Bước hai | Kết quả cụ thể: số tiền, trạng thái, mã lỗi | Điền khi chạy test |
 
-Nhóm: `AUTH` xác thực và phân quyền, `SAN` quản lý sân và bảng giá, `GIA` tính giá, `DAT` tạo đơn và giữ chỗ, `COC` đặt cọc, `TRUNG` đặt trùng, `HUY` hủy và hoàn cọc, `KT` kết toán, `VI` ví, `LICH` lịch đặt, `GHEP` ghép đội.
+Nhóm: `AUTH` xác thực và phân quyền, `SAN` quản lý sân và bảng giá, `GIA` tính giá, `DAT` tạo đơn và giữ chỗ, `COC` đặt cọc, `TRUNG` đặt trùng, `HUY` hủy và hoàn cọc, `KT` kết toán, `VI` ví, `LICH` lịch đặt, `GHEP` ghép đội, `ADM` Admin cấp tiền, giao dịch và dashboard, `REV` đánh giá sân, `UP` ảnh.
 
 ## 2. Kịch bản mẫu có số tiền
 
@@ -57,6 +57,7 @@ Cột "Cấp" là nơi nên kiểm: Unit (hàm tính, không cần CSDL), DB (r�
 | DAT-06 | Chưa đăng nhập | Bị từ chối 401 | QĐ7 | API |
 | DAT-07 | Chủ sân đặt sân của cơ sở khác | Đặt và cọc như khách | QĐ7 | API |
 | DAT-08 | Chủ sân đặt sân của cơ sở mình | Bị từ chối | QĐ7 | API |
+| DAT-09 | Xem lưới giờ sau khi đơn nhiều khung đã kết toán | Khung chưa kết thúc vẫn `BOOKED` | QĐ3 | API |
 
 ### Đặt cọc
 
@@ -146,6 +147,40 @@ Cột "Cấp" là nơi nên kiểm: Unit (hàm tính, không cần CSDL), DB (r�
 | GHEP-08 | Người không phải chủ bài duyệt hoặc xem ứng viên | Bị từ chối 403 | QĐ7 | API |
 | GHEP-09 | Hủy đơn đang có bài mở | Bài bị hủy, đơn ứng tuyển chờ duyệt bị từ chối | QĐ5 | API |
 
+### Admin
+
+| Mã | Tình huống | Kết quả đúng | QĐ | Cấp |
+| --- | --- | --- | --- | --- |
+| ADM-01 | Cấp tiền cho khách hàng | Số dư tăng đúng số cấp, có 1 `TOPUP` ghi admin cấp | QĐ6 | API |
+| ADM-02 | Cấp cho chủ sân đúng mức tối đa 50.000.000đ | Thành công | QĐ6 | API |
+| ADM-03 | Cấp cho admin hoặc tài khoản hệ thống | Bị từ chối, số dư và sổ cái giữ nguyên | QĐ6 | API |
+| ADM-04 | Cấp vượt 50.000.000đ | Bị từ chối, số dư giữ nguyên | QĐ6 | API |
+| ADM-05 | Admin xem giao dịch, lọc theo người, loại, ngày | Đúng giao dịch, mới nhất trước | QĐ6 | API |
+| ADM-06 | Vai trò khác xem giao dịch hoặc dashboard | Bị từ chối 403 | QĐ7 | API |
+| ADM-07 | Dashboard | Chỉ số đổi đúng sau khi cấp tiền và đặt cọc | QĐ6 | API |
+
+### Đánh giá sân
+
+| Mã | Tình huống | Kết quả đúng | QĐ | Cấp |
+| --- | --- | --- | --- | --- |
+| REV-01 | Chủ đơn đánh giá đơn đã hoàn tất | Có đánh giá ở chi tiết đơn và danh sách đánh giá của cơ sở | | API |
+| REV-02 | Đánh giá đơn chưa hoàn tất | Bị từ chối | | API |
+| REV-03 | Đánh giá lần 2 | Bị từ chối 409, đơn chỉ có 1 đánh giá | | API |
+| REV-04 | `rating` ngoài 1 đến 5 hoặc không nguyên | Bị từ chối 422, không lưu | | API |
+| REV-05 | Điểm trung bình của cơ sở | `avg_rating` làm tròn 1 chữ số thập phân, `review_count` đúng, tính gộp các sân con | | API |
+| REV-06 | Người không phải chủ đơn đánh giá | Bị từ chối 403, kể cả chủ cơ sở có đơn, không lưu | | API |
+
+### Ảnh
+
+| Mã | Tình huống | Kết quả đúng | QĐ | Cấp |
+| --- | --- | --- | --- | --- |
+| UP-01 | Tải và thay ảnh đại diện | Hồ sơ trả URL mới, ảnh cũ bị xóa | | API |
+| UP-02 | Thêm, xóa ảnh cơ sở và sân con | Chi tiết cơ sở, sân trả đúng `photos` | | API |
+| UP-03 | Sai loại tệp | Bị từ chối 415, không lưu | | API |
+| UP-04 | Quá dung lượng | Bị từ chối 413. Tệp đúng 5 MB vẫn được nhận | | API |
+| UP-05 | Quá số ảnh | Ảnh thứ 11 của cơ sở, thứ 6 của sân bị từ chối 409 | | API |
+| UP-06 | Chủ cơ sở khác thêm, xóa ảnh | Bị từ chối 403, ảnh giữ nguyên | QĐ7 | API |
+
 ## 4. Kịch bản xác thực và phân quyền - Epic 1 (SCB-67)
 
 Endpoint xem ở `docs/api-endpoints.md` mục 1.1 đến 1.6 và 2.3. Từ Sprint 3 đăng ký phải có OTP: gọi `POST /auth/otp` (mục 1.5) trước rồi gửi `otp_code` khi `POST /auth/register` (mục 1.1). Ở máy cá nhân và CI (`EMAIL_BACKEND=console`, không phải production) mã OTP luôn là `123456`. Dữ liệu dùng chung lấy từ seed `database/seeds/S2__seed_e2.sql`, tài khoản và mật khẩu xem ở `database/README.md`. Dùng Khách A (`customer.a@scb.vn`, số điện thoại `0900000004`, mật khẩu `TestPass123@`). Test chạy trên CSDL test đã nạp seed. Người đăng ký mới trong AUTH-01 dùng email `new.user@scb.vn` và số điện thoại `0900000010`, không có trong seed.
@@ -200,6 +235,7 @@ Endpoint xem ở `docs/api-endpoints.md` mục 2.7, 2.8. Dữ liệu dùng chung
 | SAN-06 | Sửa sân của chủ khác | QĐ7 | Chủ sân cơ sở 2 (`owner2@scb.vn`, không sở hữu sân 1) đã đăng nhập | `PATCH /courts/1` với token của Chủ sân cơ sở 2, đổi `name` | 403 `AUTH_FORBIDDEN`<br>Tên sân 1 không đổi |
 | SAN-07 | Đổi giờ khi còn lịch cọc | QĐ3, QĐ7 | Có đơn "Đã đặt cọc" của sân 1 ngày mai, khung 22:00 đến 23:00. Chủ sân A đã đăng nhập | `PATCH /courts/1` đổi `close_time` thành `22:00:00` | 400 `CANNOT_UPDATE_COURT_SCHEDULE_ACTIVE_BOOKINGS`<br>`close_time` sân 1 vẫn 23:00, `court_slots` không đổi |
 | SAN-08 | Đổi giờ khi không có lịch | QĐ3 | Sân 2 không có đơn đặt cọc nào. Chủ sân A đã đăng nhập | `PATCH /courts/2` đổi `close_time` thành `22:00:00` | 200<br>`close_time` sân 2 là 22:00<br>`court_slots` khung 22:00 đến 23:00 của sân 2 chuyển `is_active = false`, các khung từ 06:00 đến 22:00 vẫn `true` |
+| SAN-09 | Giờ hủy đơn khi ngưng sân | | Có sân test đang hoạt động, có đơn `PENDING_DEPOSIT` và không có đơn `DEPOSITED` trong tương lai | Chủ sân gọi `PATCH /courts/{id}` với `is_active = false`, rồi gọi `GET /bookings/{id}` cho đơn bị hủy | Đơn `CANCELLED`. `cancelled_at` và `released_at` trong CSDL cùng lưu giờ Việt Nam tại thời điểm tạm ngưng. API trả `cancelled_at` tương ứng theo UTC |
 
 ## 6. Kịch bản đặt sân, đặt cọc và ví - Epic 3, Epic 5 (SCB-176)
 
@@ -241,6 +277,7 @@ Mỗi ca đặt một khung giờ riêng để các ca không đặt trùng nhau
 | DAT-02 | Hết hạn giữ chỗ | QĐ3, QĐ7 | Khách A đã đăng nhập. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 2, ngày T, 06:00 đến 07:00<br>2. Sửa DB: `hold_expires_at = NOW() - INTERVAL 1 MINUTE`<br>3. Admin gọi 3.7<br>4. Gọi 3.1 sân 2 ngày T | Bước 3: đơn chuyển `CANCELLED`<br>Bước 4: khung 06:00 là `AVAILABLE`<br>Ví A không đổi, không có giao dịch ví |
 | DAT-04 | Đặt khung giờ đã qua | QĐ3 | Khách A đã đăng nhập | Gọi 3.3 đặt sân 1, ngày hôm qua, 10:00 đến 11:00 | 400 `INVALID_BOOKING_TIME`. Không tạo đơn |
 | DAT-06 | Chưa đăng nhập | QĐ7 | Không gửi `Authorization` | Gọi 3.3 đặt sân 1, ngày T, 11:00 đến 12:00 | 401 `AUTH_UNAUTHORIZED`. Không tạo đơn |
+| DAT-09 | Xem lưới giờ sau khi kết toán | QĐ3 | Đơn nhiều khung đã chuyển `COMPLETED` và còn khung chưa đến giờ kết thúc | Gọi 3.1 với sân và ngày chơi của đơn | Khung chưa kết thúc và chưa nhả vẫn `BOOKED`. Khung đã kết thúc là `UNAVAILABLE` |
 | COC-01 | Cọc đơn hợp lệ | QĐ4, QĐ6 | Khách A ví 500.000đ, ví hệ thống 100.000đ | 1. Khách A gọi 3.3 đặt sân 1, ngày T, 18:00 đến 19:00<br>2. Gọi 3.4 với đơn vừa tạo<br>3. Gọi 5.2 | Bước 1: `total_amount` 130.000đ, cọc 39.000đ<br>Bước 2: `DEPOSITED`, `deposit_amount_paid` 39.000đ, `remaining_amount_due_at_court` 91.000đ, `wallet_balance_remaining` 461.000đ. Ví hệ thống 139.000đ<br>Bước 3: có 1 giao dịch `DEPOSIT` 39.000đ, `balance_after` 461.000đ |
 | COC-02 | Số dư đúng bằng tiền cọc | QĐ6 | Khách mới, Admin cấp 39.000đ | 1. Gọi 3.3 đặt sân 2, ngày T, 18:00 đến 19:00<br>2. Gọi 3.4 | Bước 2: `DEPOSITED`, ví còn 0đ |
 | COC-03 | Số dư thiếu 1đ | QĐ4, QĐ6 | Khách mới, Admin cấp 38.999đ | 1. Gọi 3.3 đặt sân 2, ngày T, 19:00 đến 20:00<br>2. Gọi 3.4 | Bước 2: 402 `WALLET_INSUFFICIENT_BALANCE`<br>Đơn vẫn `PENDING_DEPOSIT`, ví vẫn 38.999đ, không có giao dịch `DEPOSIT` |
@@ -327,3 +364,73 @@ Mã lỗi 403 của 3.6 và 6.5 chưa có trong spec, tạm ghi `AUTH_FORBIDDEN`
 | GHEP-09 | Hủy đơn thì đóng bài | QĐ5 | Khách mới, Khách B | 1. Khách mới gọi 3.3 đặt sân 1, ngày U, 16:00 đến 17:00, 3.4, rồi 6.2<br>2. Khách B gọi 6.3<br>3. Khách mới gọi 4.2<br>4. Gọi 6.1 với `status` `CANCELLED` | Bước 4: có bài, `status` `CANCELLED`<br>Đơn ứng tuyển của Khách B chuyển `REJECTED` |
 
 Khung giờ đã dùng ngày U: sân 1 từ 06:00 đến 22:00, sân 2 từ 10:00 đến 23:00, sân 3 từ 08:00 đến 09:00.
+
+## 8. Kịch bản Admin, đánh giá sân và ảnh (SCB-321)
+
+Mục này ghi đủ dữ liệu, các bước và số tiền cho nhóm ADM, REV, UP theo hợp đồng SCB-277. Khuôn giống mục 6, 7.
+
+Endpoint, ngoài các endpoint ở mục 6, 7:
+
+| Mục | Endpoint | Việc |
+| --- | --- | --- |
+| 1.3 | `GET /auth/me` | Hồ sơ, có `avatar_url` |
+| 2.1 | `GET /facilities` | List cơ sở, có `avg_rating`, `review_count` |
+| 2.2 | `GET /facilities/{id}` | Chi tiết cơ sở, có `avg_rating`, `review_count`, `photos` |
+| 2.6 | `GET /courts/{id}` | Chi tiết sân, có `photos` |
+| 2.14 | `GET /facilities/{id}/reviews` | Danh sách đánh giá của cơ sở, mới nhất trước |
+| 3.8 | `POST /bookings/{id}/review` | Chủ đơn đánh giá đơn `COMPLETED` |
+| 5.3 | `POST /admin/wallet-topups` | Luật mới: chỉ cấp cho `customer`, `owner`, từ 1 đến 50.000.000đ mỗi lần |
+| 5.5 | `GET /admin/transactions` | Admin xem mọi giao dịch, lọc `user_id`, `type`, `from_date`, `to_date` |
+| 5.6 | `GET /admin/dashboard` | Số liệu tổng quan |
+| 7.1 | `PUT /users/me/avatar` | Tải hoặc thay ảnh đại diện |
+| 7.2 | `POST /facilities/{id}/photos` | Thêm ảnh cơ sở, tối đa 10 |
+| 7.3 | `DELETE /facilities/{id}/photos/{photo_id}` | Xóa ảnh cơ sở |
+| 7.4 | `POST /courts/{id}/photos` | Thêm ảnh sân con, tối đa 5 |
+| 7.5 | `DELETE /courts/{id}/photos/{photo_id}` | Xóa ảnh sân con |
+
+Dữ liệu chung như mục 6, 7, thêm:
+
+| Dữ liệu | Giá trị |
+| --- | --- |
+| Ngày V | Thứ Ba sau ngày U (T + 14 ngày). Mục 8 chỉ đặt ngày V nên không trùng khung giờ của mục 6, 7 |
+| Giá ngày V | Sân 1, sân 2 khung trước 17:00: 100.000đ, cọc 30.000đ. Sân 4 khung trước 17:00: 200.000đ, cọc 60.000đ |
+| Khách C, Khách D | `customer.c@scb.vn` (id 7), `customer.d@scb.vn` (id 8) từ seed S4. Đơn 3 của C `DEPOSITED`, đơn 4 của D `COMPLETED`, đơn 5 của D `CANCELLED`, cả ba ở sân 2. Seed S5 thêm đơn 6 của C `COMPLETED` ở sân 2 |
+| Seed S5 | Đơn 4 đã có đánh giá 5 sao, đơn 6 chưa có. Cơ sở 1 có 2 ảnh, sân 1 và sân 2 mỗi sân 1 ảnh. Cơ sở 2, sân 4, sân 5 chưa có đánh giá và ảnh |
+| Chủ sân cơ sở 2 | `owner2@scb.vn` (id 4), quản lý cơ sở 2 gồm sân 4, sân 5 |
+| Khách mới, chủ sân mới | Đăng ký trong ca bằng 1.1 (OTP `123456`), email theo mã ca (ví dụ `adm01.<ngẫu nhiên>@scb.vn`), ví 0đ. Chủ sân mới gửi `role` `owner`. Postman cũng đăng ký tài khoản mới như pytest |
+| Đổi giờ chơi | Như mục 7. Ca cần kết toán (4.3) thì giả lập giờ hiện tại, chỉ chạy bằng pytest |
+| R2 | pytest thay client R2 bằng bản giả giữ object trong bộ nhớ, không gọi R2 thật. Postman nhóm UP cần backend có cấu hình R2 thật (`R2_*` trong `backend/.env`) |
+
+pytest tự tạo các tệp ảnh lúc chạy. Postman dùng `anh.png`, `gia.png` trong `docs/postman-export/files/`:
+
+| Tệp | Nội dung |
+| --- | --- |
+| `anh.png`, `anh.jpg`, `anh.webp` | Ảnh PNG, JPEG, WebP hợp lệ 1×1 |
+| `anh.gif` | Ảnh GIF hợp lệ 1×1, loại không hỗ trợ |
+| `gia.png` | Tệp văn bản đổi đuôi `.png`, gửi `Content-Type: image/png` |
+| `vua.jpg` | JPEG hợp lệ, đúng 5.242.880 byte |
+| `lon.jpg` | JPEG hợp lệ, 5.242.881 byte |
+
+| Mã | Story | QĐ | Điều kiện trước | Các bước | Kết quả mong đợi |
+| --- | --- | --- | --- | --- | --- |
+| ADM-01 | Cấp tiền cho khách | QĐ6 | Khách mới, Admin đã đăng nhập | 1. Admin gọi 5.3 với `user_id` của khách mới, `amount` 200.000<br>2. Khách mới gọi 5.1<br>3. Admin gọi 5.5 với `user_id` của khách mới | Bước 1: 200, `granted_amount` 200.000đ, `new_balance` 200.000đ<br>Bước 2: `balance` 200.000đ<br>Bước 3: 1 dòng `TOPUP`, `amount` 200.000đ, `balance_after` 200.000đ, `created_by` 2, `related_booking_id` null |
+| ADM-02 | Cấp cho chủ sân mức tối đa | QĐ6 | Chủ sân mới | 1. Admin gọi 5.3 với `user_id` của chủ sân mới, `amount` 50.000.000<br>2. Chủ sân mới gọi 5.1 | Bước 1: 200, `new_balance` 50.000.000đ<br>Bước 2: `balance` 50.000.000đ |
+| ADM-03 | Cấp cho admin hoặc tài khoản hệ thống | QĐ6 | Admin đã đăng nhập. Ghi lại `meta.total` của 5.5 `type=TOPUP` và `held_deposit_amount` của 5.6 | 1. Admin gọi 5.3 với `user_id` 2 (chính admin), `amount` 200.000<br>2. Admin gọi 5.3 với `user_id` 1 (tài khoản hệ thống), `amount` 200.000<br>3. Gọi lại 5.5 `type=TOPUP` và 5.6 | Bước 1, 2: 422 `TOPUP_TARGET_INVALID`<br>Bước 3: `meta.total` và `held_deposit_amount` không đổi. 5.5 với `user_id` 2 trả `data: []` |
+| ADM-04 | Cấp vượt mức tối đa | QĐ6 | Khách mới | 1. Admin gọi 5.3 với `amount` 50.000.001<br>2. Khách mới gọi 5.1 | Bước 1: 422 `TOPUP_AMOUNT_TOO_LARGE`<br>Bước 2: `balance` 0đ. 5.5 với `user_id` của khách mới trả `data: []` |
+| ADM-05 | Admin xem giao dịch | QĐ6 | Khách mới, Admin cấp 100.000đ bằng 5.3 | 1. Khách mới gọi 3.3 đặt sân 1, ngày V, 06:00 đến 07:00, rồi 3.4<br>2. Admin gọi 5.5 với `user_id` của khách mới<br>3. Gọi như bước 2, thêm `type=TOPUP`<br>4. Gọi như bước 2, thêm `from_date` và `to_date` là hôm nay (giờ VN)<br>5. Gọi như bước 2, thêm `from_date` và `to_date` là hôm qua<br>6. Gọi 5.5 với `from_date` là hôm nay, `to_date` là hôm qua<br>7. Gọi 5.5 với `user_id` của khách mới, `limit` 1, `page` 1 rồi `page` 2 | Bước 2: 2 dòng, mới nhất trước. Dòng 1 `DEPOSIT` 30.000đ, `balance_after` 70.000đ, `related_booking_id` là đơn bước 1, `created_by` null. Dòng 2 `TOPUP` 100.000đ, `balance_after` 100.000đ, `created_by` 2<br>Bước 3: chỉ còn dòng `TOPUP`<br>Bước 4: đủ 2 dòng<br>Bước 5: 200, `data: []`, `meta.total` 0, `meta.total_pages` 0<br>Bước 6: 400 `INVALID_REQUEST`<br>Bước 7: trang 1 chỉ có dòng `DEPOSIT`, trang 2 chỉ có dòng `TOPUP`, hai `id` khác nhau. Cả hai trang `meta.total` 2, `meta.total_pages` 2 |
+| ADM-06 | Vai trò khác xem giao dịch, dashboard | QĐ7 | Khách A, Chủ sân cơ sở 1 đã đăng nhập | 1. Khách A gọi 5.5 và 5.6<br>2. Chủ sân cơ sở 1 gọi 5.5 và 5.6<br>3. Gọi 5.6 không gửi `Authorization` | Bước 1, 2: 403 `AUTH_FORBIDDEN`<br>Bước 3: 401 `AUTH_UNAUTHORIZED` |
+| ADM-07 | Dashboard | QĐ6 | Admin đã đăng nhập | 1. Admin gọi 5.6, ghi lại số liệu<br>2. Đăng ký khách mới, Admin cấp 100.000đ bằng 5.3<br>3. Admin gọi 5.6<br>4. Khách mới gọi 3.3 đặt sân 1, ngày V, 07:00 đến 08:00, rồi 3.4<br>5. Admin gọi 5.6 | Bước 1: 200. `daily_transactions` có 7 ngày, `date` tăng dần, ngày cuối là hôm nay (giờ VN). `bookings_by_status` đủ 4 trạng thái. `users_by_role.admin` 1<br>Bước 3 so với bước 1: `users_by_role.customer` tăng 1, `total_topup_amount` tăng 100.000đ, ngày hôm nay `transaction_count` tăng 1 và `total_amount` tăng 100.000đ, `held_deposit_amount` không đổi<br>Bước 5 so với bước 3: `held_deposit_amount` tăng 30.000đ, `bookings_by_status.DEPOSITED` tăng 1, ngày hôm nay `transaction_count` tăng 1 và `total_amount` tăng 30.000đ, `total_topup_amount` không đổi |
+| REV-01 | Chủ đơn đánh giá đơn đã hoàn tất | | Khách C đã đăng nhập. Đơn seed 6 (S5) của Khách C `COMPLETED`, chưa có đánh giá | 1. Gọi 3.8 với đơn 6, `rating` 5, `comment` "Sân sạch, ánh sáng tốt."<br>2. Gọi 3.6 với đơn 6<br>3. Gọi 2.14 với cơ sở 1 | Bước 1: 201, `booking_id` 6, `rating` 5, có `created_at`<br>Bước 2: `review.rating` 5, `review.comment` như bước 1<br>Bước 3: có đánh giá bước 1, `reviewer_name` "Vũ Khách C" |
+| REV-02 | Đánh giá đơn chưa hoàn tất | | Khách C, Khách D đã đăng nhập | 1. Khách C gọi 3.8 với đơn seed 3 (`DEPOSITED`), `rating` 4<br>2. Khách D gọi 3.8 với đơn seed 5 (`CANCELLED`), `rating` 4 | Cả hai: 400 `BOOKING_NOT_COMPLETED`. 3.6 của hai đơn trả `review` null |
+| REV-03 | Đánh giá lần 2 | | Khách mới, Admin cấp 100.000đ. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 2, ngày V, 06:00 đến 07:00, rồi 3.4<br>2. Giả lập giờ hiện tại = `start_at` + 1 giờ, chủ sân cơ sở 1 gọi 4.3<br>3. Gọi 3.8 với `rating` 4<br>4. Gọi 3.8 lần nữa với `rating` 1 | Bước 3: 201<br>Bước 4: 409 `REVIEW_ALREADY_EXISTS`<br>3.6 vẫn trả `review.rating` 4 |
+| REV-04 | `rating` sai | | Khách mới, Admin cấp 100.000đ. Chỉ chạy bằng pytest | 1. Gọi 3.3 đặt sân 2, ngày V, 07:00 đến 08:00, rồi 3.4<br>2. Giả lập giờ hiện tại = `start_at` + 1 giờ, chủ sân cơ sở 1 gọi 4.3<br>3. Gọi 3.8 lần lượt với `rating` 0, 6, 4.5, 5.0, "5", true, null<br>4. Gọi 3.8 không có `rating`<br>5. Gọi 3.6 | Bước 3: cả bảy 422 `RATING_INVALID`<br>Bước 4: 422 `VALIDATION_ERROR`<br>Bước 5: `review` null |
+| REV-05 | Điểm trung bình của cơ sở | | Chưa ca nào đánh giá cơ sở 2. Khách mới, Admin cấp 300.000đ. Chỉ chạy bằng pytest | 1. Gọi 2.2 cơ sở 2<br>2. Gọi 3.3 đặt sân 4, ngày V, 07:00 đến 08:00 (đơn a) và 08:00 đến 09:00 (đơn b), sân 5, ngày V, 07:00 đến 08:00 (đơn c) và 08:00 đến 09:00 (đơn d), mỗi đơn gọi 3.4<br>3. Giả lập giờ hiện tại = 10:00 ngày V, chủ sân cơ sở 2 gọi 4.3 cho cả 4 đơn<br>4. Gọi 3.8: đơn a `rating` 5, đơn b `rating` 4<br>5. Gọi 2.2 cơ sở 2<br>6. Gọi 3.8: đơn c `rating` 4, đơn d `rating` 4<br>7. Gọi 2.2 cơ sở 2, 2.1 và 2.14 cơ sở 2 | Bước 1: `avg_rating` null, `review_count` 0<br>Bước 2: mỗi đơn cọc 60.000đ (giá sân 5 như sân 4)<br>Bước 5: `avg_rating` 4.5, `review_count` 2<br>Bước 7: 2.2 có `avg_rating` 4.3 ((5 + 4 + 4 + 4) / 4 = 4,25, làm tròn lên), `review_count` 4. Cơ sở 2 trong 2.1 có cùng hai số này. 2.14 có 4 dòng, `meta.total` 4, thứ tự đơn d, đơn c, đơn b, đơn a |
+| REV-06 | Người không phải chủ đơn đánh giá | | Khách mới, Admin cấp 100.000đ. Khách C, chủ sân cơ sở 1, chủ sân cơ sở 2 đã đăng nhập. Chỉ chạy bằng pytest | 1. Khách mới gọi 3.3 đặt sân 2, ngày V, 08:00 đến 09:00, rồi 3.4<br>2. Giả lập giờ hiện tại = `start_at` + 1 giờ, chủ sân cơ sở 1 gọi 4.3<br>3. Khách C gọi 3.8 với đơn bước 1, `rating` 5<br>4. Chủ sân cơ sở 1 (chủ cơ sở của đơn) gọi 3.8 như bước 3<br>5. Chủ sân cơ sở 2 gọi 3.8 như bước 3<br>6. Khách mới gọi 3.6 với đơn bước 1 | Bước 3, 4, 5: 403 `AUTH_FORBIDDEN`<br>Bước 6: `review` null |
+| UP-01 | Ảnh đại diện | | Khách mới | 1. Gọi 1.3<br>2. Gọi 7.1 với `anh.png`<br>3. Gọi 1.3<br>4. Gọi 7.1 với `anh.webp` | Bước 1: `avatar_url` null<br>Bước 2: 200, `avatar_url` là URL HTTPS<br>Bước 3: `avatar_url` bằng URL bước 2<br>Bước 4: 200, URL khác bước 2. R2 giả lập không còn object của bước 2 |
+| UP-02 | Thêm, xóa ảnh cơ sở và sân con | | Chủ sân cơ sở 2 và chủ sân cơ sở 1 đã đăng nhập, cơ sở 2 chưa có ảnh | 1. Chủ sân cơ sở 2 gọi 7.2 cơ sở 2 với `anh.png`, rồi với `anh.jpg`<br>2. Gọi 2.2 cơ sở 2<br>3. Gọi 7.3 xóa ảnh `anh.png`, rồi 2.2<br>4. Gọi 7.3 xóa ảnh `anh.jpg`, rồi 2.2<br>5. Chủ sân cơ sở 1 gọi 7.4 sân 1 với `anh.jpg`, rồi 2.6 sân 1<br>6. Gọi 7.5 xóa ảnh bước 5, rồi 2.6 | Bước 1: cả hai 201, `facility_id` 2. Ảnh đầu `is_primary` true, `sort_order` 0. Ảnh sau `is_primary` false, `sort_order` 1<br>Bước 2: `photos` có hai ảnh bước 1 theo đúng thứ tự<br>Bước 3: 200, `photos` chỉ còn ảnh `anh.jpg`, nay `is_primary` true, `sort_order` vẫn 1. R2 giả lập không còn object ảnh đã xóa<br>Bước 4: 200, `photos` rỗng, R2 giả lập không còn object<br>Bước 5: 201, `court_id` 1, `photos` của 2.6 có ảnh mới (sân 1 đã có 1 ảnh seed S5)<br>Bước 6: 200, `photos` không còn ảnh đó, R2 giả lập không còn object |
+| UP-03 | Sai loại tệp | | Chủ sân cơ sở 1 đã đăng nhập, ghi lại số ảnh của cơ sở 1 bằng 2.2. Khách mới | 1. Chủ sân gọi 7.2 cơ sở 1 với `gia.png`<br>2. Chủ sân gọi 7.2 cơ sở 1 với `anh.gif`<br>3. Khách mới gọi 7.1 với `gia.png` | Cả ba: 415 `FILE_TYPE_INVALID`<br>Số ảnh cơ sở 1 không đổi, `avatar_url` của khách mới vẫn null, R2 giả lập không nhận object nào |
+| UP-04 | Quá dung lượng | | Chủ sân cơ sở 1 đã đăng nhập, sân 3 chưa có ảnh | 1. Gọi 7.4 sân 3 với `lon.jpg`<br>2. Gọi 7.4 sân 3 với `vua.jpg` | Bước 1: 413 `FILE_TOO_LARGE`, không lưu<br>Bước 2: 201. 2.6 sân 3 có đúng 1 ảnh |
+| UP-05 | Quá số ảnh | | Chủ sân cơ sở 2 đã đăng nhập, cơ sở 2 và sân 4 chưa có ảnh | 1. Gọi 7.2 cơ sở 2 với `anh.png` 10 lần<br>2. Gọi 7.2 lần thứ 11<br>3. Gọi 7.4 sân 4 với `anh.png` 5 lần<br>4. Gọi 7.4 lần thứ 6 | Bước 1, 3: mỗi lần 201<br>Bước 2: 409 `PHOTO_LIMIT_REACHED`, 2.2 cơ sở 2 có 10 ảnh<br>Bước 4: 409 `PHOTO_LIMIT_REACHED`, 2.6 sân 4 có 5 ảnh |
+| UP-06 | Chủ cơ sở khác | QĐ7 | Chủ sân cơ sở 1, chủ sân cơ sở 2, Khách A đã đăng nhập | 1. Chủ sân cơ sở 1 gọi 7.2 cơ sở 1 với `anh.png` (ảnh p1)<br>2. Chủ sân cơ sở 2 gọi 7.2 cơ sở 1, 7.4 sân 1 và 7.3 xóa ảnh p1<br>3. Khách A gọi 7.2 cơ sở 1<br>4. Chủ sân cơ sở 2 gọi 7.4 sân 5 với `anh.png` (ảnh p2). Chủ sân cơ sở 1 gọi 7.5 với sân 1 và `photo_id` của p2 | Bước 2, 3: 403 `AUTH_FORBIDDEN`. 2.2 cơ sở 1 vẫn có ảnh p1<br>Bước 4: 404 `RESOURCE_NOT_FOUND`. 2.6 sân 5 vẫn có ảnh p2 |
+
+Khung giờ đã dùng ngày V: sân 1 từ 06:00 đến 08:00, sân 2 từ 06:00 đến 08:00, sân 4 từ 07:00 đến 10:00.

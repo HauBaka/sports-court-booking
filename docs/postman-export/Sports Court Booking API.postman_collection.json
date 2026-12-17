@@ -1802,6 +1802,82 @@
               ]
             },
             {
+              "name": "2.7 Kiểm tra giờ hủy khi tạm ngưng sân - SAN-09",
+              "request": {
+                "description": "Dùng sân và đơn thử theo docs/postman.md. Sau khi tạm ngưng sân, đọc chi tiết đơn để đối chiếu cancelled_at với thời điểm PATCH.",
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{"key": "token", "value": "{{access_token}}", "type": "string"}]
+                },
+                "url": {
+                  "raw": "{{base_url}}/courts/{{san_09_court_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{san_09_court_id}}"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"is_active\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const required = ['san_09_court_id', 'san_09_booking_id', 'access_token'];",
+                      "if (required.some(key => !pm.variables.get(key))) pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('SAN-09: sân đã tạm ngưng', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().data.is_active).to.eql(false);",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "  const patchTime = Date.parse(pm.response.headers.get('Date'));",
+                      "  const baseUrl = pm.variables.get('base_url');",
+                      "  const bookingId = pm.variables.get('san_09_booking_id');",
+                      "  const ownerToken = pm.variables.get('access_token');",
+                      "  pm.sendRequest({",
+                      "    url: `${baseUrl}/bookings/${bookingId}`,",
+                      "    method: 'GET',",
+                      "    header: { Authorization: `Bearer ${ownerToken}` }",
+                      "  }, (err, response) => {",
+                      "    pm.test('SAN-09: cancelled_at là giờ UTC lúc tạm ngưng', () => {",
+                      "      pm.expect(err).to.not.exist;",
+                      "      pm.expect(response.code).to.eql(200);",
+                      "      const booking = response.json().data;",
+                      "      pm.expect(booking.court_id).to.eql(Number(pm.variables.get('san_09_court_id')));",
+                      "      pm.expect(booking.status).to.eql('CANCELLED');",
+                      "      pm.expect(booking.cancelled_at).to.match(/Z$/);",
+                      "      pm.expect(Date.parse(booking.cancelled_at)).to.be.within(patchTime - 30000, patchTime + 1000);",
+                      "    });",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "2.8 Cấu hình quy tắc giá theo thời điểm - SAN-04",
               "request": {
                 "method": "POST",
@@ -1984,7 +2060,7 @@
             {
               "name": "2.15 Cập nhật giá cơ sở theo khung giờ - GIA-11",
               "request": {
-                "description": "Cập nhật giá của một khung đang hoạt động trên sân thử và đối chiếu với lưới khung giờ.",
+                "description": "Lưu giá ban đầu của một khung trên sân thử, cập nhật giá, đối chiếu với lưới rồi khôi phục giá.",
                 "method": "PATCH",
                 "header": [{"key": "Content-Type", "value": "application/json"}],
                 "auth": {
@@ -2009,7 +2085,27 @@
                     "type": "text/javascript",
                     "exec": [
                       "const required = ['gia_11_court_id', 'gia_11_slot_id', 'access_token'];",
-                      "if (required.some(key => !pm.variables.get(key))) pm.execution.skipRequest();"
+                      "if (required.some(key => !pm.variables.get(key))) pm.execution.skipRequest();",
+                      "const baseUrl = pm.variables.get('base_url');",
+                      "const courtId = Number(pm.variables.get('gia_11_court_id'));",
+                      "const slotId = Number(pm.variables.get('gia_11_slot_id'));",
+                      "const todayVn = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);",
+                      "const gridUrl = `${baseUrl}/courts/${courtId}/slots?date=${todayVn}`;",
+                      "pm.variables.set('gia_11_grid_url', gridUrl);",
+                      "pm.sendRequest(gridUrl, (err, response) => {",
+                      "  let previousPrice;",
+                      "  pm.test('GIA-11: đọc được giá cơ sở ban đầu', () => {",
+                      "    pm.expect(err).to.not.exist;",
+                      "    pm.expect(response.code).to.eql(200);",
+                      "    const slot = response.json().data.slots.find(item => item.time_slot_id === slotId);",
+                      "    pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
+                      "    pm.expect(Number.isInteger(slot.base_price)).to.eql(true);",
+                      "    pm.expect(slot.base_price).to.be.within(0, 10000000);",
+                      "    previousPrice = slot.base_price;",
+                      "  });",
+                      "  if (previousPrice === undefined) pm.execution.skipRequest();",
+                      "  pm.variables.set('gia_11_previous_price', previousPrice);",
+                      "});"
                     ]
                   }
                 },
@@ -2028,14 +2124,27 @@
                       "});",
                       "if (pm.response.code === 200) {",
                       "  const baseUrl = pm.variables.get('base_url');",
-                      "  const todayVn = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);",
-                      "  pm.sendRequest(`${baseUrl}/courts/${courtId}/slots?date=${todayVn}`, (err, response) => {",
+                      "  const ownerToken = pm.variables.get('access_token');",
+                      "  const restore = [{time_slot_id: slotId, base_price: Number(pm.variables.get('gia_11_previous_price'))}];",
+                      "  pm.sendRequest(pm.variables.get('gia_11_grid_url'), (err, response) => {",
                       "    pm.test('GIA-11: lưới khung giờ trả giá mới', () => {",
                       "      pm.expect(err).to.not.exist;",
                       "      pm.expect(response.code).to.eql(200);",
                       "      const slot = response.json().data.slots.find(item => item.time_slot_id === slotId);",
                       "      pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
                       "      pm.expect(slot.base_price).to.eql(140000);",
+                      "    });",
+                      "    pm.sendRequest({",
+                      "      url: `${baseUrl}/courts/${courtId}/slot-prices`,",
+                      "      method: 'PATCH',",
+                      "      header: {Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json'},",
+                      "      body: {mode: 'raw', raw: JSON.stringify(restore)}",
+                      "    }, (restoreError, restored) => {",
+                      "      pm.test('GIA-11: khôi phục giá cơ sở ban đầu', () => {",
+                      "        pm.expect(restoreError).to.not.exist;",
+                      "        pm.expect(restored.code).to.eql(200);",
+                      "        pm.expect(restored.json().data.slots).to.eql(restore);",
+                      "      });",
                       "    });",
                       "  });",
                       "}"
@@ -2323,6 +2432,54 @@
                       "pm.test(\"GIA-10: server bỏ qua số tiền client gửi, 130.000đ, cọc 39.000đ\", () => {",
                       "  pm.expect(d.total_amount).to.eql(130000);",
                       "  pm.expect(d.deposit_amount_required).to.eql(39000);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.1 Xem khung giờ của đơn đã kết toán - DAT-09",
+              "request": {
+                "description": "Kiểm tra một khung chưa kết thúc của đơn COMPLETED trên CSDL test. Điền dat_09_date, dat_09_court_id và dat_09_slot_id theo docs/postman.md.",
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{base_url}}/courts/{{dat_09_court_id}}/slots?date={{dat_09_date}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{dat_09_court_id}}", "slots"],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "{{dat_09_date}}"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.variables.get('dat_09_date')) pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('DAT-09: khung chưa kết thúc của đơn COMPLETED là BOOKED', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const slotId = Number(pm.variables.get('dat_09_slot_id'));",
+                      "  const slot = pm.response.json().data.slots.find(item => item.time_slot_id === slotId);",
+                      "  pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
+                      "  pm.expect(slot.status).to.eql('BOOKED');",
                       "});"
                     ]
                   }
@@ -3821,6 +3978,516 @@
                   ]
                 }
               }
+            },
+            {
+              "name": "3.3 Tạo đơn có dịch vụ giá lẻ - SCB-339",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/bookings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"court_id\": 1,\n  \"play_date\": \"{{date_t}}\",\n  \"time_slot_ids\": [\n    5\n  ],\n  \"services\": [\n    {\n      \"service_id\": {{scb_339_service_id}},\n      \"quantity\": 1\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_t\", fmt(T));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "// Chủ sân cơ sở 1 có dịch vụ 15.005đ (tạo nếu chưa có), tổng 100.000 + 15.005 = 115.005đ không chia hết cho 10",
+                      "const SVC_NAME = \"Nước giá lẻ SCB-339\";",
+                      "login(\"owner1@scb.vn\", ownerToken => call(\"GET\", \"/facilities/1/services\", null, null, r => {",
+                      "  const found = r.json().data.find(s => s.name === SVC_NAME && s.unit_price === 15005);",
+                      "  const useId = id => { pm.variables.set(\"scb_339_service_id\", id); login(\"customer.a@scb.vn\", t => pm.variables.set(\"case_token\", t)); };",
+                      "  if (found) return useId(found.id);",
+                      "  call(\"POST\", \"/facilities/1/services\", ownerToken, {name: SVC_NAME, unit_price: 15005, unit: \"chai\"}, r2 => useId(r2.json().data.id));",
+                      "}));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"SCB-339: 201, tổng 115.005đ, cọc 34.501đ (total * 30 DIV 100)\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  const d = pm.response.json().data;",
+                      "  pm.expect(d.total_amount).to.eql(115005);",
+                      "  pm.expect(d.deposit_amount_required).to.eql(34501);",
+                      "});",
+                      "// Hủy đơn vừa tạo để nhả khung 10:00, chạy lại request được",
+                      "if (pm.response.code === 201) pm.sendRequest({",
+                      "  url: pm.environment.get(\"base_url\") + \"/bookings/\" + pm.response.json().data.booking_id + \"/cancel\", method: \"POST\",",
+                      "  header: {\"Content-Type\": \"application/json\", Authorization: \"Bearer \" + pm.variables.get(\"case_token\")},",
+                      "  body: {mode: \"raw\", raw: JSON.stringify({cancel_reason: \"Dọn dữ liệu kịch bản SCB-339\"})},",
+                      "}, (e, r) => pm.test(\"Dọn dẹp: hủy đơn vừa tạo\", () => pm.expect(!e && r.code < 300, e ? String(e) : r.code + \" \" + r.text()).to.be.true));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.3 Tạo đơn với time_slot_ids trùng - SCB-339",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/bookings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"court_id\": 1,\n  \"play_date\": \"{{date_t}}\",\n  \"time_slot_ids\": [\n    5,\n    5\n  ],\n  \"services\": []\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_t\", fmt(T));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "login(\"customer.a@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"SCB-339: time_slot_ids trùng bị chặn 422 VALIDATION_ERROR, không phải 409\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.code).to.eql(\"VALIDATION_ERROR\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.2 Xem trước tính tiền với id trùng - SCB-339",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/bookings/calculate-price",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "calculate-price"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"court_id\": 1,\n  \"play_date\": \"{{date_t}}\",\n  \"time_slot_ids\": [\n    5\n  ],\n  \"services\": [\n    {\n      \"service_id\": 1,\n      \"quantity\": 1\n    },\n    {\n      \"service_id\": 1,\n      \"quantity\": 2\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_t\", fmt(T));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "login(\"customer.a@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"SCB-339: services trùng service_id bị chặn 422 VALIDATION_ERROR\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.code).to.eql(\"VALIDATION_ERROR\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "3.8 Tạo đánh giá cho đơn đã hoàn tất - REV-01",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"customer.c@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const d = pm.response.json().data;",
+                      "pm.test(\"REV-01: Khách C đánh giá đơn 6 (COMPLETED) 5 điểm\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  pm.expect(d.booking_id).to.eql(6);",
+                      "  pm.expect(d.rating).to.eql(5);",
+                      "});",
+                      "req(\"GET\", \"/bookings/6\", pm.variables.get(\"case_token\"), null, r => {",
+                      "  pm.test(\"REV-01: chi tiết đơn có review\", () => {",
+                      "    pm.expect(r.json().data.review.rating).to.eql(5);",
+                      "    pm.expect(r.json().data.review.comment).to.eql(\"Sân sạch, ánh sáng tốt.\");",
+                      "  });",
+                      "});",
+                      "req(\"GET\", \"/facilities/1/reviews?limit=100\", null, null, r => {",
+                      "  pm.test(\"REV-01: danh sách đánh giá cơ sở 1 có tên Khách C\", () => {",
+                      "    const mine = r.json().data.find(x => x.id === d.id);",
+                      "    pm.expect(mine.reviewer_name).to.eql(\"Vũ Khách C\");",
+                      "  });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/bookings/6/review",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "6",
+                    "review"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Sân sạch, ánh sáng tốt.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "3.8 Tạo đánh giá cho đơn đã hoàn tất - REV-02",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"customer.c@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  login(\"customer.d@scb.vn\", d => pm.variables.set(\"token_d\", d));",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const notCompleted = (label, r) => pm.test(label, () => {",
+                      "  pm.expect(r.code).to.eql(400);",
+                      "  pm.expect(r.json().error.code).to.eql(\"BOOKING_NOT_COMPLETED\");",
+                      "});",
+                      "notCompleted(\"REV-02: đơn 3 (DEPOSITED) bị từ chối\", pm.response);",
+                      "req(\"POST\", \"/bookings/5/review\", pm.variables.get(\"token_d\"), {rating: 4}, r => notCompleted(\"REV-02: đơn 5 (CANCELLED) bị từ chối\", r));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/bookings/3/review",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "bookings",
+                    "3",
+                    "review"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rating\": 4\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
             }
           ],
           "description": "Request theo mã kịch bản trong docs/test-scenarios.md, dùng để thử tay"
@@ -4987,6 +5654,838 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "5.3 Admin nạp tiền trải nghiệm vào ví người dùng - ADM-01",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"admin@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  register(\"adm01\", \"customer\", (email, id) => pm.variables.set(\"case_user_id\", id));",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const d = pm.response.json().data;",
+                      "pm.test(\"ADM-01: cấp 200.000đ cho khách mới, số dư 200.000đ\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(d.granted_amount).to.eql(200000);",
+                      "  pm.expect(d.new_balance).to.eql(200000);",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?user_id=\" + pm.variables.get(\"case_user_id\"), pm.variables.get(\"case_token\"), null, r => {",
+                      "  const rows = r.json().data;",
+                      "  pm.test(\"ADM-01: 5.5 có 1 TOPUP 200.000đ, created_by là admin\", () => {",
+                      "    pm.expect(rows).to.have.length(1);",
+                      "    pm.expect(rows[0].type).to.eql(\"TOPUP\");",
+                      "    pm.expect(rows[0].balance_after).to.eql(200000);",
+                      "    pm.expect(rows[0].created_by).to.eql(2);",
+                      "    pm.expect(rows[0].related_booking_id).to.be.null;",
+                      "  });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/wallet-topups",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "wallet-topups"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": {{case_user_id}},\n  \"amount\": 200000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "5.3 Admin nạp tiền trải nghiệm vào ví người dùng - ADM-02",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"admin@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  register(\"adm02\", \"owner\", (email, id) => pm.variables.set(\"case_user_id\", id));",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"ADM-02: chủ sân nhận đúng mức tối đa 50.000.000đ\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().data.new_balance).to.eql(50000000);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/wallet-topups",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "wallet-topups"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": {{case_user_id}},\n  \"amount\": 50000000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "5.3 Admin nạp tiền trải nghiệm vào ví người dùng - ADM-03",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"admin@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "pm.test(\"ADM-03: cấp cho chính admin bị từ chối TOPUP_TARGET_INVALID\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.code).to.eql(\"TOPUP_TARGET_INVALID\");",
+                      "});",
+                      "req(\"POST\", \"/admin/wallet-topups\", pm.variables.get(\"case_token\"), {user_id: 1, amount: 200000}, r => {",
+                      "  pm.test(\"ADM-03: cấp cho tài khoản hệ thống bị từ chối\", () => {",
+                      "    pm.expect(r.code).to.eql(422);",
+                      "    pm.expect(r.json().error.code).to.eql(\"TOPUP_TARGET_INVALID\");",
+                      "  });",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?user_id=2\", pm.variables.get(\"case_token\"), null, r => {",
+                      "  pm.test(\"ADM-03: admin không có giao dịch nào\", () => pm.expect(r.json().data).to.eql([]));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/wallet-topups",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "wallet-topups"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": 2,\n  \"amount\": 200000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "5.3 Admin nạp tiền trải nghiệm vào ví người dùng - ADM-04",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"admin@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  register(\"adm04\", \"customer\", (email, id) => pm.variables.set(\"case_user_id\", id));",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "pm.test(\"ADM-04: cấp 50.000.001đ bị từ chối TOPUP_AMOUNT_TOO_LARGE\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  pm.expect(pm.response.json().error.code).to.eql(\"TOPUP_AMOUNT_TOO_LARGE\");",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?user_id=\" + pm.variables.get(\"case_user_id\"), pm.variables.get(\"case_token\"), null, r => {",
+                      "  pm.test(\"ADM-04: khách không có giao dịch nào\", () => pm.expect(r.json().data).to.eql([]));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/wallet-topups",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "wallet-topups"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": {{case_user_id}},\n  \"amount\": 50000001\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "name": "5.5 Admin tra cứu toàn bộ giao dịch ví - ADM-05",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"admin@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  register(\"adm05\", \"customer\", (email, id) => {",
+                      "    pm.variables.set(\"case_user_id\", id);",
+                      "    topup(t, id, 100000, () => login(email, ct => bookPaid(ct, 1, 6, bid => pm.variables.set(\"booking_id\", bid))));",
+                      "  });",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const rows = pm.response.json().data;",
+                      "const uid = pm.variables.get(\"case_user_id\"), token = pm.variables.get(\"case_token\");",
+                      "const today = pm.variables.get(\"date_today\"), yesterday = pm.variables.get(\"date_yesterday\");",
+                      "pm.test(\"ADM-05: DEPOSIT 30.000đ rồi TOPUP 100.000đ, mới nhất trước\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(rows.map(r => r.type)).to.eql([\"DEPOSIT\", \"TOPUP\"]);",
+                      "  pm.expect(rows[0].amount).to.eql(30000);",
+                      "  pm.expect(rows[0].balance_after).to.eql(70000);",
+                      "  pm.expect(rows[0].related_booking_id).to.eql(Number(pm.variables.get(\"booking_id\")));",
+                      "  pm.expect(rows[0].created_by).to.be.null;",
+                      "  pm.expect(rows[1].balance_after).to.eql(100000);",
+                      "  pm.expect(rows[1].created_by).to.eql(2);",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?user_id=\" + uid + \"&type=TOPUP\", token, null, r => {",
+                      "  pm.test(\"ADM-05: lọc type=TOPUP còn 1 dòng\", () => pm.expect(r.json().data.map(x => x.type)).to.eql([\"TOPUP\"]));",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?user_id=\" + uid + \"&from_date=\" + today + \"&to_date=\" + today, token, null, r => {",
+                      "  pm.test(\"ADM-05: lọc hôm nay đủ 2 dòng\", () => pm.expect(r.json().data).to.have.length(2));",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?user_id=\" + uid + \"&from_date=\" + yesterday + \"&to_date=\" + yesterday, token, null, r => {",
+                      "  pm.test(\"ADM-05: lọc hôm qua trả rỗng\", () => {",
+                      "    pm.expect(r.json().data).to.eql([]);",
+                      "    pm.expect(r.json().meta.total).to.eql(0);",
+                      "    pm.expect(r.json().meta.total_pages).to.eql(0);",
+                      "  });",
+                      "});",
+                      "req(\"GET\", \"/admin/transactions?from_date=\" + today + \"&to_date=\" + yesterday, token, null, r => {",
+                      "  pm.test(\"ADM-05: from_date sau to_date trả 400 INVALID_REQUEST\", () => {",
+                      "    pm.expect(r.code).to.eql(400);",
+                      "    pm.expect(r.json().error.code).to.eql(\"INVALID_REQUEST\");",
+                      "  });",
+                      "});",
+                      "const page = (n, cb) => req(\"GET\", \"/admin/transactions?user_id=\" + uid + \"&limit=1&page=\" + n, token, null, cb);",
+                      "page(1, r1 => page(2, r2 => {",
+                      "  pm.test(\"ADM-05: limit=1 trang 1 là DEPOSIT, trang 2 là TOPUP, không trùng giao dịch\", () => {",
+                      "    pm.expect(r1.json().data.map(x => x.type)).to.eql([\"DEPOSIT\"]);",
+                      "    pm.expect(r2.json().data.map(x => x.type)).to.eql([\"TOPUP\"]);",
+                      "    pm.expect(r1.json().data[0].id).to.not.eql(r2.json().data[0].id);",
+                      "  });",
+                      "  pm.test(\"ADM-05: meta.total 2 và meta.total_pages 2 ở cả hai trang\", () => {",
+                      "    [r1, r2].forEach(r => { pm.expect(r.json().meta.total).to.eql(2); pm.expect(r.json().meta.total_pages).to.eql(2); });",
+                      "  });",
+                      "}));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/admin/transactions?user_id={{case_user_id}}&limit=100",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "user_id",
+                      "value": "{{case_user_id}}"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "100"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "5.6 Admin xem dashboard - ADM-06",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"customer.a@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  login(\"owner1@scb.vn\", o => pm.variables.set(\"owner_token\", o));",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const forbidden = (label, r) => pm.test(label, () => {",
+                      "  pm.expect(r.code).to.eql(403);",
+                      "  pm.expect(r.json().error.code).to.eql(\"AUTH_FORBIDDEN\");",
+                      "});",
+                      "forbidden(\"ADM-06: khách gọi 5.6 bị 403\", pm.response);",
+                      "req(\"GET\", \"/admin/transactions\", pm.variables.get(\"case_token\"), null, r => forbidden(\"ADM-06: khách gọi 5.5 bị 403\", r));",
+                      "req(\"GET\", \"/admin/transactions\", pm.variables.get(\"owner_token\"), null, r => forbidden(\"ADM-06: chủ sân gọi 5.5 bị 403\", r));",
+                      "req(\"GET\", \"/admin/dashboard\", pm.variables.get(\"owner_token\"), null, r => forbidden(\"ADM-06: chủ sân gọi 5.6 bị 403\", r));",
+                      "req(\"GET\", \"/admin/dashboard\", null, null, r => pm.test(\"ADM-06: không đăng nhập bị 401\", () => {",
+                      "  pm.expect(r.code).to.eql(401);",
+                      "  pm.expect(r.json().error.code).to.eql(\"AUTH_UNAUTHORIZED\");",
+                      "}));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/admin/dashboard",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "dashboard"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "5.6 Admin xem dashboard - ADM-07",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"admin@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  call(\"GET\", \"/admin/dashboard\", t, null, r => {",
+                      "    pm.variables.set(\"dashboard_before\", JSON.stringify(r.json().data));",
+                      "    register(\"adm07\", \"customer\", (email, id) => topup(t, id, 100000, () => {}));",
+                      "  });",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const before = JSON.parse(pm.variables.get(\"dashboard_before\"));",
+                      "const d = pm.response.json().data;",
+                      "const today = pm.variables.get(\"date_today\");",
+                      "const day = x => x.daily_transactions.find(r => r.date === today);",
+                      "pm.test(\"ADM-07: 7 ngày tăng dần, ngày cuối là hôm nay, đủ 4 trạng thái đơn\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const dates = d.daily_transactions.map(r => r.date);",
+                      "  pm.expect(dates).to.have.length(7);",
+                      "  pm.expect(dates).to.eql([...dates].sort());",
+                      "  pm.expect(dates[6]).to.eql(today);",
+                      "  pm.expect(Object.keys(d.bookings_by_status).sort()).to.eql([\"CANCELLED\", \"COMPLETED\", \"DEPOSITED\", \"PENDING_DEPOSIT\"]);",
+                      "  pm.expect(d.users_by_role.admin).to.eql(1);",
+                      "});",
+                      "pm.test(\"ADM-07: thêm 1 khách, cấp 100.000đ thì các chỉ số tăng đúng\", () => {",
+                      "  pm.expect(d.users_by_role.customer).to.eql(before.users_by_role.customer + 1);",
+                      "  pm.expect(d.total_topup_amount).to.eql(before.total_topup_amount + 100000);",
+                      "  pm.expect(day(d).transaction_count).to.eql(day(before).transaction_count + 1);",
+                      "  pm.expect(day(d).total_amount).to.eql(day(before).total_amount + 100000);",
+                      "  pm.expect(d.held_deposit_amount).to.eql(before.held_deposit_amount);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/admin/dashboard",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "dashboard"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
             }
           ],
           "description": "Request theo mã kịch bản trong docs/test-scenarios.md, dùng để thử tay"
@@ -6069,6 +7568,455 @@
         }
       ],
       "description": "Tìm đồng đội"
+    },
+    {
+      "name": "Epic 7 - Photos",
+      "item": [
+        {
+          "name": "Test",
+          "item": [
+            {
+              "name": "7.1 Tải lên hoặc thay ảnh đại diện - UP-01",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "register(\"up01\", \"customer\", email => login(email, t => pm.variables.set(\"case_token\", t)));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const url = pm.response.json().data.avatar_url;",
+                      "pm.test(\"UP-01: lưu ảnh đại diện, trả URL HTTPS\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(url).to.match(/^https:\\/\\//);",
+                      "});",
+                      "req(\"GET\", \"/auth/me\", pm.variables.get(\"case_token\"), null, r => {",
+                      "  pm.test(\"UP-01: 1.3 trả đúng URL vừa lưu\", () => pm.expect(r.json().data.avatar_url).to.eql(url));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/users/me/avatar",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "users",
+                    "me",
+                    "avatar"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": "files/anh.png"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "7.2 Thêm ảnh cơ sở - UP-02",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "const photo = pm.response.json().data, token = pm.variables.get(\"case_token\");",
+                      "const ids = r => r.json().data.photos.map(p => p.id);",
+                      "pm.test(\"UP-02: thêm ảnh cơ sở 1\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  pm.expect(photo.facility_id).to.eql(1);",
+                      "});",
+                      "req(\"GET\", \"/facilities/1\", null, null, r => {",
+                      "  pm.test(\"UP-02: 2.2 có ảnh vừa thêm\", () => pm.expect(ids(r)).to.include(photo.id));",
+                      "  req(\"DELETE\", \"/facilities/1/photos/\" + photo.id, token, null, del => {",
+                      "    pm.test(\"UP-02: xóa ảnh trả 200\", () => pm.expect(del.code).to.eql(200));",
+                      "    req(\"GET\", \"/facilities/1\", null, null, after => {",
+                      "      pm.test(\"UP-02: 2.2 không còn ảnh đã xóa\", () => pm.expect(ids(after)).to.not.include(photo.id));",
+                      "    });",
+                      "  });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/facilities/1/photos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "facilities",
+                    "1",
+                    "photos"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": "files/anh.png"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "7.2 Thêm ảnh cơ sở - UP-03",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"owner1@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"UP-03: tệp văn bản đuôi .png bị từ chối FILE_TYPE_INVALID\", () => {",
+                      "  pm.response.to.have.status(415);",
+                      "  pm.expect(pm.response.json().error.code).to.eql(\"FILE_TYPE_INVALID\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/facilities/1/photos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "facilities",
+                    "1",
+                    "photos"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": "files/gia.png"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "7.2 Thêm ảnh cơ sở - UP-06",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Ca này ghi vào dữ liệu dùng chung (cấp tiền, tạo review, thêm hoặc xóa ảnh): chỉ chạy ở local, ở dev bỏ qua",
+                      "if (pm.environment.name !== \"local\") pm.execution.skipRequest();",
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const V = new Date(T); V.setUTCDate(V.getUTCDate() + 14); // ngày V, mục 8",
+                      "const YESTERDAY = vnNow(); YESTERDAY.setUTCDate(YESTERDAY.getUTCDate() - 1);",
+                      "pm.variables.set(\"date_v\", fmt(V));",
+                      "pm.variables.set(\"date_today\", fmt(vnNow()));",
+                      "pm.variables.set(\"date_yesterday\", fmt(YESTERDAY));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "const book = (token, court, hour, cb) => call(\"POST\", \"/bookings\", token,",
+                      "  {court_id: court, play_date: pm.variables.get(\"date_v\"), time_slot_ids: [slot(hour)], services: []}, r => cb(r.json().data.booking_id));",
+                      "const bookPaid = (token, court, hour, cb) => book(token, court, hour, id => call(\"POST\", \"/bookings/\" + id + \"/deposit\", token, null, () => cb(id)));",
+                      "// Tài khoản mới ví 0đ, email theo mã ca. Cần otp_code = 123456 (chỉ ở local)",
+                      "const register = (prefix, role, cb) => {",
+                      "  const email = prefix + \".\" + Math.random().toString(36).slice(2, 10) + \"@scb.vn\";",
+                      "  const phone = \"09\" + String(Math.floor(Math.random() * 1e8)).padStart(8, \"0\");",
+                      "  call(\"POST\", \"/auth/otp\", null, {email, purpose: \"REGISTER\"}, () =>",
+                      "    call(\"POST\", \"/auth/register\", null, {name: \"Nguyễn Văn A\", email, phone, role,",
+                      "      password: pm.environment.get(\"user_password\"), otp_code: pm.environment.get(\"otp_code\")},",
+                      "      r => cb(email, r.json().data.id)));",
+                      "};",
+                      "const topup = (adminToken, userId, amount, cb) => call(\"POST\", \"/admin/wallet-topups\", adminToken, {user_id: userId, amount}, cb);",
+                      "login(\"owner2@scb.vn\", t => {",
+                      "  pm.variables.set(\"case_token\", t);",
+                      "  call(\"GET\", \"/facilities/1\", null, null, r => pm.variables.set(\"photo_count\", r.json().data.photos.length));",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const req = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => { pm.test(\"Gọi \" + method + \" \" + path, () => pm.expect(e).to.be.null); if (!e) cb(r); });",
+                      "pm.test(\"UP-06: chủ cơ sở 2 thêm ảnh cơ sở 1 bị 403\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  pm.expect(pm.response.json().error.code).to.eql(\"AUTH_FORBIDDEN\");",
+                      "});",
+                      "req(\"GET\", \"/facilities/1\", null, null, r => {",
+                      "  pm.test(\"UP-06: số ảnh cơ sở 1 không đổi\", () => pm.expect(r.json().data.photos.length).to.eql(Number(pm.variables.get(\"photo_count\"))));",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/facilities/1/photos",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "facilities",
+                    "1",
+                    "photos"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": "files/anh.png"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "auth": {

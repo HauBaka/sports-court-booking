@@ -57,6 +57,31 @@ def test_owner_updates_only_selected_slot_prices(client):
         assert db.query(CourtSlot).filter_by(court_id=COURT_A, time_slot_id=3).one().is_active is False
 
 
+def test_expanding_court_hours_uses_price_of_nearest_existing_slot(client):
+    with TestingSessionLocal.begin() as db:
+        court = db.get(Court, COURT_A)
+        court.open_time = time(10)
+        court.close_time = time(12)
+        db.query(CourtSlot).filter_by(court_id=COURT_A, time_slot_id=3).delete()
+        db.add_all([
+            TimeSlot(id=5, start_time=time(8), end_time=time(9)),
+            TimeSlot(id=6, start_time=time(9), end_time=time(10)),
+        ])
+
+    headers = auth_header(OWNER_A_ID)
+    prices = [{"time_slot_id": 1, "base_price": 50_000}, {"time_slot_id": 2, "base_price": 130_000}]
+    assert client.patch(PRICE_PATH, json=prices, headers=headers).status_code == 200
+    updated = client.patch(f"/api/v1/courts/{COURT_A}", json={"open_time": "08:00:00", "close_time": "14:00:00"},
+                           headers=headers)
+    assert updated.status_code == 200, updated.json()
+
+    with TestingSessionLocal() as db:
+        slots = db.query(CourtSlot).filter_by(court_id=COURT_A, is_active=True)
+        assert {slot.time_slot_id: slot.base_price for slot in slots} == {
+            5: 50_000, 6: 50_000, 1: 50_000, 2: 130_000, 3: 130_000, 4: 130_000,
+        }
+
+
 @pytest.mark.parametrize(("user_id", "court_id", "expected"), [
     (None, COURT_A, 401), (CUSTOMER_ID, COURT_A, 403), (ADMIN_ID, COURT_A, 403),
     (OWNER_B_ID, COURT_A, 403), (OWNER_A_ID, 999, 404),

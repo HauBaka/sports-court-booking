@@ -772,13 +772,15 @@ class TestSubtask3CourtUpdate:
         db_check.commit()
         db_check.close()
 
-    def test_2_7_deactivate_court_cancels_pending_deposit_and_releases_slots(self, client, setup_db):
+    def test_2_7_deactivate_court_cancels_pending_deposit_and_releases_slots(self, client, setup_db, monkeypatch):
         """
         YÊU CẦU: Tạm ngưng: nếu không có lịch DEPOSITED, hủy các lịch PENDING_DEPOSIT
         và nhả khung giờ trong cùng một transaction.
         """
+        now_vn = datetime(2026, 12, 15, 0, 55, 30, tzinfo=timezone(timedelta(hours=7)))
+        monkeypatch.setattr("app.api.v1.endpoints.courts.now_vn", lambda: now_vn)
         db = TestingSessionLocal()
-        play_date = date.today() + timedelta(days=1)
+        play_date = now_vn.date() + timedelta(days=1)
         start_at = datetime.combine(play_date, time(14, 0))
 
         # Đơn PENDING_DEPOSIT
@@ -817,15 +819,16 @@ class TestSubtask3CourtUpdate:
         assert res.json()["data"]["is_active"] is False
 
         # Kiểm tra đơn PENDING_DEPOSIT đã bị hủy và slot đã được nhả
-        db_check = TestingSessionLocal()
-        b_after = db_check.query(Booking).filter(Booking.id == pb_id).first()
-        assert b_after.status == "CANCELLED"
-        assert b_after.cancelled_at is not None
-        assert b_after.cancel_reason == "Sân tạm ngưng hoạt động"
+        with TestingSessionLocal() as db_check:
+            b_after = db_check.get(Booking, pb_id)
+            assert b_after.status == "CANCELLED"
+            assert b_after.cancel_reason == "Sân tạm ngưng hoạt động"
+            slot_after = db_check.query(BookingSlot).filter(BookingSlot.booking_id == pb_id).one()
+            assert b_after.cancelled_at == slot_after.released_at == now_vn.replace(tzinfo=None)
 
-        slot_after = db_check.query(BookingSlot).filter(BookingSlot.booking_id == pb_id).first()
-        assert slot_after.released_at is not None
-        db_check.close()
+        detail = client.get(f"/api/v1/bookings/{pb_id}", headers=headers)
+        assert detail.status_code == 200
+        assert detail.json()["data"]["cancelled_at"] == "2026-12-14T17:55:30Z"
 
     def test_2_7_patch_rollback_on_error(self, client, setup_db, monkeypatch):
         """
