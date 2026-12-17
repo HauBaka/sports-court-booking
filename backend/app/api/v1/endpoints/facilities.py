@@ -1,7 +1,7 @@
 import math
 from datetime import time
-from typing import Any, Optional, cast
-from fastapi import APIRouter, Depends, Query, status
+from typing import Any, List, Optional, cast
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,8 @@ from app.models.facility import Court, CourtSlot, Facility, Sport, TimeSlot
 from app.models.user import User
 from app.schemas.court import CourtCreate
 from app.schemas.facility import FacilityCreate
+from app.services.image_storage import R2Storage, get_image_storage, read_image, single_file
+from app.services.photo_service import FACILITY_PHOTOS, add_photo, delete_photo, list_photos
 from app.services.review_service import EMPTY_STATS, get_review_stats
 
 router = APIRouter()
@@ -205,6 +207,7 @@ def get_facility_detail(
         "is_active": facility.is_active,
         "avg_rating": avg_rating,
         "review_count": review_count,
+        "photos": list_photos(db, FACILITY_PHOTOS, cast(int, facility.id)),
         "courts": [format_court(c) for c in courts],
     }
 
@@ -398,3 +401,55 @@ def create_court_for_facility(
     except Exception:
         db.rollback()
         raise
+
+
+# ==============================================================================
+# 7.2 Thêm ảnh cơ sở (Chủ sân sở hữu cơ sở)
+# ==============================================================================
+@router.post(
+    "/facilities/{facility_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    summary="Thêm ảnh cơ sở",
+)
+def add_facility_photo(
+    facility_id: int,
+    file: List[UploadFile] = File(..., description="Đúng một tệp ảnh JPEG, PNG hoặc WebP, tối đa 5 MB"),
+    current_user: User = Depends(require_role("owner")),
+    facility: Facility = Depends(get_facility_for_owner),
+    storage: R2Storage = Depends(get_image_storage),
+    db: Session = Depends(get_db),
+):
+    data, content_type = read_image(single_file(file))
+    photo = add_photo(db, storage, FACILITY_PHOTOS, cast(int, facility.id), data, content_type)
+
+    return {
+        "success": True,
+        "message": "Thêm ảnh cơ sở thành công.",
+        "data": {
+            "id": photo.id,
+            "facility_id": photo.facility_id,
+            "url": photo.url,
+            "is_primary": bool(photo.is_primary),
+            "sort_order": photo.sort_order,
+        },
+    }
+
+
+# ==============================================================================
+# 7.3 Xóa ảnh cơ sở (Chủ sân sở hữu cơ sở)
+# ==============================================================================
+@router.delete("/facilities/{facility_id}/photos/{photo_id}", summary="Xóa ảnh cơ sở")
+def delete_facility_photo(
+    facility_id: int,
+    photo_id: int,
+    current_user: User = Depends(require_role("owner")),
+    facility: Facility = Depends(get_facility_for_owner),
+    storage: R2Storage = Depends(get_image_storage),
+    db: Session = Depends(get_db),
+):
+    delete_photo(db, storage, FACILITY_PHOTOS, cast(int, facility.id), photo_id)
+    return {
+        "success": True,
+        "message": "Xóa ảnh cơ sở thành công.",
+        "data": None,
+    }

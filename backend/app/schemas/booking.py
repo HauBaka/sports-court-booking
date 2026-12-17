@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, List, Optional
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 
 class BookingServiceItem(BaseModel):
@@ -9,11 +9,29 @@ class BookingServiceItem(BaseModel):
     quantity: int = Field(..., gt=0, description="Số lượng dịch vụ (phải lớn hơn 0)")
 
 
+def _no_duplicate_slot_ids(value: List[int]) -> List[int]:
+    if len(set(value)) != len(value):
+        raise ValueError("time_slot_ids không được trùng nhau")
+    return value
+
+
+def _no_duplicate_services(value: Optional[List[BookingServiceItem]]) -> Optional[List[BookingServiceItem]]:
+    if value:
+        ids = [s.service_id for s in value]
+        if len(set(ids)) != len(ids):
+            raise ValueError("services không được trùng service_id, hãy gộp vào quantity")
+    return value
+
+
+SlotIdList = Annotated[List[int], AfterValidator(_no_duplicate_slot_ids)]
+ServiceList = Annotated[Optional[List[BookingServiceItem]], AfterValidator(_no_duplicate_services)]
+
+
 class BookingCalculatePriceIn(BaseModel):
     court_id: int = Field(..., description="ID sân con cần tính giá")
     play_date: date = Field(..., description="Ngày chơi (YYYY-MM-DD)")
-    time_slot_ids: List[int] = Field(..., min_length=1, description="Danh sách ID các khung giờ chọn đặt (tối thiểu 1 khung)")
-    services: Optional[List[BookingServiceItem]] = Field(default=[], description="Danh sách dịch vụ đi kèm")
+    time_slot_ids: SlotIdList = Field(..., min_length=1, description="Danh sách ID các khung giờ chọn đặt (tối thiểu 1 khung)")
+    services: ServiceList = Field(default=[], description="Danh sách dịch vụ đi kèm")
 
 
 class SlotBreakdownItemSchema(BaseModel):
@@ -60,8 +78,8 @@ class BookingCalculatePriceResponseData(BaseModel):
 class BookingCreateIn(BaseModel):
     court_id: int = Field(..., description="ID sân con cần đặt")
     play_date: date = Field(..., description="Ngày chơi (YYYY-MM-DD)")
-    time_slot_ids: List[int] = Field(..., min_length=1, description="Danh sách ID các khung giờ chọn đặt (tối thiểu 1 khung)")
-    services: Optional[List[BookingServiceItem]] = Field(default=[], description="Danh sách dịch vụ đi kèm")
+    time_slot_ids: SlotIdList = Field(..., min_length=1, description="Danh sách ID các khung giờ chọn đặt (tối thiểu 1 khung)")
+    services: ServiceList = Field(default=[], description="Danh sách dịch vụ đi kèm")
 
 
 class BookingCreateResponseData(BaseModel):
