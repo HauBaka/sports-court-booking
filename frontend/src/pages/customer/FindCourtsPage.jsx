@@ -203,6 +203,7 @@ export default function FindCourtsPage() {
 function FacilityCard({ facility }) {
   const address  = [facility.district, facility.city].filter(Boolean).join(", ");
   const hasPrice = facility.min_price != null;
+  const hasRating = facility.avg_rating != null;
 
   return (
     <Link className="card fac fac--noimg" to={`/courts/${facility.id}`}>
@@ -226,9 +227,20 @@ function FacilityCard({ facility }) {
               <small>Liên hệ để biết giá</small>
             )}
           </div>
-          {facility.total_courts != null && (
-            <span className="badge badge--deposited">{facility.total_courts} sân</span>
-          )}
+          <div className="fac__foot-right">
+            {facility.total_courts != null && (
+              <span className="badge badge--deposited">{facility.total_courts} sân</span>
+            )}
+            {hasRating ? (
+              <span className="fac-rating">
+                <Icon name="star" size={13} fill style={{ color: "var(--accent)" }} />
+                <b>{facility.avg_rating.toFixed(1)}</b>
+                <span className="muted">({facility.review_count})</span>
+              </span>
+            ) : (
+              <span className="fac-rating fac-rating--none muted small">Chưa có đánh giá</span>
+            )}
+          </div>
         </div>
       </div>
     </Link>
