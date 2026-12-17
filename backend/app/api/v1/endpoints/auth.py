@@ -22,7 +22,7 @@ from app.schemas.auth import (
     WalletBrief,
 )
 from app.schemas.common import SingleResponse
-from app.services.login_attempt_service import begin_login_attempt, record_login_failure
+from app.services.login_attempt_service import begin_login_attempt, clear_login_attempts, record_login_failure
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +181,7 @@ def send_otp(
     status_code=status.HTTP_200_OK,
     response_model=SingleResponse[None],
     summary="Đặt lại mật khẩu",
-    description="Kiểm mã OTP (RESET_PASSWORD) rồi đổi password_hash trong cùng một transaction.",
+    description="Kiểm mã OTP, đổi mật khẩu và xóa bộ đếm đăng nhập sai trong cùng một transaction.",
 )
 def reset_password(
     payload: PasswordResetRequest,
@@ -189,7 +189,7 @@ def reset_password(
 ):
     """
     1. verify_otp: sai thì commit riêng số lần thử rồi trả 400.
-    2. Đúng thì đổi password_hash và đánh dấu OTP đã dùng trong cùng một commit.
+    2. Đúng thì đổi password_hash, đánh dấu OTP đã dùng và xóa bộ đếm đăng nhập sai trong cùng một commit.
     Email không có tài khoản trả AUTH_OTP_INVALID như mã sai, để không lộ email nào đã đăng ký.
     """
     verify_otp(db, payload.email, PURPOSE_RESET_PASSWORD, payload.otp_code)
@@ -205,6 +205,7 @@ def reset_password(
 
     try:
         user.password_hash = hash_password(payload.new_password)
+        clear_login_attempts(db, payload.email)
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -330,6 +331,7 @@ def get_me(
             email=current_user.email,
             phone=current_user.phone,
             role=user_role,
+            avatar_url=current_user.avatar_url,
             wallet=wallet_brief,
         ),
     )

@@ -33,15 +33,18 @@ const SIDE = {
       { to: "/owner/wallet",               icon: "wallet",   label: "Ví chủ sân" },
     ],
     customerItems: [
-      { to: "/courts", icon: "search", label: "Tìm sân" },
+      { to: "/courts",   icon: "search", label: "Tìm sân" },
+      { to: "/bookings", icon: "list",   label: "Lịch đặt của tôi" },
     ],
   },
   admin: {
     title: "Quản trị",
     items: [
-      { to: "/admin",          end: true, icon: "gift", label: "Cấp tiền vào ví" },
-      { to: "/admin/holidays",            icon: "sun",  label: "Danh mục ngày lễ" },
-      { to: "/health",                    icon: "info", label: "Health check" },
+      { to: "/admin",          end: true, icon: "chart", label: "Tổng quan" },
+      { to: "/admin/topup",               icon: "gift",  label: "Cấp tiền vào ví" },
+      { to: "/admin/holidays",            icon: "sun",   label: "Danh mục ngày lễ" },
+      { to: "/admin/transactions", icon: "list", label: "Giao dịch ví" },
+      { to: "/health",                    icon: "info",  label: "Health check" },
     ],
     customerItems: [],
   },

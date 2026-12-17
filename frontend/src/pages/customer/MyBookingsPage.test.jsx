@@ -97,3 +97,40 @@ describe("MyBookingsPage — UpNext", () => {
     expect(sidebar.textContent).toContain("Cần đặt cọc");
   });
 });
+
+// ─── Owner (SCB-334) ──────────────────────────────────────────
+
+/** JWT giả chỉ để RoleContext đọc role, không verify. */
+const fakeToken = (role) => `x.${btoa(JSON.stringify({ role }))}.y`;
+
+describe("MyBookingsPage — owner", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
+
+  it("chỉ liệt kê đơn owner tự đặt, bỏ đơn của khách tại cơ sở mình", async () => {
+    localStorage.setItem("access_token", fakeToken("owner"));
+    getMe.mockResolvedValue({ data: { id: 2, name: "Owner", role: "owner", wallet: { balance: 0 } } });
+    const mine  = bk({ id: 10, user_id: 2, facility_name: "Sân Owner Khác" });
+    const guest = bk({ id: 11, user_id: 5, facility_name: "Sân Của Tôi" });
+    listBookings.mockResolvedValue({ data: [mine, guest], meta: { page: 1, limit: 100, total: 2, total_pages: 1 } });
+
+    setup();
+    expect((await screen.findAllByText("Sân Owner Khác")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Sân Của Tôi")).toBeNull();
+    // Không lọc theo facility_id và lấy limit lớn để lọc ở client
+    expect(listBookings).toHaveBeenCalledWith({ page: 1, limit: 100 });
+  });
+
+  it("tải hết các trang trước khi lọc", async () => {
+    localStorage.setItem("access_token", fakeToken("owner"));
+    getMe.mockResolvedValue({ data: { id: 2, name: "Owner", role: "owner", wallet: { balance: 0 } } });
+    listBookings.mockImplementation(({ page: p }) => Promise.resolve({
+      data: [bk({ id: p, user_id: p === 2 ? 2 : 9, facility_name: `Sân trang ${p}` })],
+      meta: { page: p, limit: 100, total: 2, total_pages: 2 },
+    }));
+
+    setup();
+    expect((await screen.findAllByText("Sân trang 2")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Sân trang 1")).toBeNull();
+    expect(listBookings).toHaveBeenCalledTimes(2);
+  });
+});

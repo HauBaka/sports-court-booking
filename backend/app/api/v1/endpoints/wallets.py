@@ -2,11 +2,12 @@
 import math
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_role
+from app.core.exceptions import BusinessException
 from app.models.user import User
 from app.models.wallet import WalletTransaction
 from app.schemas.wallet import TxType
@@ -23,6 +24,10 @@ def get_my_wallet(
     current_user: User = Depends(require_role("customer", "owner")),
     db: Session = Depends(get_db),
 ):
+    if current_user.has_role("admin"):
+        raise BusinessException(
+            status.HTTP_403_FORBIDDEN, "AUTH_FORBIDDEN", "Tài khoản admin không có quyền xem ví cá nhân."
+        )
     wallet = get_wallet_by_user(db, current_user.id)
     return {
         "success": True,

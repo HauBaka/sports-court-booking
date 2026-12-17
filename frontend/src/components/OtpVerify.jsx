@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import Icon from "./ui/Icon";
 import OtpInput from "./OtpInput";
 import { OTP_LENGTH } from "../utils/otp";
 
@@ -28,33 +29,33 @@ export default function OtpVerify({
   const locked = seconds > 0 || sending;
 
   return (
-    <div ref={wrapRef}>
-      <p className="otp-lead">
+    <div ref={wrapRef} className="stack" style={{ "--gap": "12px" }}>
+      <p className="small ink2">
         {lead} <strong>{email}</strong>.{" "}
-        <button type="button" className="link-btn" onClick={onChangeEmail}>
+        <button type="button" className="link small" onClick={onChangeEmail}>
           Đổi email
         </button>
       </p>
 
       {error && (
-        <p className="notice error" role="alert">
+        <div className="notice notice--danger" role="alert">
+          <Icon name="alert" size={16} />
           {error}
-        </p>
+        </div>
       )}
       {notice && (
-        <p className="notice info" role="status">
+        <div className="notice" role="status">
+          <Icon name="info" size={16} />
           {notice}
-        </p>
+        </div>
       )}
 
       <div className="field" role="group" aria-labelledby="otp-label">
-        <p id="otp-label" className="field-label">
-          Mã xác nhận
-        </p>
+        <label id="otp-label">Mã xác nhận</label>
         <OtpInput value={code} onChange={onCodeChange} length={OTP_LENGTH} invalid={Boolean(error)} />
-        <div className="otp-meta">
-          <span>Chưa nhận được mã?</span>
-          <button type="button" className="link-btn" disabled={locked} onClick={onResend}>
+        <div className="row" style={{ gap: 8 }}>
+          <span className="small muted">Chưa nhận được mã?</span>
+          <button type="button" className="link small" disabled={locked} onClick={onResend}>
             {sending ? "Đang gửi..." : seconds > 0 ? `Gửi lại mã (${seconds}s)` : "Gửi lại mã"}
           </button>
         </div>

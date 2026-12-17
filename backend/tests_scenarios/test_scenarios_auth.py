@@ -75,11 +75,14 @@ def test_auth_06_khach_goi_api_chu_san(client):
 
 
 def test_auth_07_dat_lai_mat_khau_voi_otp(client):
-    """1.5 + 1.6: đặt lại xong, mật khẩu cũ 401, mật khẩu mới đăng nhập được."""
+    """Đặt lại mật khẩu gỡ khóa đăng nhập, mật khẩu cũ trả 401 và mật khẩu mới đăng nhập được."""
     email = f"reset.{uuid.uuid4().hex[:8]}@scb.vn"
     phone = "09" + "".join(random.choices("0123456789", k=8))
     assert request_otp(client, email).status_code == 200
     assert client.post(f"{API}/auth/register", json=register_body(email, phone)).status_code == 201
+    for _ in range(5):
+        assert login(client, email, "SaiMatKhau123@").status_code == 401
+    assert login(client, email, PASSWORD).status_code == 429
 
     # Vừa xin mã đăng ký nên phải qua 60 giây mới xin được mã đặt lại. Xóa dòng OTP để khỏi chờ.
     with engine.begin() as conn:

@@ -25,9 +25,11 @@ from app.core.pricing import (
 from app.models.booking import Booking, BookingService, BookingSlot
 from app.models.facility import Court, CourtSlot, Facility, Service, TimeSlot
 from app.models.pricing import Holiday, PricingRule
+from app.models.review import Review
 from app.models.user import User
 from app.models.wallet import Wallet
 from app.schemas.booking import BookingCalculatePriceIn, BookingCancelIn, BookingCreateIn
+from app.services.review_service import format_review
 from app.services.booking_email import build_deposit_confirmation_email, send_email_safely
 from app.services.team_post_service import cancel_open_post_for_booking
 from app.services.wallet_service import get_system_wallet, get_wallet_by_user, lock_wallets, transfer
@@ -558,12 +560,24 @@ def create_booking(
                 )
 
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        # Chỉ vi phạm uq_no_double_booking mới là đặt trùng (đơn khác vừa giữ khung giữa lúc kiểm tra và lúc ghi).
+        # Lỗi CSDL khác (CHECK, FK...) là lỗi hệ thống: ghi log và trả 500, không che thành 409.
+        if "uq_no_double_booking" in str(exc.orig):
+            raise BusinessException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="SLOT_ALREADY_BOOKED",
+                message="Một hoặc nhiều khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ.",
+            )
+        logger.exception(
+            "Lỗi CSDL khi tạo đơn: court_id=%s play_date=%s time_slot_ids=%s",
+            body.court_id, body.play_date, body.time_slot_ids,
+        )
         raise BusinessException(
-            status_code=status.HTTP_409_CONFLICT,
-            code="SLOT_ALREADY_BOOKED",
-            message="Một hoặc nhiều khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            code="INTERNAL_SERVER_ERROR",
+            message="Không tạo được đơn do lỗi hệ thống. Vui lòng thử lại sau.",
         )
 
     # Bước 6: Trả về kết quả 201 Created
@@ -726,6 +740,8 @@ def get_booking_detail(
     ):
         raise BusinessException(status.HTTP_403_FORBIDDEN, "AUTH_FORBIDDEN", "Bạn không có quyền xem đơn đặt sân này.")
 
+    review = db.query(Review).filter(Review.booking_id == booking.id).first()
+
     return {
         "success": True,
         "message": "Lấy chi tiết đơn đặt sân thành công.",
@@ -773,6 +789,7 @@ def get_booking_detail(
             ),
             "cancelled_at": _format_utc_timestamp(booking.cancelled_at) if booking.cancelled_at else None,
             "cancel_reason": booking.cancel_reason,
+            "review": format_review(review) if review else None,
         },
     }
 
@@ -938,14 +955,13 @@ _CANCELLATION_RULES = {
     0: "QĐ5.3 - Hủy dưới 12 giờ trước giờ chơi (Không hoàn cọc)",
 }
 _CANNOT_CANCEL_MESSAGE = "Chỉ có thể hủy đơn đang chờ cọc hoặc đã cọc trước giờ bắt đầu chơi."
+_require_cancellation_role = require_role("customer", "owner", "admin")
 
 
 def _evaluate_cancellation(
-    booking: Booking, current_user: User, now: datetime, *, allow_admin: bool = False
+    booking: Booking, current_user: User, now: datetime
 ) -> tuple[float, CancellationRefund]:
-    if booking.user_id != current_user.id and not (
-        allow_admin and any(role.name.lower() == "admin" for role in current_user.roles)
-    ):
+    if booking.user_id != current_user.id and not current_user.has_role("admin"):
         raise BusinessException(
             status.HTTP_403_FORBIDDEN, "AUTH_FORBIDDEN", "Bạn không có quyền hủy đơn đặt sân này."
         )
@@ -963,7 +979,7 @@ def _evaluate_cancellation(
 @router.get("/bookings/{id}/cancel-preview", summary="Xem trước số tiền hoàn khi hủy lịch")
 def preview_booking_cancellation(
     id: int,
-    current_user: User = Depends(require_role("customer", "owner")),
+    current_user: User = Depends(_require_cancellation_role),
     db: Session = Depends(get_db),
 ):
     booking = _get_booking(db, id)
@@ -977,8 +993,9 @@ def preview_booking_cancellation(
         rule = _CANCELLATION_RULES[amounts.refund_percentage]
         penalty_percentage = 100 - amounts.refund_percentage
         refund_text = f"{amounts.refund:,}".replace(",", ".")
+        recipient = "bạn" if booking.user_id == current_user.id else "người đặt sân"
         display_message = (
-            f"Khi xác nhận hủy, bạn sẽ được hoàn {refund_text} VNĐ vào ví nội bộ theo QĐ5."
+            f"Khi xác nhận hủy, {recipient} sẽ được hoàn {refund_text} VNĐ vào ví nội bộ theo QĐ5."
         )
 
     return {
@@ -1040,13 +1057,13 @@ def _refund_cancelled_booking(db: Session, booking: Booking, amounts: Cancellati
 def cancel_booking(
     id: int,
     body: BookingCancelIn,
-    current_user: User = Depends(require_role("customer", "owner", "admin")),
+    current_user: User = Depends(_require_cancellation_role),
     db: Session = Depends(get_db),
 ):
     try:
         booking = _get_booking(db, id, for_update=True)
         now = now_vn()
-        hours_until_start, amounts = _evaluate_cancellation(booking, current_user, now, allow_admin=True)
+        hours_until_start, amounts = _evaluate_cancellation(booking, current_user, now)
         cancelled_at = now.replace(tzinfo=None)  # DATETIME của booking lưu theo giờ Việt Nam.
         updated = (
             db.query(Booking)

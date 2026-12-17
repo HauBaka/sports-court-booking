@@ -37,6 +37,8 @@ class FacilityItem(BaseModel):
     min_price: Optional[int] = 0
     max_price: Optional[int] = 0
     total_courts: int = 0
+    avg_rating: Optional[float] = None
+    review_count: int = 0
 
     model_config = {"from_attributes": True}
 
@@ -54,6 +56,8 @@ class FacilityDetail(BaseModel):
     close_time: str
     description: Optional[str] = None
     is_active: bool
+    avg_rating: Optional[float] = None
+    review_count: int = 0
     courts: List[CourtItem] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}

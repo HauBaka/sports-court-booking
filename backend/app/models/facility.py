@@ -72,6 +72,32 @@ class Court(Base):
         return f"<Court id={self.id} name={self.name} facility_id={self.facility_id}>"
 
 
+class FacilityPhoto(Base):
+    __tablename__ = "facility_photos"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    facility_id = Column(BigInteger, ForeignKey("facilities.id"), nullable=False)
+    url = Column(String(512), nullable=False)
+    is_primary = Column(Boolean, default=False, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<FacilityPhoto id={self.id} facility_id={self.facility_id} sort_order={self.sort_order}>"
+
+
+class CourtPhoto(Base):
+    __tablename__ = "court_photos"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    court_id = Column(BigInteger, ForeignKey("courts.id"), nullable=False)
+    url = Column(String(512), nullable=False)
+    is_primary = Column(Boolean, default=False, nullable=False)
+    sort_order = Column(Integer, default=0, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<CourtPhoto id={self.id} court_id={self.court_id} sort_order={self.sort_order}>"
+
+
 class Service(Base):
     __tablename__ = "services"
 

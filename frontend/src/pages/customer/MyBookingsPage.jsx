@@ -4,6 +4,8 @@ import Icon from "../../components/ui/Icon";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { formatVnd } from "../../utils/format";
 import { listBookings } from "../../services/bookingService";
+import { useUser } from "../../context/UserContext";
+import { useRole } from "../../context/RoleContext";
 import "../../styles/my-bookings.css";
 
 // ─── Constants ────────────────────────────────────────────────
@@ -17,6 +19,38 @@ const TABS = [
 
 const WD     = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const PAGE_SIZE = 8;
+const OWNER_FETCH_LIMIT = 100; // limit tối đa của 3.5
+
+/**
+ * Owner: 3.5 trả cả đơn của khách tại cơ sở của owner, nên tải hết các trang
+ * rồi chỉ giữ đơn do chính owner đặt (user_id = người đăng nhập).
+ */
+async function fetchOwnBookings(userId) {
+  const mine = [];
+  for (let p = 1; ; p++) {
+    const res = await listBookings({ page: p, limit: OWNER_FETCH_LIMIT });
+    mine.push(...(res.data ?? []).filter((b) => b.user_id === userId));
+    if (p >= (res.meta?.total_pages ?? 1)) break;
+  }
+  return mine;
+}
+
+/** Owner: dựng tab, phân trang, thống kê và UpNext từ danh sách đơn đã lọc. */
+function buildOwnerView(list, tab, page) {
+  const byStatus = { PENDING_DEPOSIT: 0, DEPOSITED: 0, COMPLETED: 0, CANCELLED: 0 };
+  let totalDeposited = 0;
+  for (const b of list) {
+    if (b.status in byStatus) byStatus[b.status] += 1;
+    if (b.status === "DEPOSITED") totalDeposited += b.deposit_amount ?? 0;
+  }
+  const filtered = tab === "ALL" ? list : list.filter((b) => b.status === tab);
+  return {
+    bookings: filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    totalPages: Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)),
+    stats: { byStatus, totalDeposited },
+    upcoming: list.filter((b) => b.status === "PENDING_DEPOSIT" || b.status === "DEPOSITED"),
+  };
+}
 
 // ─── Helpers ─────────────────────────────────────────────────
 
@@ -225,6 +259,12 @@ function QuickStats({ allBookingsMeta }) {
 
 // ─── Trang chính ─────────────────────────────────────────────
 export default function MyBookingsPage() {
+  const { role } = useRole();
+  const { user } = useUser();
+  const isOwner = role === "owner";
+  const userId = user?.id;
+  const [ownBookings, setOwnBookings] = useState(null); // chỉ dùng khi isOwner
+
   const [tab, setTab]     = useState("ALL");
   const [page, setPage]   = useState(1);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
@@ -238,6 +278,7 @@ export default function MyBookingsPage() {
   const [upcomingBookings, setUpcomingBookings] = useState([]);
 
   useEffect(() => {
+    if (isOwner) return; // owner tự tính thống kê từ ownBookings
     // Fetch song song 4 status để lấy count chính xác + tổng deposit
     Promise.all([
       listBookings({ status: "PENDING_DEPOSIT", page: 1, limit: 100 }),
@@ -261,23 +302,48 @@ export default function MyBookingsPage() {
     }).catch(() => {
       // Thống kê lỗi không ảnh hưởng danh sách chính
     });
-  }, []);
+  }, [isOwner]);
 
   const [reloadKey, setReloadKey] = useState(0);
 
-  // Đếm số đơn theo từng tab từ allBookingsMeta (fetch riêng, chính xác toàn bộ)
+  // Owner: tải một lần toàn bộ đơn của mình, tab và phân trang xử lý ở client
+  useEffect(() => {
+    if (!isOwner || userId == null) return;
+    let cancelled = false;
+    setStatus("loading");
+    fetchOwnBookings(userId)
+      .then((list) => {
+        if (cancelled) return;
+        setOwnBookings(list);
+        setStatus("ready");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setErrorMsg(err.message || "Không tải được danh sách đặt sân.");
+        setStatus("error");
+      });
+    return () => { cancelled = true; };
+  }, [isOwner, userId, reloadKey]);
+
+  const ownerView = isOwner && ownBookings ? buildOwnerView(ownBookings, tab, page) : null;
+  const shownBookings = ownerView ? ownerView.bookings : bookings;
+  const statsMeta     = ownerView ? ownerView.stats : allBookingsMeta;
+  const upcoming      = ownerView ? ownerView.upcoming : upcomingBookings;
+
+  // Đếm số đơn theo từng tab từ statsMeta (fetch riêng, chính xác toàn bộ)
   const countFor = useCallback((key) => {
-    if (!allBookingsMeta) return null;
-    const { byStatus } = allBookingsMeta;
+    if (!statsMeta) return null;
+    const { byStatus } = statsMeta;
     if (key === "ALL")
       return (byStatus.PENDING_DEPOSIT ?? 0)
            + (byStatus.DEPOSITED       ?? 0)
            + (byStatus.COMPLETED       ?? 0)
            + (byStatus.CANCELLED       ?? 0);
     return byStatus[key] ?? 0;
-  }, [allBookingsMeta]);
+  }, [statsMeta]);
 
   useEffect(() => {
+    if (isOwner) return;
     let cancelled = false;
     setStatus("loading");
     const params = { page, limit: PAGE_SIZE };
@@ -295,14 +361,14 @@ export default function MyBookingsPage() {
         setStatus("error");
       });
     return () => { cancelled = true; };
-  }, [tab, page, reloadKey]);
+  }, [isOwner, tab, page, reloadKey]);
 
   const handleTabChange = (key) => {
     setTab(key);
     setPage(1);
   };
 
-  const totalPages = meta?.total_pages ?? 1;
+  const totalPages = ownerView ? ownerView.totalPages : (meta?.total_pages ?? 1);
 
   return (
     <main className="page">
@@ -331,7 +397,7 @@ export default function MyBookingsPage() {
                   onClick={() => handleTabChange(key)}
                 >
                   {label}
-                  {allBookingsMeta && (
+                  {statsMeta && (
                     <span className="mybk-count">{countFor(key)}</span>
                   )}
                 </button>
@@ -360,7 +426,7 @@ export default function MyBookingsPage() {
             )}
 
             {/* Empty */}
-            {status === "ready" && bookings.length === 0 && (
+            {status === "ready" && shownBookings.length === 0 && (
               <div className="mybk-empty">
                 <div className="mybk-empty__art">
                   <svg width="80" height="48" viewBox="0 0 200 120" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
@@ -375,10 +441,10 @@ export default function MyBookingsPage() {
             )}
 
             {/* Danh sách */}
-            {status === "ready" && bookings.length > 0 && (
+            {status === "ready" && shownBookings.length > 0 && (
               <>
                 <div className="bkc-grid mybk-stagger" key={tab + page}>
-                  {bookings.map((b) => (
+                  {shownBookings.map((b) => (
                     <BookingCard key={b.id} booking={b} />
                   ))}
                 </div>
@@ -419,8 +485,8 @@ export default function MyBookingsPage() {
 
           {/* ── Sidebar ── */}
           <aside className="mybk__side">
-            <UpNext bookings={upcomingBookings} />
-            <QuickStats allBookingsMeta={allBookingsMeta} />
+            <UpNext bookings={upcoming} />
+            <QuickStats allBookingsMeta={statsMeta} />
           </aside>
         </div>
       </div>

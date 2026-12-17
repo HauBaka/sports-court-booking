@@ -1,10 +1,10 @@
 # Model khai báo bằng Column() kiểu cũ nên Pylance báo sai khi gán giá trị cho thuộc tính; runtime vẫn đúng.
 # pyright: reportAttributeAccessIssue=false
 from datetime import date, datetime, time, timedelta, timezone
-from typing import cast
-from fastapi import APIRouter, Depends, Query, status
+from typing import List, cast
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_court_for_owner, get_db, require_role
 from app.core.exceptions import BusinessException
@@ -12,6 +12,8 @@ from app.models.booking import Booking, BookingSlot
 from app.models.facility import Court, CourtSlot, Facility, TimeSlot
 from app.models.user import User
 from app.schemas.court import CourtUpdate
+from app.services.image_storage import R2Storage, get_image_storage, read_image, single_file
+from app.services.photo_service import COURT_PHOTOS, add_photo, delete_photo, list_photos
 
 router = APIRouter()
 
@@ -65,10 +67,13 @@ def get_court_detail(
             message=f"Sân con với ID {court_id} không tồn tại.",
         )
 
+    data = format_court(court)
+    data["photos"] = list_photos(db, COURT_PHOTOS, cast(int, court.id))
+
     return {
         "success": True,
         "message": "Lấy chi tiết sân con thành công.",
-        "data": format_court(court),
+        "data": data,
     }
 
 
@@ -192,7 +197,7 @@ def update_court(
                 )
                 .all()
             )
-            now = datetime.now(timezone.utc)
+            now = now_vn().replace(tzinfo=None)
             for pb in pending_bookings:
                 pb.status = "CANCELLED"
                 pb.cancelled_at = now
@@ -269,7 +274,7 @@ def get_court_slots_by_date(
     # Lấy các booking_slots trong ngày query_date của sân con
     booking_slots = (
         db.query(BookingSlot)
-        .join(Booking, Booking.id == BookingSlot.booking_id)
+        .options(joinedload(BookingSlot.booking, innerjoin=True))
         .filter(
             BookingSlot.court_id == court_id,
             BookingSlot.play_date == query_date,
@@ -292,9 +297,14 @@ def get_court_slots_by_date(
 
         slot_status = "AVAILABLE"
 
-        # 1. Kiểm tra trạng thái BOOKED: booking_slots.released_at IS NULL VÀ bookings.status = 'DEPOSITED'
+        # 1. Khung chưa nhả của đơn đã cọc, hoặc đơn đã kết toán nhưng khung chưa kết thúc.
+        slot_end_dt = datetime.combine(query_date, cs.time_slot.end_time, tzinfo=VN_TZ)
         is_booked = any(
-            bs.released_at is None and bs.booking and bs.booking.status == "DEPOSITED"
+            bs.released_at is None
+            and (
+                bs.booking.status == "DEPOSITED"
+                or (bs.booking.status == "COMPLETED" and current_vn < slot_end_dt)
+            )
             for bs in assigned
         )
 
@@ -345,4 +355,56 @@ def get_court_slots_by_date(
             "date": query_date.strftime("%Y-%m-%d"),
             "slots": slots_data,
         },
+    }
+
+
+# ==============================================================================
+# 7.4 Thêm ảnh sân con (Chủ sân sở hữu cơ sở quản lý sân)
+# ==============================================================================
+@router.post(
+    "/courts/{court_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    summary="Thêm ảnh sân con",
+)
+def add_court_photo(
+    court_id: int,
+    file: List[UploadFile] = File(..., description="Đúng một tệp ảnh JPEG, PNG hoặc WebP, tối đa 5 MB"),
+    current_user: User = Depends(require_role("owner")),
+    court: Court = Depends(get_court_for_owner),
+    storage: R2Storage = Depends(get_image_storage),
+    db: Session = Depends(get_db),
+):
+    data, content_type = read_image(single_file(file))
+    photo = add_photo(db, storage, COURT_PHOTOS, cast(int, court.id), data, content_type)
+
+    return {
+        "success": True,
+        "message": "Thêm ảnh sân con thành công.",
+        "data": {
+            "id": photo.id,
+            "court_id": photo.court_id,
+            "url": photo.url,
+            "is_primary": bool(photo.is_primary),
+            "sort_order": photo.sort_order,
+        },
+    }
+
+
+# ==============================================================================
+# 7.5 Xóa ảnh sân con (Chủ sân sở hữu cơ sở quản lý sân)
+# ==============================================================================
+@router.delete("/courts/{court_id}/photos/{photo_id}", summary="Xóa ảnh sân con")
+def delete_court_photo(
+    court_id: int,
+    photo_id: int,
+    current_user: User = Depends(require_role("owner")),
+    court: Court = Depends(get_court_for_owner),
+    storage: R2Storage = Depends(get_image_storage),
+    db: Session = Depends(get_db),
+):
+    delete_photo(db, storage, COURT_PHOTOS, cast(int, court.id), photo_id)
+    return {
+        "success": True,
+        "message": "Xóa ảnh sân con thành công.",
+        "data": None,
     }

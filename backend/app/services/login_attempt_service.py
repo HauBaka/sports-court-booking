@@ -53,5 +53,10 @@ def record_login_failure(db: Session, attempt: LoginAttempt) -> None:
     db.commit()
 
 
+def clear_login_attempts(db: Session, email: str) -> None:
+    """Xóa bộ đếm trong transaction của nơi gọi."""
+    db.execute(delete(LoginAttempt).where(LoginAttempt.email == email))
+
+
 def purge_expired_login_attempts(db: Session) -> None:
     db.execute(delete(LoginAttempt).where(LoginAttempt.expires_at <= _utcnow()))

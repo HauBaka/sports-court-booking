@@ -13,6 +13,7 @@ from tests.db_support import (
     ADMIN_ID,
     CUSTOMER_ID,
     OWNER_A_ID,
+    OWNER_B_ID,
     TestingSessionLocal,
     api_client,
     auth_header,
@@ -48,6 +49,7 @@ def wallets(client):
         Wallet(id=2, user_id=CUSTOMER_ID, balance=500_000),
         Wallet(id=3, user_id=OTHER_CUSTOMER_ID, balance=0),
         Wallet(id=4, user_id=OWNER_A_ID, balance=0),
+        Wallet(id=5, user_id=ADMIN_ID, balance=0),
     ])
     db.commit()
     db.close()
@@ -94,6 +96,14 @@ def booking_status(bid):
 
 def deposit(client, bid, user_id=CUSTOMER_ID):
     return client.post(f"/api/v1/bookings/{bid}/deposit", headers=auth_header(user_id))
+
+
+def topup(client, user_id, amount, *, caller_id=ADMIN_ID):
+    return client.post(
+        "/api/v1/admin/wallet-topups",
+        headers=auth_header(caller_id),
+        json={"user_id": user_id, "amount": amount},
+    )
 
 
 class TestDeposit:
@@ -152,6 +162,20 @@ class TestWalletApis:
         r = client.get("/api/v1/wallets/me", headers=auth_header(CUSTOMER_ID))
         assert r.status_code == 200 and r.json()["data"]["balance"] == 500_000
 
+    @pytest.mark.parametrize("extra_role", [None, 2], ids=["admin-only", "admin-and-owner"])
+    def test_5_1_admin_khong_duoc_xem_so_du_vi(self, client, extra_role):
+        if extra_role is not None:
+            with TestingSessionLocal.begin() as db:
+                db.add(UserRole(user_id=ADMIN_ID, role_id=extra_role))
+        try:
+            response = client.get("/api/v1/wallets/me", headers=auth_header(ADMIN_ID))
+            assert response.status_code == 403
+            assert response.json()["error"]["code"] == "AUTH_FORBIDDEN"
+        finally:
+            if extra_role is not None:
+                with TestingSessionLocal.begin() as db:
+                    db.query(UserRole).filter_by(user_id=ADMIN_ID, role_id=extra_role).delete()
+
     def test_vi_04_lich_su_chi_thay_vi_cua_minh_va_loc_theo_type(self, client):
         deposit(client, make_booking())
         client.post("/api/v1/admin/wallet-topups", headers=auth_header(ADMIN_ID),
@@ -165,27 +189,59 @@ class TestWalletApis:
         r = client.get("/api/v1/wallets/me/transactions?limit=0", headers=auth_header(CUSTOMER_ID))
         assert r.status_code == 422
 
-    def test_vi_01_admin_cap_tien(self, client):
-        r = client.post("/api/v1/admin/wallet-topups", headers=auth_header(ADMIN_ID),
-                        json={"user_id": CUSTOMER_ID, "amount": 200_000, "reason": "test"})
-        assert r.status_code == 200 and r.json()["data"]["new_balance"] == 700_000
-        db = TestingSessionLocal()
-        tx = db.query(WalletTransaction).one()
-        assert tx.type == "TOPUP" and tx.created_by == ADMIN_ID and tx.from_wallet_id is None
-        db.close()
+    @pytest.mark.parametrize(("user_id", "amount"), [(CUSTOMER_ID, 200_000), (OWNER_A_ID, 50_000_000)])
+    def test_vi_01_admin_cap_tien(self, client, user_id, amount):
+        before = balance(user_id)
+        r = topup(client, user_id, amount)
+        assert r.status_code == 200
+        assert r.json()["data"] == {
+            "user_id": user_id, "granted_amount": amount, "new_balance": before + amount, "transaction_type": "TOPUP",
+        }
+        with TestingSessionLocal() as db:
+            tx = db.query(WalletTransaction).one()
+            recipient = db.query(Wallet).filter_by(user_id=user_id).one()
+            assert tx.type == "TOPUP" and tx.created_by == ADMIN_ID and tx.from_wallet_id is None
+            assert tx.to_wallet_id == recipient.id and tx.balance_after == recipient.balance == before + amount
+            assert tx.related_booking_id is None
+            assert sum(wallet.balance for wallet in db.query(Wallet)) == 500_000 + amount
 
     @pytest.mark.parametrize("amount", [0, -5, 1000.5, "1000", True, None])
     def test_vi_02_so_tien_khong_hop_le(self, client, amount):
-        r = client.post("/api/v1/admin/wallet-topups", headers=auth_header(ADMIN_ID),
-                        json={"user_id": CUSTOMER_ID, "amount": amount})
-        assert r.status_code in (400, 422)
+        r = topup(client, CUSTOMER_ID, amount)
+        assert r.status_code == 400 and r.json()["error"]["code"] == "DEPOSIT_AMOUNT_INVALID"
         assert balance(CUSTOMER_ID) == 500_000 and tx_count() == 0
 
     def test_vi_03_khong_phai_admin(self, client):
-        r = client.post("/api/v1/admin/wallet-topups", headers=auth_header(CUSTOMER_ID),
-                        json={"user_id": CUSTOMER_ID, "amount": 1000})
+        r = topup(client, CUSTOMER_ID, 1000, caller_id=CUSTOMER_ID)
         assert r.status_code == 403
         assert client.get("/api/v1/admin/users", headers=auth_header(CUSTOMER_ID)).status_code == 403
+
+    @pytest.mark.parametrize("target", [ADMIN_ID, SYSTEM_ID, OTHER_CUSTOMER_ID], ids=["admin", "system", "no-role"])
+    def test_admin_khong_the_cap_tien_cho_nguoi_nhan_khong_hop_le(self, client, target):
+        if target == OTHER_CUSTOMER_ID:
+            with TestingSessionLocal.begin() as db:
+                db.query(UserRole).filter_by(user_id=target).delete()
+
+        response = topup(client, target, 200_000)
+
+        assert response.status_code == 422 and response.json()["error"]["code"] == "TOPUP_TARGET_INVALID"
+        assert balance(target) == 0 and tx_count() == 0
+
+    @pytest.mark.parametrize(
+        ("target", "amount", "expected_status", "expected_code"),
+        [
+            (CUSTOMER_ID, 50_000_001, 422, "TOPUP_AMOUNT_TOO_LARGE"),
+            (ADMIN_ID, 999_999_999_999, 422, "TOPUP_AMOUNT_TOO_LARGE"),
+            (ADMIN_ID, 0, 400, "DEPOSIT_AMOUNT_INVALID"),
+            (9999, 1000, 404, "RESOURCE_NOT_FOUND"),
+            (OWNER_B_ID, 1000, 404, "WALLET_NOT_FOUND"),
+        ],
+    )
+    def test_admin_topup_kiem_tra_so_tien_truoc_nguoi_nhan(self, client, target, amount, expected_status, expected_code):
+        response = topup(client, target, amount)
+        assert response.status_code == expected_status
+        assert response.json()["error"]["code"] == expected_code
+        assert balance(CUSTOMER_ID) == 500_000 and tx_count() == 0
 
     def test_5_4_tim_theo_email_va_sdt(self, client):
         h = auth_header(ADMIN_ID)

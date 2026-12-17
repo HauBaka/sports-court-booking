@@ -8,8 +8,8 @@ import AuthLayout from "./layouts/AuthLayout";
 
 import RequireAuth from "./components/RequireAuth";
 import RequireRole from "./components/RequireRole";
+import HomeRoute from "./components/HomeRoute";
 
-import HomePage from "./pages/HomePage";
 import HealthCheckPage from "./pages/HealthCheckPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
@@ -20,6 +20,7 @@ import ProfilePage from "./pages/ProfilePage";
 import WalletPage from "./pages/WalletPage";
 import OwnerWalletPage from "./pages/owner/OwnerWalletPage";
 import OwnerPricingPage from "./pages/owner/OwnerPricingPage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminTopupPage from "./pages/admin/AdminTopupPage";
 import AdminHolidaysPage from "./pages/admin/AdminHolidaysPage";
 import MyFacilitiesPage from "./pages/owner/MyFacilitiesPage";
@@ -35,6 +36,7 @@ import DepositPage from "./pages/customer/DepositPage";
 import TeamPostsPage from "./pages/customer/TeamPostsPage";
 import MyBookingsPage from "./pages/customer/MyBookingsPage";
 import BookingDetailPage from "./pages/customer/BookingDetailPage";
+import AdminTransactionsPage from "./pages/admin/AdminTransactionsPage";
 
 export default function App() {
   return (
@@ -66,10 +68,15 @@ export default function App() {
             {/* ── Admin console (sidebar) ──────────────────────── */}
             <Route element={<RequireRole roles="admin" />}>
               <Route element={<ConsoleLayout role="admin" />}>
-                <Route path="admin" element={<AdminTopupPage />} />
+                <Route path="admin" element={<AdminDashboardPage />} />
+                <Route path="admin/topup" element={<AdminTopupPage />} />
                 <Route path="admin/holidays" element={<AdminHolidaysPage />} />
+                <Route path="admin/transactions" element={<AdminTransactionsPage />} />
               </Route>
             </Route>
+
+            {/* / — không wrap layout: khách redirect ra ngoài SPA, không flash topnav */}
+            <Route index element={<HomeRoute />} />
 
             {/* ── Customer / public (topnav) ───────────────────── */}
             <Route element={<CustomerLayout />}>
@@ -79,7 +86,6 @@ export default function App() {
 
               {/* Yêu cầu đăng nhập */}
               <Route element={<RequireAuth />}>
-                <Route index element={<HomePage />} />
                 <Route path="profile" element={<ProfilePage />} />
                 <Route path="wallet" element={<WalletPage />} />
               </Route>
@@ -90,10 +96,7 @@ export default function App() {
                 <Route path="courts/:id" element={<CustomerCourtDetailPage />} />
                 <Route path="booking/confirm" element={<BookingConfirmPage />} />
                 <Route path="bookings/:id/deposit" element={<DepositPage />} />
-              </Route>
-
-              {/* Chỉ customer (owner xem lịch đặt ở trang console của mình) */}
-              <Route element={<RequireRole roles="customer" />}>
+                {/* Owner xem đơn chính mình đặt ở đây; đơn của khách tại cơ sở mình xem ở /owner/bookings */}
                 <Route path="bookings" element={<MyBookingsPage />} />
                 <Route path="bookings/:id" element={<BookingDetailPage />} />
               </Route>
