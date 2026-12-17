@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType, Link, Navigate } from "react-router-dom";
 import { calculatePrice, createBooking } from "../../services/bookingService";
 import { formatTime, formatVnd } from "../../utils/format";
@@ -88,35 +88,44 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services, facilityId }) {
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingError, setBookingError]   = useState("");
 
+  // Người dùng rời trang lúc đang gửi thì bỏ qua phản hồi, không kéo họ quay lại
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
   const handleBook = async () => {
-  if (bookingLoading) return;           // chặn bấm đúp
-  setBookingLoading(true);
-  setBookingError("");
-  try {
-    const res = await createBooking({
-      court_id: courtId,
-      play_date: playDate,
-      time_slot_ids: timeSlotIds,
-      services,
-    });
-    // Xoá dữ liệu đặt tạm khỏi history: Back/Forward/F5 sẽ chuyển tới đơn này
-    navigate(location.pathname, {
-      replace: true,
-      state: { bookedId: res.data.booking_id, booking: res.data, priceData },
-    });
-  } catch (err) {
-    if (err.code === "SLOT_ALREADY_BOOKED") {
-      setBookingError("SLOT_ALREADY_BOOKED");
-    } else if (err.code === "CANNOT_BOOK_OWN_FACILITY") {
-      setBookingError("Bạn không thể đặt sân tại cơ sở của chính mình. Hãy chọn sân ở cơ sở khác.");
-    } else {
-      // NETWORK_ERROR, 5xx...: lỗi tạm thời, vẫn cho thử lại
-      setBookingError(err.message || "Đặt sân thất bại. Vui lòng thử lại.");
+    if (bookingLoading) return; // chặn bấm đúp
+    setBookingLoading(true);
+    setBookingError("");
+    try {
+      const res = await createBooking({
+        court_id: courtId,
+        play_date: playDate,
+        time_slot_ids: timeSlotIds,
+        services,
+      });
+      if (!mountedRef.current) return;
+      // Xoá dữ liệu đặt tạm khỏi history: Back/Forward/F5 sẽ chuyển tới đơn này
+      navigate(location.pathname, {
+        replace: true,
+        state: { bookedId: res.data.booking_id, booking: res.data, priceData },
+      });
+    } catch (err) {
+      if (!mountedRef.current) return;
+      if (err.code === "SLOT_ALREADY_BOOKED") {
+        setBookingError("SLOT_ALREADY_BOOKED");
+      } else if (err.code === "CANNOT_BOOK_OWN_FACILITY") {
+        setBookingError("Bạn không thể đặt sân tại cơ sở của chính mình. Hãy chọn sân ở cơ sở khác.");
+      } else {
+        // NETWORK_ERROR, 5xx...: lỗi tạm thời, vẫn cho thử lại
+        setBookingError(err.message || "Đặt sân thất bại. Vui lòng thử lại.");
+      }
+    } finally {
+      if (mountedRef.current) setBookingLoading(false);
     }
-  } finally {
-    setBookingLoading(false);
-  }
-};
+  };
 
   // ── Render: loading giá ──
   if (priceStatus === "loading") {
@@ -141,15 +150,14 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services, facilityId }) {
   }
   const slotTaken = bookingError === "SLOT_ALREADY_BOOKED";
 
-// 409: về trang sân, đúng sân và ngày đã chọn, để lưới khung giờ tải lại
+  // 409: về trang sân, đúng sân và ngày đã chọn, để lưới khung giờ tải lại
   const backToSlots = () => {
     if (facilityId) {
       navigate(`/courts/${facilityId}`, { replace: true, state: { courtId, playDate } });
-    } 
-    else {
+    } else {
       navigate(-1); // state cũ không có facilityId
     }
-};
+  };
   // ── Render: màn xác nhận ──
   const { pricing_summary: summary, deposit_policy: policy, user_wallet_status: walletStatus } = priceData;
 
@@ -228,7 +236,11 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services, facilityId }) {
         {slotTaken && (
           <div className="notice notice--danger" role="alert" style={{ marginTop: 12 }}>
             <Icon name="alert" size={16} />
-            <span>Có khung giờ vừa bị người khác đặt mất. Vui lòng chọn lại.</span>
+            <span>
+              Có khung giờ vừa bị người khác đặt mất. Vui lòng chọn lại.
+              {" "}Nếu bạn vừa bấm đặt lúc mạng chập chờn, đơn có thể đã được tạo: xem{" "}
+              <Link to="/bookings" className="link">Lịch đặt của tôi</Link>.
+            </span>
             <button className="btn btn--sm" type="button" onClick={backToSlots}>
               Quay lại chọn khung giờ
             </button>
