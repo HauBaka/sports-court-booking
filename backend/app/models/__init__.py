@@ -5,6 +5,7 @@ from app.models.booking import Booking, BookingSlot, BookingService
 from app.models.pricing import Holiday, PricingRule
 from app.models.email_otp import EmailOtp
 from app.models.team_post import TeamPost, TeamPostApplication
+from app.models.review import Review
 
 __all__ = [
     "Role",
@@ -28,4 +29,5 @@ __all__ = [
     "EmailOtp",
     "TeamPost",
     "TeamPostApplication",
+    "Review",
 ]
