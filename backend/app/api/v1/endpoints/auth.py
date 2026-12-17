@@ -22,6 +22,7 @@ from app.schemas.auth import (
     WalletBrief,
 )
 from app.schemas.common import SingleResponse
+from app.services.login_attempt_service import begin_login_attempt, clear_login_attempts, record_login_failure
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +181,7 @@ def send_otp(
     status_code=status.HTTP_200_OK,
     response_model=SingleResponse[None],
     summary="Đặt lại mật khẩu",
-    description="Kiểm mã OTP (RESET_PASSWORD) rồi đổi password_hash trong cùng một transaction.",
+    description="Kiểm mã OTP, đổi mật khẩu và xóa bộ đếm đăng nhập sai trong cùng một transaction.",
 )
 def reset_password(
     payload: PasswordResetRequest,
@@ -188,7 +189,7 @@ def reset_password(
 ):
     """
     1. verify_otp: sai thì commit riêng số lần thử rồi trả 400.
-    2. Đúng thì đổi password_hash và đánh dấu OTP đã dùng trong cùng một commit.
+    2. Đúng thì đổi password_hash, đánh dấu OTP đã dùng và xóa bộ đếm đăng nhập sai trong cùng một commit.
     Email không có tài khoản trả AUTH_OTP_INVALID như mã sai, để không lộ email nào đã đăng ký.
     """
     verify_otp(db, payload.email, PURPOSE_RESET_PASSWORD, payload.otp_code)
@@ -204,6 +205,7 @@ def reset_password(
 
     try:
         user.password_hash = hash_password(payload.new_password)
+        clear_login_attempts(db, payload.email)
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -227,6 +229,7 @@ def reset_password(
     response_model=SingleResponse[LoginResponseData],
     summary="Đăng nhập hệ thống",
     description="Xác thực thông tin qua email/mật khẩu, cấp mã Access Token JWT chuẩn HMAC-SHA256.",
+    responses={429: {"description": "Đăng nhập bị giới hạn tạm thời theo email."}},
 )
 def login(
     payload: LoginRequest,
@@ -234,18 +237,20 @@ def login(
 ):
     """
     Quy trình đăng nhập:
-    - Tìm kiếm người dùng qua email chuẩn hóa (chữ thường).
+    - Kiểm tra giới hạn đăng nhập theo email chuẩn hóa trước khi xác thực mật khẩu.
     - So sánh mật khẩu băm Bcrypt.
     - Bảo mật: Nếu sai email hoặc mật khẩu, trả về cùng mã HTTP 401 Unauthorized
       với cùng error code 'AUTH_INVALID_CREDENTIALS' và message 'Email hoặc mật khẩu không chính xác.'.
     - Kiểm tra trạng thái tài khoản: Nếu is_active = False, từ chối với HTTP 400 Bad Request.
-    - Tạo JWT Access Token chứa sub=user.id và role.
+    - Tạo JWT Access Token chứa sub=user.id và role, sau đó xóa bộ đếm đăng nhập sai.
     """
     normalized_email = payload.email.strip().lower()
+    attempt = begin_login_attempt(db, normalized_email)
     user = db.query(User).filter(User.email == normalized_email).first()
 
     # Chống enumeration: sai email hay sai mật khẩu đều trả cùng mã lỗi
     if not user or not verify_password(payload.password, user.password_hash):
+        record_login_failure(db, attempt)
         raise BusinessException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             code="AUTH_INVALID_CREDENTIALS",
@@ -272,7 +277,7 @@ def login(
     }
     access_token = create_access_token(data=token_payload)
 
-    return SingleResponse(
+    response = SingleResponse(
         success=True,
         message="Đăng nhập thành công.",
         data=LoginResponseData(
@@ -286,6 +291,9 @@ def login(
             ),
         ),
     )
+    db.delete(attempt)
+    db.commit()
+    return response
 
 
 @router.get(
@@ -323,6 +331,7 @@ def get_me(
             email=current_user.email,
             phone=current_user.phone,
             role=user_role,
+            avatar_url=current_user.avatar_url,
             wallet=wallet_brief,
         ),
     )

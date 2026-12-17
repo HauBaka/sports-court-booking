@@ -322,3 +322,36 @@ class TestCalculateBookingPrice:
         assert result.grand_total_amount == 270_000
         assert result.deposit_amount_required == 81_000
         assert result.remaining_amount_due_at_court == 189_000
+
+
+class TestLamTronKhopCSDL:
+    """SCB-339: Cách làm tròn phải khớp CHECK trong CSDL, nếu không tạo đơn bị từ chối (500)."""
+
+    def test_coc_lay_phan_nguyen_dich_vu_15005(self):
+        """Tổng 115.005đ: cọc = 115005 * 30 DIV 100 = 34.501đ (round() cũ cho 34.502đ)."""
+        slots = [SlotPricingInput(time_slot_id=6, start_time=time(10, 0), end_time=time(11, 0), base_price=100_000)]
+        services = [ServicePricingInput(service_id=1, name="Dịch vụ giá lẻ", unit_price=15_005, quantity=1)]
+        result = calculate_booking_price(
+            play_date=TUESDAY, slots=slots, rules=SEED_RULES, holiday_ids=set(), services=services
+        )
+
+        assert result.grand_total_amount == 115_005
+        assert result.deposit_amount_required == 34_501
+        assert result.remaining_amount_due_at_court == 80_504
+
+    @pytest.mark.parametrize("total", [1, 9, 10, 15, 33_335, 115_005, 999_999])
+    def test_coc_luon_bang_total_nhan_30_div_100(self, total):
+        services = [ServicePricingInput(service_id=1, unit_price=total, quantity=1)]
+        result = calculate_booking_price(play_date=TUESDAY, slots=[], rules=[], services=services)
+
+        assert result.deposit_amount_required == total * 30 // 100
+        assert result.deposit_amount_required + result.remaining_amount_due_at_court == total
+
+    def test_gia_khung_50010_nhan_1_25_lam_tron_len(self):
+        """50.010 x 1,25 = 62.512,5 -> ROUND của MySQL cho 62.513 (round() của Python cho 62.512)."""
+        slots = [SlotPricingInput(time_slot_id=1, start_time=time(18, 0), end_time=time(19, 0), base_price=50_010)]
+        result = calculate_booking_price(play_date=TUESDAY, slots=slots, rules=[peak("1.25")])
+
+        assert result.slots_breakdown[0].multiplier == Decimal("1.25")
+        assert result.slots_breakdown[0].final_price == 62_513
+        assert result.subtotal == 62_513

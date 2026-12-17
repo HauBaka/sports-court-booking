@@ -2,6 +2,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy import text
 
 from app.core.database import engine
@@ -44,6 +45,16 @@ def next_tuesday():
 def day_u():
     """Ngày U trong docs/test-scenarios.md mục 7: thứ Ba sau ngày T."""
     return next_tuesday() + timedelta(days=7)
+
+
+def day_v():
+    """Ngày V trong docs/test-scenarios.md mục 8: thứ Ba sau ngày U."""
+    return day_u() + timedelta(days=7)
+
+
+def wait_for(*tasks):
+    """Skip test khi endpoint chưa merge. Bỏ marker khi task BE đã vào dev (SCB-326)."""
+    return pytest.mark.skip(reason="Chờ " + ", ".join(tasks))
 
 
 def slot_id(hour):
@@ -94,12 +105,18 @@ def slot_status(client, headers, court_id, play_date, hour):
     return next(s["status"] for s in res.json()["data"]["slots"] if s["time_slot_id"] == slot_id(hour))
 
 
+def new_user(client, prefix, role="customer"):
+    """Tài khoản mới ví 0đ, email theo mã ca. Trả (email, user_id)."""
+    email = f"{prefix}.{uuid.uuid4().hex[:8]}@scb.vn"
+    res = register(client, email, "09" + str(uuid.uuid4().int)[:8], role=role)
+    assert res.status_code == 201, res.text
+    return email, res.json()["data"]["id"]
+
+
 def new_customer(client, amount, prefix="coc"):
     """Khách mới ví 0đ, email theo mã ca, Admin cấp `amount` bằng 5.3."""
-    email = f"{prefix}.{uuid.uuid4().hex[:8]}@scb.vn"
-    res = register(client, email, "09" + str(uuid.uuid4().int)[:8])
-    assert res.status_code == 201, res.text
+    email, user_id = new_user(client, prefix)
     topup = client.post(f"{API}/admin/wallet-topups", headers=auth(client, ADMIN),
-                        json={"user_id": res.json()["data"]["id"], "amount": amount})
+                        json={"user_id": user_id, "amount": amount})
     assert topup.status_code == 200, topup.text
     return email

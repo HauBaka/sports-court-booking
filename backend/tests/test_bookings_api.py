@@ -568,3 +568,97 @@ def test_expire_holds_job_returns_utc_timestamp(
         result = expire_holds_job(db)
         assert result["executed_at"] == "2026-11-19T17:05:00Z"
         assert result["total_expired_bookings_cancelled"] == int(has_expired_booking)
+
+
+# ==============================================================================
+# SCB-339: Tổng tiền lẻ, id trùng và lỗi CSDL khi tạo đơn
+# ==============================================================================
+
+def test_create_booking_dich_vu_gia_le_tra_201_coc_lay_phan_nguyen(client, customer_headers):
+    """Dịch vụ 15.005đ: tổng 115.005đ, cọc 34.501đ (= total * 30 DIV 100, khớp chk_bookings_deposit)."""
+    db = TestingSessionLocal()
+    db.add(Service(id=2, facility_id=1, name="Nước giá lẻ", unit_price=15005, is_active=True))
+    db.commit()
+    db.close()
+
+    future_date = (date.today() + timedelta(days=3)).strftime("%Y-%m-%d")
+    payload = {
+        "court_id": 101,
+        "play_date": future_date,
+        "time_slot_ids": [1],
+        "services": [{"service_id": 2, "quantity": 1}],
+    }
+    res = client.post("/api/v1/bookings", json=payload, headers=customer_headers)
+    assert res.status_code == 201
+    data = res.json()["data"]
+    assert data["total_amount"] == 115005
+    assert data["deposit_amount_required"] == 34501
+
+    db = TestingSessionLocal()
+    booking = db.query(Booking).filter(Booking.id == data["booking_id"]).first()
+    assert booking.deposit_amount == booking.total_amount * booking.deposit_percent // 100
+    db.close()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"time_slot_ids": [1, 1]},
+        {"time_slot_ids": [1], "services": [{"service_id": 1, "quantity": 1}, {"service_id": 1, "quantity": 2}]},
+    ],
+)
+@pytest.mark.parametrize("path", ["/api/v1/bookings", "/api/v1/bookings/calculate-price"])
+def test_id_trung_tra_422(client, customer_headers, path, extra):
+    """time_slot_ids trùng hoặc services trùng service_id bị chặn ở schema (422), không tạo đơn."""
+    future_date = (date.today() + timedelta(days=3)).strftime("%Y-%m-%d")
+    payload = {"court_id": 101, "play_date": future_date, **extra}
+    res = client.post(path, json=payload, headers=customer_headers)
+    assert res.status_code == 422
+    assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    db = TestingSessionLocal()
+    assert db.query(Booking).count() == 0
+    db.close()
+
+
+def _commit_raises(message: str):
+    from sqlalchemy.exc import IntegrityError
+
+    def _commit(self):
+        raise IntegrityError("INSERT ...", {}, Exception(message))
+
+    return _commit
+
+
+def test_create_booking_vi_pham_uq_no_double_booking_tra_409(client, customer_headers, monkeypatch):
+    """Đơn khác vừa giữ khung giữa lúc kiểm tra và lúc ghi: CSDL báo uq_no_double_booking -> 409."""
+    monkeypatch.setattr(
+        Session, "commit",
+        _commit_raises("(1062, \"Duplicate entry '101-2026-12-20-1-1' for key 'booking_slots.uq_no_double_booking'\")"),
+    )
+    future_date = (date.today() + timedelta(days=3)).strftime("%Y-%m-%d")
+    res = client.post(
+        "/api/v1/bookings",
+        json={"court_id": 101, "play_date": future_date, "time_slot_ids": [1]},
+        headers=customer_headers,
+    )
+    assert res.status_code == 409
+    assert res.json()["error"]["code"] == "SLOT_ALREADY_BOOKED"
+
+
+def test_create_booking_loi_csdl_khac_tra_500_va_ghi_log(client, customer_headers, monkeypatch, caplog):
+    """Lỗi CHECK (ví dụ chk_bookings_deposit) không được che thành 409: trả 500 và ghi log."""
+    monkeypatch.setattr(
+        Session, "commit",
+        _commit_raises("(3819, \"Check constraint 'chk_bookings_deposit' is violated.\")"),
+    )
+    future_date = (date.today() + timedelta(days=3)).strftime("%Y-%m-%d")
+    with caplog.at_level("ERROR", logger="app.api.v1.endpoints.bookings"):
+        res = client.post(
+            "/api/v1/bookings",
+            json={"court_id": 101, "play_date": future_date, "time_slot_ids": [1]},
+            headers=customer_headers,
+        )
+    assert res.status_code == 500
+    assert res.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"
+    assert any("chk_bookings_deposit" in (r.exc_text or "") for r in caplog.records)

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import Field from "../components/Field";
+import Icon from "../components/ui/Icon";
 import OtpVerify from "../components/OtpVerify";
 import PasswordInput from "../components/PasswordInput";
 import useOtpChallenge from "../hooks/useOtpChallenge";
@@ -89,87 +89,105 @@ export default function ForgotPasswordPage() {
 
   if (step === "reset") {
     return (
-      <form className="auth-card" onSubmit={handleReset} noValidate>
+      <>
         <h1>Đặt lại mật khẩu</h1>
 
-        {apiError && (
-          <p className="notice error" role="alert">
-            {apiError}
-          </p>
-        )}
+        <form className="stack" onSubmit={handleReset} noValidate style={{ "--gap": "14px" }}>
+          {apiError && (
+            <div className="notice notice--danger" role="alert">
+              <Icon name="alert" size={16} />
+              {apiError}
+            </div>
+          )}
 
-        <OtpVerify
-          lead="Nếu email này đã đăng ký, mã gồm 6 chữ số đã được gửi tới"
-          email={email.trim()}
-          code={otp.code}
-          onCodeChange={otp.setCode}
-          error={otp.error}
-          notice={otp.notice}
-          seconds={otp.seconds}
-          sending={otp.sending}
-          onResend={handleResend}
-          onChangeEmail={backToEmail}
-        />
-
-        <Field label="Mật khẩu mới" htmlFor="new-password" error={errors.password}>
-          <PasswordInput
-            id="new-password"
-            className={`input${errors.password ? " invalid" : ""}`}
-            placeholder="••••••••"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+          <OtpVerify
+            lead="Nếu email này đã đăng ký, mã gồm 6 chữ số đã được gửi tới"
+            email={email.trim()}
+            code={otp.code}
+            onCodeChange={otp.setCode}
+            error={otp.error}
+            notice={otp.notice}
+            seconds={otp.seconds}
+            sending={otp.sending}
+            onResend={handleResend}
+            onChangeEmail={backToEmail}
           />
-        </Field>
 
-        <Field label="Nhập lại mật khẩu mới" htmlFor="confirm-password" error={errors.confirm}>
-          <PasswordInput
-            id="confirm-password"
-            className={`input${errors.confirm ? " invalid" : ""}`}
-            placeholder="••••••••"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
-        </Field>
+          <div className="field">
+            <label htmlFor="new-password">Mật khẩu mới</label>
+            <PasswordInput
+              id="new-password"
+              className="input"
+              placeholder="••••••••"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={errors.password ? true : undefined}
+            />
+            {errors.password && <span className="field__err">{errors.password}</span>}
+          </div>
 
-        <button className="btn btn-block" type="submit" disabled={submitting}>
-          {submitting ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
-        </button>
-      </form>
+          <div className="field">
+            <label htmlFor="confirm-password">Nhập lại mật khẩu mới</label>
+            <PasswordInput
+              id="confirm-password"
+              className="input"
+              placeholder="••••••••"
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              aria-invalid={errors.confirm ? true : undefined}
+            />
+            {errors.confirm && <span className="field__err">{errors.confirm}</span>}
+          </div>
+
+          <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={submitting}>
+            {submitting ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
+          </button>
+        </form>
+      </>
     );
   }
 
   return (
-    <form className="auth-card" onSubmit={handleSend} noValidate>
+    <>
       <h1>Quên mật khẩu</h1>
-      <p className="intro">Nhập email đã đăng ký, chúng tôi sẽ gửi mã xác nhận để bạn đặt lại mật khẩu.</p>
-
-      {apiError && (
-        <p className="notice error" role="alert">
-          {apiError}
-        </p>
-      )}
-
-      <Field label="Email" htmlFor="email" error={errors.email}>
-        <input
-          id="email"
-          className={`input${errors.email ? " invalid" : ""}`}
-          type="email"
-          placeholder="minh@email.com"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-      </Field>
-
-      <button className="btn btn-block" type="submit" disabled={submitting}>
-        {submitting ? "Đang gửi mã..." : "Gửi mã"}
-      </button>
-
-      <p className="auth-foot">
-        Nhớ mật khẩu rồi? <Link to="/login">Đăng nhập</Link>
+      <p className="auth__lead">
+        Nhập email đã đăng ký, chúng tôi sẽ gửi mã xác nhận để bạn đặt lại mật khẩu.
       </p>
-    </form>
+
+      <form className="stack" onSubmit={handleSend} noValidate style={{ "--gap": "14px" }}>
+        {apiError && (
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />
+            {apiError}
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            className="input"
+            type="email"
+            placeholder="minh@email.com"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={errors.email ? true : undefined}
+          />
+          {errors.email && <span className="field__err">{errors.email}</span>}
+        </div>
+
+        <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={submitting}>
+          {submitting ? "Đang gửi mã..." : "Gửi mã"}
+        </button>
+
+        <p className="small" style={{ textAlign: "center", color: "var(--muted)" }}>
+          Nhớ mật khẩu rồi?{" "}
+          <Link className="link" to="/login">Đăng nhập</Link>
+        </p>
+      </form>
+    </>
   );
 }
