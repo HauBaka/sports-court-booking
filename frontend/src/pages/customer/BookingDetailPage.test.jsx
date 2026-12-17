@@ -217,7 +217,7 @@ describe("BookingDetailPage — form đánh giá (customer)", () => {
     getBookingDetail.mockResolvedValue(bkCompleted());
     setup();
     expect(await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: /sao/ }).length).toBe(5);
+    expect(screen.getAllByRole("radio", { name: /sao/ }).length).toBe(5);
     expect(screen.getByRole("button", { name: /Gửi đánh giá/ })).toBeTruthy();
   });
 
@@ -237,7 +237,7 @@ describe("BookingDetailPage — form đánh giá (customer)", () => {
     await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
 
     // Chọn 4 sao
-    fireEvent.click(screen.getByRole("button", { name: "4 sao" }));
+    fireEvent.click(screen.getByRole("radio", { name: "4 sao" }));
     // Nhập nhận xét
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Sân sạch, ánh sáng tốt." } });
 
@@ -255,7 +255,7 @@ describe("BookingDetailPage — form đánh giá (customer)", () => {
     setup();
 
     await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
-    fireEvent.click(screen.getByRole("button", { name: "4 sao" }));
+    fireEvent.click(screen.getByRole("radio", { name: "4 sao" }));
     fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
 
     // Form ẩn, nội dung review hiện
@@ -270,7 +270,7 @@ describe("BookingDetailPage — form đánh giá (customer)", () => {
     setup();
 
     await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
-    fireEvent.click(screen.getByRole("button", { name: "5 sao" }));
+    fireEvent.click(screen.getByRole("radio", { name: "5 sao" }));
     // Không nhập comment
     fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
 
@@ -292,7 +292,7 @@ describe("BookingDetailPage — form đánh giá (customer)", () => {
     setup();
 
     await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
-    fireEvent.click(screen.getByRole("button", { name: "3 sao" }));
+    fireEvent.click(screen.getByRole("radio", { name: "3 sao" }));
     fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
 
     expect(await screen.findByText(/đã được đánh giá/i)).toBeTruthy();
@@ -304,7 +304,7 @@ describe("BookingDetailPage — form đánh giá (customer)", () => {
     setup();
 
     await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
-    fireEvent.click(screen.getByRole("button", { name: "2 sao" }));
+    fireEvent.click(screen.getByRole("radio", { name: "2 sao" }));
     fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
 
     expect(await screen.findByText("Lỗi máy chủ.")).toBeTruthy();
