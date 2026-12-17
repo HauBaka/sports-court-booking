@@ -281,12 +281,7 @@ export default function CourtDetailPage() {
       services: servicesPayload,
     })
       .then((res) => { if (!cancelled) { setPriceData(res.data); setPriceStatus("ready"); } })
-      .catch((err) => {
-        if (!cancelled) {
-          // 401 / chưa đăng nhập → cho bấm Tiếp tục để chuyển sang login
-          setPriceStatus(err?.status === 401 || err?.code === "AUTH_MISSING_TOKEN" ? "guest" : "error");
-        }
-      });
+      .catch(() => { if (!cancelled) setPriceStatus("error"); });
     return () => { cancelled = true; };
   }, [selectedSlotsSorted, servicesPayload, selectedCourt, selectedDate]);
 
@@ -323,18 +318,15 @@ export default function CourtDetailPage() {
 
   // ── Tiếp tục → navigate sang trang xác nhận ──
   const handleProceed = () => {
-    const payload = {
-      facilityId:  id,
-      courtId:     selectedCourt,
-      playDate:    selectedDate,
-      timeSlotIds: selectedSlotsSorted,
-      services:    servicesPayload,
-    };
-    if (!localStorage.getItem("access_token")) {
-      navigate("/login", { state: { from: "/booking/confirm", fromState: payload } });
-    } else {
-      navigate("/booking/confirm", { state: payload });
-    }
+    navigate("/booking/confirm", {
+      state: {
+        facilityId:  id,
+        courtId:     selectedCourt,
+        playDate:    selectedDate,
+        timeSlotIds: selectedSlotsSorted,
+        services:    servicesPayload,
+      },
+    });
   };
 
   // ── Render guards ──
@@ -515,14 +507,6 @@ export default function CourtDetailPage() {
               <div className="fbar is-on" role="region" aria-label="Tóm tắt đặt sân">
                 <div className="fbar__text">
                   {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
-                  {priceStatus === "guest" && (
-                    <span className="small muted">
-                      <button type="button" className="link" onClick={handleProceed}>Đăng nhập</button> để xem tổng tiền
-                    </span>
-                  )}
-                  {priceStatus === "error" && (
-                    <span className="small" style={{ color: "var(--danger)" }}>Không tính được giá. Vui lòng thử lại.</span>
-                  )}
                   {priceStatus === "ready" && priceData && (
                     <>
                       <span className="small ink2 mono">{startTimeFmt} – {endTimeFmt}</span>
@@ -534,7 +518,7 @@ export default function CourtDetailPage() {
                   className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
-                  disabled={priceStatus !== "ready" && priceStatus !== "guest"}
+                  disabled={priceStatus !== "ready"}
                 >
                   Tiếp tục <Icon name="arrowR" size={16} />
                 </button>
