@@ -3,9 +3,10 @@
  *
  * Chiến lược:
  *  - Render App nhưng thay BrowserRouter bằng MemoryRouter để kiểm soát URL.
- *  - Mock toàn bộ page component nặng thành stub nhẹ (tránh fetch, leaflet, v.v.)
+ *  - Mock page component KHÁC thành stub nhẹ; riêng CourtDetailPage dùng BẢN THẬT
+ *    — chỉ mock các service (facility, court slots, calculate-price) và SlotGrid,
+ *    để mọi thay đổi logic trong trang đều bị test phát hiện.
  *  - Mock getMe trả về null (không đăng nhập) hoặc user thật.
- *  - Các test routing chỉ kiểm tra "route nào khớp URL nào" và "guard redirect đúng không".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
@@ -28,62 +29,53 @@ vi.mock("../../services/authService", () => ({
   logout:  vi.fn(),
 }));
 
-// ── Mock page components nặng thành stub ──
+// ── Mock services mà CourtDetailPage (bản thật) gọi ──
+vi.mock("../../services/facilityService", () => ({
+  getFacility:         vi.fn(),
+  getFacilityServices: vi.fn(),
+}));
+vi.mock("../../services/courtService", () => ({
+  getCourtSlots: vi.fn(),
+}));
+vi.mock("../../services/bookingService", () => ({
+  calculatePrice: vi.fn(),
+  createBooking:  vi.fn(),
+}));
+
+// ── Mock SlotGrid: render mỗi slot thành một nút bấm được ──
+vi.mock("../../components/SlotGrid", () => ({
+  default: function StubSlotGrid({ slots, onToggle }) {
+    return (
+      <div>
+        {slots.map((s) => (
+          <button key={s.time_slot_id} type="button" onClick={() => onToggle(s.time_slot_id)}>
+            slot-{s.time_slot_id}
+          </button>
+        ))}
+      </div>
+    );
+  },
+  SlotLegend: () => null,
+}));
+
+// ── Mock leaflet / react-leaflet để trang thật import được trong jsdom ──
+vi.mock("leaflet", () => ({
+  default: { Icon: { Default: { prototype: {}, mergeOptions: vi.fn() } } },
+}));
+vi.mock("react-leaflet", () => ({
+  MapContainer: () => null,
+  TileLayer:    () => null,
+  Marker:       () => null,
+  Popup:        () => null,
+}));
+
+// ── Mock page components KHÁC thành stub ──
 vi.mock("../../pages/customer/FindCourtsPage",    () => ({ default: () => <p>STUB_FIND_COURTS</p> }));
 vi.mock("../../pages/customer/BookingConfirmPage",() => ({ default: () => <p>STUB_BOOKING_CONFIRM</p> }));
 vi.mock("../../pages/customer/DepositPage",       () => ({ default: () => <p>STUB_DEPOSIT</p> }));
 vi.mock("../../pages/customer/MyBookingsPage",    () => ({ default: () => <p>STUB_MY_BOOKINGS</p> }));
 vi.mock("../../pages/customer/BookingDetailPage", () => ({ default: () => <p>STUB_BOOKING_DETAIL</p> }));
 vi.mock("../../pages/customer/TeamPostsPage",     () => ({ default: () => <p>STUB_TEAM_POSTS</p> }));
-
-// CourtDetailPage: stub nhẹ nhưng render nút "Tiếp tục" và khung giờ giả để test
-// hành vi handleProceed và handleSlotClick khi chưa đăng nhập.
-vi.mock("../../pages/customer/CourtDetailPage", () => ({
-  default: function StubCourtDetail() {
-    const [selected, setSelected] = React.useState(false);
-    const [priceStatus, setPriceStatus] = React.useState("idle");
-    const navigate = ReactRouterDom.useNavigate();
-    const { id } = ReactRouterDom.useParams();
-
-    // Mô phỏng logic: bấm slot → nếu chưa đăng nhập thì priceStatus = "guest"
-    const handleSlotClick = () => {
-      setSelected(true);
-      if (!localStorage.getItem("access_token")) {
-        setPriceStatus("guest");
-      } else {
-        setPriceStatus("ready");
-      }
-    };
-
-    // Mô phỏng handleProceed
-    const handleProceed = () => {
-      if (!localStorage.getItem("access_token")) {
-        sessionStorage.setItem("pendingBooking", JSON.stringify({ facilityId: id }));
-        navigate("/login", { state: { from: `/courts/${id}` } });
-        return;
-      }
-      navigate("/booking/confirm");
-    };
-
-    return (
-      <div>
-        <p>STUB_COURT_DETAIL:{id}</p>
-        <button onClick={handleSlotClick}>SLOT_BTN</button>
-        {selected && priceStatus === "guest" && (
-          <span>Đăng nhập để xem tổng tiền</span>
-        )}
-        {selected && (
-          <button
-            onClick={handleProceed}
-            disabled={priceStatus === "loading"}
-          >
-            Tiếp tục
-          </button>
-        )}
-      </div>
-    );
-  },
-}));
 
 vi.mock("../../pages/owner/CourtDetailPage",   () => ({ default: () => <p>STUB_OWNER_COURT</p> }));
 vi.mock("../../pages/owner/CourtEditPage",      () => ({ default: () => <p>STUB_OWNER_COURT_EDIT</p> }));
@@ -97,9 +89,10 @@ vi.mock("../../pages/admin/AdminTopupPage",     () => ({ default: () => <p>STUB_
 vi.mock("../../pages/admin/AdminHolidaysPage",  () => ({ default: () => <p>STUB_ADMIN_HOLIDAYS</p> }));
 vi.mock("../../pages/LoginPage",          () => ({
   default: function LoginStub() {
-    const { useLocation } = ReactRouterDom;
-    const loc = useLocation();
-    return <p>LOGIN:{loc.state?.from ?? "none"}</p>;
+    const loc = ReactRouterDom.useLocation();
+    const from = loc.state?.from ?? "none";
+    const hasPayload = loc.state?.fromState ? "PAYLOAD" : "NOPAYLOAD";
+    return <p>LOGIN:{from}:{hasPayload}</p>;
   },
 }));
 vi.mock("../../pages/RegisterPage",       () => ({ default: () => <p>STUB_REGISTER</p> }));
@@ -111,13 +104,49 @@ vi.mock("../../pages/NotFoundPage",       () => ({ default: () => <p>STUB_NOT_FO
 vi.mock("../../pages/UnauthorizedPage",   () => ({ default: () => <p>STUB_UNAUTH</p> }));
 vi.mock("../../pages/HomePage",           () => ({ default: () => <p>STUB_HOME</p> }));
 
-// ── Mock leaflet (dùng ở CustomerLayout icon?) ──
-vi.mock("leaflet", () => ({ default: { Icon: { Default: { prototype: {}, mergeOptions: vi.fn() } } } }));
-
 // Lazy-import để mock đã được áp dụng
 import * as ReactRouterDom from "react-router-dom";
-import React from "react";
 import { getMe } from "../../services/authService";
+import { getFacility, getFacilityServices } from "../../services/facilityService";
+import { getCourtSlots } from "../../services/courtService";
+import { calculatePrice } from "../../services/bookingService";
+
+// ── Dữ liệu mock cho trang chi tiết sân (bản thật) ──
+function mockCourtData() {
+  getFacility.mockResolvedValue({
+    data: {
+      id: 3,
+      name: "Sân Test",
+      address: "Địa chỉ mẫu",
+      district: "Quận 1",
+      city: "TP.HCM",
+      open_time: "06:00:00",
+      close_time: "22:00:00",
+      description: "",
+      latitude: null,
+      longitude: null,
+      courts: [
+        { id: 101, name: "Sân 1", court_type: "Cầu lông", is_active: true },
+        { id: 102, name: "Sân 2", court_type: "Cầu lông", is_active: true },
+      ],
+    },
+  });
+  getFacilityServices.mockResolvedValue({
+    data: [{ id: 7, name: "Nước suối", unit_price: 10000, unit: "chai" }],
+  });
+  getCourtSlots.mockResolvedValue({
+    data: {
+      slots: [
+        { time_slot_id: 11, start_time: "08:00:00", end_time: "09:00:00", status: "available" },
+        { time_slot_id: 12, start_time: "09:00:00", end_time: "10:00:00", status: "available" },
+        { time_slot_id: 13, start_time: "10:00:00", end_time: "11:00:00", status: "booked" },
+      ],
+    },
+  });
+  calculatePrice.mockResolvedValue({
+    data: { pricing_summary: { grand_total_amount: 120000 } },
+  });
+}
 
 // ── Helpers ──
 function renderAt(path) {
@@ -136,6 +165,7 @@ vi.mock("../../components/HomeRoute", () => ({
 describe("App routing — courts public", () => {
   beforeEach(() => {
     getMe.mockResolvedValue({ data: null });
+    mockCourtData();
   });
   afterEach(() => {
     cleanup();
@@ -152,7 +182,8 @@ describe("App routing — courts public", () => {
 
   it("/courts/:id hiện cho khách chưa đăng nhập, không redirect", async () => {
     renderAt("/courts/42");
-    expect(await screen.findByText("STUB_COURT_DETAIL:42")).toBeTruthy();
+    // Trang chi tiết sân THẬT load facility qua service mock
+    expect(await screen.findByText("Sân Test")).toBeTruthy();
     expect(screen.queryByText(/LOGIN:/)).toBeNull();
   });
 
@@ -167,7 +198,7 @@ describe("App routing — courts public", () => {
     localStorage.setItem("access_token", "tok");
     getMe.mockResolvedValue({ data: { id: 1, role: "customer" } });
     renderAt("/courts/5");
-    expect(await screen.findByText("STUB_COURT_DETAIL:5")).toBeTruthy();
+    expect(await screen.findByText("Sân Test")).toBeTruthy();
   });
 });
 
@@ -184,25 +215,25 @@ describe("App routing — booking routes yêu cầu đăng nhập", () => {
 
   it("/booking/confirm chưa đăng nhập → redirect /login với state.from", async () => {
     renderAt("/booking/confirm");
-    expect(await screen.findByText("LOGIN:/booking/confirm")).toBeTruthy();
+    expect(await screen.findByText("LOGIN:/booking/confirm:NOPAYLOAD")).toBeTruthy();
     expect(screen.queryByText("STUB_BOOKING_CONFIRM")).toBeNull();
   });
 
   it("/bookings chưa đăng nhập → redirect /login với state.from", async () => {
     renderAt("/bookings");
-    expect(await screen.findByText("LOGIN:/bookings")).toBeTruthy();
+    expect(await screen.findByText("LOGIN:/bookings:NOPAYLOAD")).toBeTruthy();
     expect(screen.queryByText("STUB_MY_BOOKINGS")).toBeNull();
   });
 
   it("/bookings/:id chưa đăng nhập → redirect /login với state.from đúng", async () => {
     renderAt("/bookings/99");
-    expect(await screen.findByText("LOGIN:/bookings/99")).toBeTruthy();
+    expect(await screen.findByText("LOGIN:/bookings/99:NOPAYLOAD")).toBeTruthy();
     expect(screen.queryByText("STUB_BOOKING_DETAIL")).toBeNull();
   });
 
   it("/bookings/:id/deposit chưa đăng nhập → redirect /login với state.from", async () => {
     renderAt("/bookings/99/deposit");
-    expect(await screen.findByText("LOGIN:/bookings/99/deposit")).toBeTruthy();
+    expect(await screen.findByText("LOGIN:/bookings/99/deposit:NOPAYLOAD")).toBeTruthy();
     expect(screen.queryByText("STUB_DEPOSIT")).toBeNull();
   });
 
@@ -280,9 +311,10 @@ describe("App routing — booking routes kiểm tra vai trò", () => {
   });
 });
 
-describe("App routing — CourtDetailPage: khách bấm khung giờ", () => {
+describe("App routing — CourtDetailPage (bản thật): khách bấm khung giờ", () => {
   beforeEach(() => {
     getMe.mockResolvedValue({ data: null });
+    mockCourtData();
   });
   afterEach(() => {
     cleanup();
@@ -291,61 +323,100 @@ describe("App routing — CourtDetailPage: khách bấm khung giờ", () => {
     vi.clearAllMocks();
   });
 
-  it("bấm slot khi chưa đăng nhập → hiện 'Đăng nhập để xem tổng tiền', không redirect", async () => {
+  /** Vào /courts/3, đợi trang thật load xong facility + slots. */
+  async function openCourtDetail() {
     renderAt("/courts/3");
-    await screen.findByText("STUB_COURT_DETAIL:3");
+    await screen.findByText("Sân Test");
+    await screen.findByText("slot-11");
+  }
 
-    fireEvent.click(screen.getByText("SLOT_BTN"));
+  it("bấm slot khi chưa đăng nhập → hiện 'Đăng nhập để xem tổng tiền', không gọi calculatePrice", async () => {
+    await openCourtDetail();
 
-    expect(screen.getByText("Đăng nhập để xem tổng tiền")).toBeTruthy();
+    fireEvent.click(screen.getByText("slot-11"));
+
+    expect(await screen.findByText("để xem tổng tiền")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Đăng nhập" })).toBeTruthy();
     // Vẫn còn ở trang chi tiết sân, chưa bị đẩy sang /login
     expect(screen.queryByText(/LOGIN:/)).toBeNull();
+    // Chưa có token thì không được gọi API tính giá (tránh 401 redirect)
+    expect(calculatePrice).not.toHaveBeenCalled();
   });
 
   it("bấm slot khi chưa đăng nhập → nút Tiếp tục hiện và không bị disabled", async () => {
-    renderAt("/courts/3");
-    await screen.findByText("STUB_COURT_DETAIL:3");
+    await openCourtDetail();
 
-    fireEvent.click(screen.getByText("SLOT_BTN"));
+    fireEvent.click(screen.getByText("slot-11"));
 
-    const btn = screen.getByRole("button", { name: "Tiếp tục" });
+    const btn = await screen.findByRole("button", { name: /Tiếp tục/ });
     expect(btn).toBeTruthy();
     expect(btn.disabled).toBe(false);
   });
 
-  it("bấm Tiếp tục khi chưa đăng nhập → lưu pendingBooking và redirect /login với state.from", async () => {
-    renderAt("/courts/3");
-    await screen.findByText("STUB_COURT_DETAIL:3");
+  it("bấm Tiếp tục khi chưa đăng nhập → redirect /login với from=/booking/confirm và payload trong fromState", async () => {
+    await openCourtDetail();
 
-    fireEvent.click(screen.getByText("SLOT_BTN"));
-    fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    fireEvent.click(screen.getByText("slot-11"));
+    fireEvent.click(await screen.findByRole("button", { name: /Tiếp tục/ }));
 
-    // redirect sang login
-    expect(await screen.findByText("LOGIN:/courts/3")).toBeTruthy();
-    // pendingBooking được lưu
-    const saved = JSON.parse(sessionStorage.getItem("pendingBooking"));
-    expect(saved?.facilityId).toBe("3");
+    expect(await screen.findByText("LOGIN:/booking/confirm:PAYLOAD")).toBeTruthy();
+    expect(sessionStorage.getItem("pendingBooking")).toBeNull();
   });
 
-  it("bấm slot khi đã đăng nhập → không hiện 'Đăng nhập để xem tổng tiền'", async () => {
+  it("bấm link 'Đăng nhập' (xem tổng tiền) khi chưa đăng nhập → cũng chuyển /login kèm payload", async () => {
+    await openCourtDetail();
+
+    fireEvent.click(screen.getByText("slot-11"));
+    fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
+
+    expect(await screen.findByText("LOGIN:/booking/confirm:PAYLOAD")).toBeTruthy();
+    expect(sessionStorage.getItem("pendingBooking")).toBeNull();
+  });
+
+  it("mở lại /courts/:id sau khi đăng nhập → không tự chuyển trang xác nhận", async () => {
     localStorage.setItem("access_token", "tok");
     getMe.mockResolvedValue({ data: { id: 1, role: "customer" } });
     renderAt("/courts/3");
-    await screen.findByText("STUB_COURT_DETAIL:3");
+    expect(await screen.findByText("Sân Test")).toBeTruthy();
+    expect(screen.queryByText("STUB_BOOKING_CONFIRM")).toBeNull();
+  });
 
-    fireEvent.click(screen.getByText("SLOT_BTN"));
+  it("bấm slot khi đã đăng nhập → gọi calculatePrice và hiện tổng tiền, không hiện nhắn đăng nhập", async () => {
+    localStorage.setItem("access_token", "tok");
+    getMe.mockResolvedValue({ data: { id: 1, role: "customer" } });
+    await openCourtDetail();
 
-    expect(screen.queryByText("Đăng nhập để xem tổng tiền")).toBeNull();
+    fireEvent.click(screen.getByText("slot-11"));
+
+    // Đợi API giá resolve và thanh tóm tắt cập nhật
+    await waitFor(() => expect(calculatePrice).toHaveBeenCalled());
+    expect(screen.queryByText("để xem tổng tiền")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đăng nhập" })).toBeNull();
+  });
+
+  it("calculatePrice lỗi khi đã đăng nhập → hiện thông báo lỗi và khóa nút Tiếp tục", async () => {
+    localStorage.setItem("access_token", "tok");
+    getMe.mockResolvedValue({ data: { id: 1, role: "customer" } });
+    calculatePrice.mockRejectedValue({ code: "NETWORK_ERROR", message: "Không tính được giá." });
+    await openCourtDetail();
+
+    fireEvent.click(screen.getByText("slot-11"));
+
+    expect(await screen.findByText("Không tính được giá.")).toBeTruthy();
+    const btn = await screen.findByRole("button", { name: /Tiếp tục/ });
+    expect(btn.disabled).toBe(true);
+    expect(screen.queryByText(/LOGIN:/)).toBeNull();
   });
 
   it("bấm Tiếp tục khi đã đăng nhập → vào /booking/confirm không qua /login", async () => {
     localStorage.setItem("access_token", "tok");
     getMe.mockResolvedValue({ data: { id: 1, role: "customer" } });
-    renderAt("/courts/3");
-    await screen.findByText("STUB_COURT_DETAIL:3");
+    await openCourtDetail();
 
-    fireEvent.click(screen.getByText("SLOT_BTN"));
-    fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    fireEvent.click(screen.getByText("slot-11"));
+    const btn = await screen.findByRole("button", { name: /Tiếp tục/ });
+    await waitFor(() => expect(btn.disabled).toBe(false));
+    fireEvent.click(btn);
 
     expect(await screen.findByText("STUB_BOOKING_CONFIRM")).toBeTruthy();
     expect(screen.queryByText(/LOGIN:/)).toBeNull();

@@ -78,20 +78,6 @@ export default function CourtDetailPage() {
   const [priceData, setPriceData]     = useState(null);
   const [priceStatus, setPriceStatus] = useState("idle");
 
-  // ── Khôi phục pendingBooking sau khi đăng nhập ──
-  useEffect(() => {
-    const raw = sessionStorage.getItem("pendingBooking");
-    if (!raw || !localStorage.getItem("access_token")) return;
-    try {
-      const pending = JSON.parse(raw);
-      if (String(pending.facilityId) === String(id)) {
-        sessionStorage.removeItem("pendingBooking");
-        navigate("/booking/confirm", { state: pending, replace: true });
-      }
-    } catch { /* ignore */ }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // ── Load facility + services ──
   useEffect(() => {
     let cancelled = false;
@@ -215,32 +201,23 @@ export default function CourtDetailPage() {
   };
 
   // ── Tiếp tục → navigate sang trang xác nhận ──
+  // Chưa đăng nhập: chuyển /login kèm payload trong router state —
+  // LoginPage sẽ forward payload sang /booking/confirm sau khi đăng nhập.
+  // Không dùng sessionStorage: tránh khôi phục nhầm cho phiên đăng nhập khác.
   const handleProceed = () => {
+    const payload = {
+      courtId:     selectedCourt,
+      playDate:    selectedDate,
+      timeSlotIds: selectedSlotsSorted,
+      services:    servicesPayload,
+    };
     if (!localStorage.getItem("access_token")) {
-      // Lưu payload vào sessionStorage để khôi phục sau khi đăng nhập
-      sessionStorage.setItem(
-        "pendingBooking",
-        JSON.stringify({
-          facilityId:  id,
-          courtId:     selectedCourt,
-          playDate:    selectedDate,
-          timeSlotIds: selectedSlotsSorted,
-          services:    servicesPayload,
-        })
-      );
       navigate("/login", {
-        state: { from: `/courts/${id}` },
+        state: { from: "/booking/confirm", fromState: payload },
       });
       return;
     }
-    navigate("/booking/confirm", {
-      state: {
-        courtId:     selectedCourt,
-        playDate:    selectedDate,
-        timeSlotIds: selectedSlotsSorted,
-        services:    servicesPayload,
-      },
-    });
+    navigate("/booking/confirm", { state: payload });
   };
 
   // ── Render guards ──
@@ -394,6 +371,14 @@ export default function CourtDetailPage() {
               <div className="fbar is-on" role="region" aria-label="Tóm tắt đặt sân">
                 <div className="fbar__text">
                   {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
+                  {priceStatus === "error" && (
+                    <span className="small ink2">
+                      Không tính được giá.{" "}
+                      <button type="button" className="link" onClick={() => setPriceStatus("idle")}>
+                        Chọn lại khung giờ để thử lại
+                      </button>
+                    </span>
+                  )}
                   {priceStatus === "ready" && priceData && (
                     <>
                       <span className="small ink2 mono">{startTimeFmt} – {endTimeFmt}</span>
@@ -402,9 +387,9 @@ export default function CourtDetailPage() {
                   )}
                   {priceStatus === "guest" && (
                     <span className="small ink2">
-                      <Link to="/login" state={{ from: `/courts/${id}` }} className="link">
+                      <button type="button" className="link" onClick={handleProceed}>
                         Đăng nhập
-                      </Link>{" "}
+                      </button>{" "}
                       để xem tổng tiền
                     </span>
                   )}
@@ -413,7 +398,7 @@ export default function CourtDetailPage() {
                   className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
-                  disabled={priceStatus === "loading"}
+                  disabled={priceStatus !== "ready" && priceStatus !== "guest"}
                 >
                   Tiếp tục <Icon name="arrowR" size={16} />
                 </button>
