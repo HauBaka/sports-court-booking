@@ -895,6 +895,16 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .prof__card { display: flex; flex-direction: column; }
 .prof__side { display: flex; flex-direction: column; gap: 16px; }
 
+/* ── Admin dashboard page ────────────────────────────────────── */
+.adash { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 1023px) { .adash { grid-template-columns: minmax(0, 1fr); } }
+.daychart { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.daychart li { display: grid; gap: 4px; font-size: 13px; }
+@media (max-width: 639px) { .daychart { gap: 4px; } .daychart li { font-size: 11px; } }
+/* Chiều cao cố định để cột bên trong tính được theo % */
+.daychart__track { height: 180px; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line-2); }
+.daychart__track i { width: 60%; max-width: 48px; border-radius: 6px 6px 0 0; background: var(--accent); }
+
 /* ── Admin topup page ────────────────────────────────────────── */
 .topup {
   display: grid;
@@ -1235,3 +1245,8 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .stepper { display: inline-flex; align-items: center; gap: 10px; }
 .stepper .btn { width: 34px; padding: 0; }
 .stepper b { min-width: 20px; text-align: center; font: 500 15px var(--mono); }
+
+/* ── Admin transactions page ─────────────────────────────────── */
+.txf { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; align-items: start; margin-bottom: 16px; }
+@media (max-width: 1023px) { .txf { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 639px) { .txf { grid-template-columns: 1fr; } }

@@ -1,7 +1,7 @@
 import math
 from datetime import time
-from typing import Any, Optional, cast
-from fastapi import APIRouter, Depends, Query, status
+from typing import Any, List, Optional, cast
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,9 @@ from app.models.facility import Court, CourtSlot, Facility, Sport, TimeSlot
 from app.models.user import User
 from app.schemas.court import CourtCreate
 from app.schemas.facility import FacilityCreate
+from app.services.image_storage import R2Storage, get_image_storage, read_image, single_file
+from app.services.photo_service import FACILITY_PHOTOS, add_photo, delete_photo, list_photos
+from app.services.review_service import EMPTY_STATS, get_review_stats
 
 router = APIRouter()
 
@@ -39,7 +42,14 @@ def format_court(court: Court) -> dict:
     }
 
 
-def format_facility(facility: Facility, min_price: Optional[int] = 0, max_price: Optional[int] = 0, total_courts: int = 0) -> dict:
+def format_facility(
+    facility: Facility,
+    min_price: Optional[int] = 0,
+    max_price: Optional[int] = 0,
+    total_courts: int = 0,
+    avg_rating: Optional[float] = None,
+    review_count: int = 0,
+) -> dict:
     return {
         "id": facility.id,
         "name": facility.name,
@@ -55,6 +65,8 @@ def format_facility(facility: Facility, min_price: Optional[int] = 0, max_price:
         "min_price": min_price,
         "max_price": max_price,
         "total_courts": total_courts,
+        "avg_rating": avg_rating,
+        "review_count": review_count,
     }
 
 
@@ -100,6 +112,7 @@ def list_facilities(
     facility_ids = [f.id for f in facilities]
     price_map = {}
     count_map = {}
+    review_map = get_review_stats(db, facility_ids)
     if facility_ids:
         price_rows = (
             db.query(
@@ -129,12 +142,15 @@ def list_facilities(
     data = []
     for f in facilities:
         min_p, max_p = price_map.get(f.id, (0, 0))
+        avg_rating, review_count = review_map.get(f.id, EMPTY_STATS)
         data.append(
             format_facility(
                 f,
                 min_price=int(min_p or 0),
                 max_price=int(max_p or 0),
                 total_courts=count_map.get(f.id, 0),
+                avg_rating=avg_rating,
+                review_count=review_count,
             )
         )
 
@@ -174,6 +190,7 @@ def get_facility_detail(
         .order_by(Court.id.asc())
         .all()
     )
+    avg_rating, review_count = get_review_stats(db, [facility.id]).get(facility.id, EMPTY_STATS)
 
     data = {
         "id": facility.id,
@@ -188,6 +205,9 @@ def get_facility_detail(
         "close_time": format_time(facility.close_time),
         "description": facility.description,
         "is_active": facility.is_active,
+        "avg_rating": avg_rating,
+        "review_count": review_count,
+        "photos": list_photos(db, FACILITY_PHOTOS, cast(int, facility.id)),
         "courts": [format_court(c) for c in courts],
     }
 
@@ -381,3 +401,55 @@ def create_court_for_facility(
     except Exception:
         db.rollback()
         raise
+
+
+# ==============================================================================
+# 7.2 Thêm ảnh cơ sở (Chủ sân sở hữu cơ sở)
+# ==============================================================================
+@router.post(
+    "/facilities/{facility_id}/photos",
+    status_code=status.HTTP_201_CREATED,
+    summary="Thêm ảnh cơ sở",
+)
+def add_facility_photo(
+    facility_id: int,
+    file: List[UploadFile] = File(..., description="Đúng một tệp ảnh JPEG, PNG hoặc WebP, tối đa 5 MB"),
+    current_user: User = Depends(require_role("owner")),
+    facility: Facility = Depends(get_facility_for_owner),
+    storage: R2Storage = Depends(get_image_storage),
+    db: Session = Depends(get_db),
+):
+    data, content_type = read_image(single_file(file))
+    photo = add_photo(db, storage, FACILITY_PHOTOS, cast(int, facility.id), data, content_type)
+
+    return {
+        "success": True,
+        "message": "Thêm ảnh cơ sở thành công.",
+        "data": {
+            "id": photo.id,
+            "facility_id": photo.facility_id,
+            "url": photo.url,
+            "is_primary": bool(photo.is_primary),
+            "sort_order": photo.sort_order,
+        },
+    }
+
+
+# ==============================================================================
+# 7.3 Xóa ảnh cơ sở (Chủ sân sở hữu cơ sở)
+# ==============================================================================
+@router.delete("/facilities/{facility_id}/photos/{photo_id}", summary="Xóa ảnh cơ sở")
+def delete_facility_photo(
+    facility_id: int,
+    photo_id: int,
+    current_user: User = Depends(require_role("owner")),
+    facility: Facility = Depends(get_facility_for_owner),
+    storage: R2Storage = Depends(get_image_storage),
+    db: Session = Depends(get_db),
+):
+    delete_photo(db, storage, FACILITY_PHOTOS, cast(int, facility.id), photo_id)
+    return {
+        "success": True,
+        "message": "Xóa ảnh cơ sở thành công.",
+        "data": None,
+    }
