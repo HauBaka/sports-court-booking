@@ -149,6 +149,7 @@ class UserProfileResponseData(BaseModel):
     email: str = Field(..., description="Địa chỉ email")
     phone: str = Field(..., description="Số điện thoại")
     role: str = Field(..., description="Vai trò người dùng")
+    avatar_url: Optional[str] = Field(None, description="URL ảnh đại diện, null khi chưa có")
     wallet: Optional[WalletBrief] = Field(None, description="Thông tin ví nội bộ")
 
     model_config = {"from_attributes": True}
