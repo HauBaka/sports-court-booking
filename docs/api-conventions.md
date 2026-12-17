@@ -155,6 +155,7 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `RESOURCE_NOT_FOUND` | **404** | Không tìm thấy tài nguyên yêu cầu trong hệ thống. |
 | | `INTERNAL_SERVER_ERROR` | **500** | Lỗi server nội bộ hoặc Database Exception ngoài ý muốn. |
 | **2. Xác thực & Phân quyền (Auth)** | `AUTH_INVALID_CREDENTIALS` | **401** | Email hoặc mật khẩu không chính xác khi đăng nhập. |
+| | `AUTH_LOGIN_TOO_MANY_ATTEMPTS` | **429** | Email đang bị giới hạn đăng nhập sau 5 lần sai trong 15 phút. |
 | | `AUTH_TOKEN_EXPIRED` | **401** | Access token JWT đã hết hạn (`exp`), cần đăng nhập lại. |
 | | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT hoặc chữ ký xác thực HMAC không hợp lệ. |
 | | `AUTH_UNAUTHORIZED` | **401** | Request yêu cầu đăng nhập nhưng thiếu Header `Authorization: Bearer <token>`. |

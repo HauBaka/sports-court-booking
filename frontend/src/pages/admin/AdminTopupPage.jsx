@@ -5,6 +5,16 @@ import Icon from "../../components/ui/Icon";
 
 const PAGE_LIMIT = 5;
 const MAX_REASON = 500;
+const MAX_AMOUNT = 50_000_000;
+const TOPUP_ERROR = {
+  TOPUP_TARGET_INVALID: "Chỉ được cấp tiền cho khách hàng và chủ sân. Vui lòng chọn người khác.",
+  TOPUP_AMOUNT_TOO_LARGE: "Mỗi lần chỉ được cấp tối đa 50.000.000 ₫.",
+};
+const rolesOf = (u) => u.roles ?? (u.role ? [u.role] : []);
+const canReceive = (u) => {
+  const roles = rolesOf(u);
+  return !roles.includes("admin") && (roles.includes("customer") || roles.includes("owner"));
+};
 const QUICK = [
   { v: 100_000,   l: "100k" },
   { v: 200_000,   l: "200k" },
@@ -70,7 +80,8 @@ export default function AdminTopupPage() {
 
   const n = Number(amount.replace(/\D/g, ""));
   const reasonOk = reason.trim().length > 0 && reason.trim().length <= MAX_REASON;
-  const canSubmit = selected && n > 0 && reasonOk;
+  const tooLarge = n > MAX_AMOUNT;   // dùng > vì đúng 50 triệu vẫn hợp lệ
+  const canSubmit = selected && n > 0 && !tooLarge && reasonOk;
 
   const onSubmit = (e) => {
     e.preventDefault();
@@ -96,7 +107,7 @@ export default function AdminTopupPage() {
       setReason("");
       setStep("form");
     } catch (err) {
-      setFormErr(err.message || "Không cấp được tiền. Vui lòng thử lại.");
+      setFormErr(TOPUP_ERROR[err.code] || err.message || "Không cấp được tiền. Vui lòng thử lại.");
       setStep("form");
     }
   };
@@ -175,9 +186,9 @@ export default function AdminTopupPage() {
             )}
 
             {status === "ready" && items.length > 0 && (() => {
-              const filtered = roleFilter === "all"
-                ? items
-                : items.filter((u) => (u.roles ?? (u.role ? [u.role] : [])).includes(roleFilter));
+              const filtered = items
+                .filter(canReceive)
+                .filter((u) => roleFilter === "all" || rolesOf(u).includes(roleFilter));
               return filtered.length === 0 ? (
                 <p className="muted small" style={{ padding:"24px 24px" }}>
                   Không có người dùng nào với vai trò này trong trang hiện tại.
@@ -293,7 +304,7 @@ export default function AdminTopupPage() {
                   </div>
                 )}
                 {formErr && (
-                  <div className="notice notice--danger" style={{ marginBottom:12 }}>
+                  <div className="notice notice--danger" role="alert" style={{ marginBottom:12 }}>
                     <Icon name="alert" size={16} />{formErr}
                   </div>
                 )}
@@ -310,8 +321,14 @@ export default function AdminTopupPage() {
                     value={n ? n.toLocaleString("vi-VN") : ""}
                     onChange={(e) => setAmount(e.target.value.replace(/\D/g,""))}
                     disabled={step !== "form"}
-                    aria-invalid={amount !== "" && n <= 0}
-                  />
+                    aria-invalid={(amount !== "" && n <= 0) || tooLarge}
+                    aria-describedby={tooLarge ? "topup-amt-err" : undefined}
+                    />
+                    {tooLarge && (
+                      <span id="topup-amt-err" className="field__err" role="alert">
+                        Mỗi lần chỉ được cấp tối đa {formatVnd(MAX_AMOUNT)}.
+                      </span>
+                    )}
                 </div>
 
                 {/* Quick amounts */}

@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.config import settings
 from app.core.database import check_db_connection
 from app.api.v1.router import api_router
+from app.services.login_attempt_service import purge_expired_login_attempts
 from app.spa import mount_frontend
 
 logging.basicConfig(
@@ -21,12 +22,13 @@ logger = logging.getLogger("sports-court-booking")
 
 
 async def run_expire_holds_worker():
-    """Tiến trình nền chạy mỗi 60 giây: dọn đơn giữ chỗ hết hạn (SCB-146), đóng bài ghép đội đã đến giờ chơi."""
+    """Dọn đơn giữ chỗ, bài ghép đội và bộ đếm đăng nhập hết hạn mỗi 60 giây."""
+    from app.core.database import SessionLocal
+
     logger.info("Khởi động tiến trình nền dọn dẹp giữ chỗ hết hạn (chu kỳ 60s)...")
     while True:
         try:
             await asyncio.sleep(60)
-            from app.core.database import SessionLocal
             from app.api.v1.endpoints.bookings import expire_holds_job
             with SessionLocal() as db:
                 res = expire_holds_job(db)
@@ -43,7 +45,6 @@ async def run_expire_holds_worker():
 
         # Khối riêng để lỗi của tác vụ trên không làm bỏ qua tác vụ này.
         try:
-            from app.core.database import SessionLocal
             from app.services.team_post_service import close_started_posts
             with SessionLocal() as db:
                 closed = close_started_posts(db)
@@ -51,6 +52,12 @@ async def run_expire_holds_worker():
                     logger.info(f"Tiến trình nền đã đóng {closed} bài ghép đội đến giờ chơi.")
         except Exception as exc:
             logger.error(f"Lỗi trong tiến trình nền đóng bài ghép đội: {exc}")
+
+        try:
+            with SessionLocal.begin() as db:
+                purge_expired_login_attempts(db)
+        except Exception as exc:
+            logger.error("Lỗi khi dọn bộ đếm đăng nhập hết hạn: %s", exc)
 
 
 @asynccontextmanager

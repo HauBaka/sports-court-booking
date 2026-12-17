@@ -102,7 +102,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `POST /api/v1/auth/login`
 * **Mô tả:** Xác thực thông tin qua email/mật khẩu, cấp mã Access Token JWT chuẩn HMAC-SHA256.
 * **Quyền truy cập:** Public.
-* **Database Transaction:** Không.
+* **Database Transaction:** Khóa và cập nhật bộ đếm theo email trong cùng transaction xác thực.
+* **Giới hạn đăng nhập:** Tính theo email đã bỏ khoảng trắng ở hai đầu và chuyển thành chữ thường, kể cả email chưa đăng ký. Nếu có 5 lần sai trong 15 phút tính từ lần sai đầu tiên, các yêu cầu tiếp theo bị chặn 15 phút tính từ lần sai thứ 5. Đăng nhập hoặc đặt lại mật khẩu thành công sẽ xóa bộ đếm.
 * **Request Body:**
 ```json
 {
@@ -129,6 +130,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 ```
 * **Mã lỗi phát sinh:**
   - `401 Unauthorized`: `AUTH_INVALID_CREDENTIALS` (Sai email hoặc mật khẩu).
+  - `429 Too Many Requests`: `AUTH_LOGIN_TOO_MANY_ATTEMPTS` (Email đang bị giới hạn đăng nhập). `Retry-After` và `error.details.retry_after_seconds` cho biết số giây còn phải chờ.
 
 #### 1.3 Lấy thông tin hồ sơ & Số dư ví hiện tại
 * **Endpoint:** `GET /api/v1/auth/me`
@@ -217,7 +219,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Quyền truy cập:** Public.
 * **Database Transaction:** **BẮT BUỘC**
   - **Tách riêng bước cập nhật số lần thử (Attempts):** Khi kiểm tra `otp_code`, nếu sai thì việc tăng `attempts` (và hủy mã nếu sai đủ 5 lần) **phải được commit riêng biệt trước khi trả về lỗi 400**. Ở lần sai thứ 5, hệ thống hủy mã và trả về `AUTH_OTP_TOO_MANY_ATTEMPTS`; các lần thử tiếp theo trả về `AUTH_OTP_INVALID`. Tuyệt đối không gộp chung vào transaction chính làm rollback bộ đếm attempts khi gặp lỗi, nhằm triệt tiêu nguy cơ brute-force thử OTP vô hạn.
-  - **Transaction chính:** Chỉ khi `otp_code` hợp lệ, transaction chính mới bắt đầu để thực hiện đồng thời: (1) hủy/đánh dấu đã sử dụng mã OTP, và (2) cập nhật Bcrypt hash của mật khẩu mới cho tài khoản người dùng.
+  - **Transaction chính:** Khi OTP hợp lệ, hệ thống đánh dấu OTP đã dùng, cập nhật Bcrypt hash của mật khẩu mới và xóa bộ đếm đăng nhập sai của email trong cùng một transaction.
 * **Request Body:**
 ```json
 {
@@ -425,6 +427,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Thêm sân con mới vào cơ sở thể thao, thiết lập giờ hoạt động (`open_time`, `close_time`), môi trường thi đấu và khởi tạo giá cơ sở (`court_slots.base_price`) cho các khung giờ hoạt động.
 * **Quyền truy cập:** `owner` (chủ sở hữu cơ sở thể thao).
 * **Database Transaction:** **BẮT BUỘC** (Tạo bản ghi `courts` và khởi tạo các bản ghi `court_slots` ban đầu trong cùng một transaction).
+* **Giới hạn giá:** `default_base_price` từ `0` đến `10000000` VNĐ, cùng giới hạn với mục 2.15.
 * **Request Body:**
 ```json
 {
@@ -497,6 +500,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   * **Xử lý khi cập nhật giờ hoạt động (`open_time`, `close_time`):**
     1. *Kiểm tra xung đột lịch đặt:* Quét bảng `bookings` và `booking_slots`. Nếu đang tồn tại các đơn đặt cọc **`DEPOSITED` trong tương lai** (`play_date >= CURRENT_DATE`) nằm ở các khung giờ bị cắt bỏ ngoài khoảng giờ mới ➔ **Từ chối cập nhật**, trả về lỗi `400 Bad Request` (Mã lỗi `CANNOT_UPDATE_COURT_SCHEDULE_ACTIVE_BOOKINGS`). Chủ sân phải liên hệ khách hàng dời lịch hoặc hủy đơn trước.
     2. *Đồng bộ cấu hình `court_slots`:* Nếu không có xung đột, cập nhật `courts.open_time`, `courts.close_time`, đồng thời tự động cập nhật cờ `is_active` trên bảng `court_slots` của sân: các slot ngoài khoảng `[open_time, close_time]` chuyển sang `is_active = false`; các slot trong khoảng chuyển sang `is_active = true` (hoặc chèn mới). Ràng buộc khóa ngoại ghép ở `booking_slots` nhờ đó luôn phản ánh đúng giờ mở cửa thực tế.
+    3. *Giá cơ sở khi thêm khung giờ:* Mỗi khung mới lấy giá của khung đã lưu trên cùng sân có giờ bắt đầu gần nhất. Nếu cách đều, chọn khung bắt đầu sớm hơn. Nếu giờ bắt đầu trùng nhau, chọn `time_slot_id` nhỏ hơn. Sân chưa có khung nào dùng giá mặc định 100.000 VNĐ. Khi bật lại khung đã lưu, hệ thống dùng giá đã lưu của chính khung đó.
   * **Xử lý khi tạm ngưng hoạt động sân (`is_active = false`):**
     1. *Kiểm tra đơn cọc:* Nếu sân đang có lịch đặt `DEPOSITED` trong tương lai ➔ **Từ chối cập nhật**, trả về lỗi `400 Bad Request` (Mã lỗi `CANNOT_DEACTIVATE_COURT_ACTIVE_BOOKINGS`).
     2. *Hủy giữ chỗ tạm thời:* Cập nhật `courts.is_active = false`. Các đơn `PENDING_DEPOSIT` trên sân chuyển sang `CANCELLED` và được nhả khung giờ. `cancelled_at` và `released_at` cùng lưu giờ Việt Nam (UTC+7) dưới dạng `DATETIME`. Mục 3.6 trả `cancelled_at` đã chuyển sang UTC với hậu tố `Z`. Sân con bị ẩn khỏi `GET /courts/{id}/slots`.
@@ -799,6 +803,38 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
     "meta": {"page": 1, "limit": 10, "total": 3, "total_pages": 1}
   }
   ```
+
+#### 2.15 Cập nhật giá cơ sở theo khung giờ của sân
+
+* **Endpoint:** `PATCH /api/v1/courts/{court_id}/slot-prices`
+* **Quyền truy cập:** `owner` sở hữu cơ sở của sân.
+* **Request Body:** Mảng có ít nhất một phần tử. Mỗi `time_slot_id` là số nguyên thuộc sân và chỉ xuất hiện một lần. `base_price` là số nguyên JSON từ `0` đến `10000000` VNĐ.
+  ```json
+  [
+    {"time_slot_id": 1, "base_price": 140000},
+    {"time_slot_id": 2, "base_price": 160000}
+  ]
+  ```
+* **Database Transaction:** Chỉ cập nhật `court_slots.base_price` của các khung được gửi. Nếu có phần tử không hợp lệ, toàn bộ yêu cầu bị từ chối. Giá mới xuất hiện ở mục 3.1 và được dùng khi xem giá hoặc tạo đơn mới. Đơn đã tạo giữ giá đã lưu trong `booking_slots` theo QĐ2.
+* **Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Cập nhật giá cơ sở theo khung giờ thành công.",
+    "data": {
+      "court_id": 101,
+      "slots": [
+        {"time_slot_id": 1, "base_price": 140000},
+        {"time_slot_id": 2, "base_price": 160000}
+      ]
+    }
+  }
+  ```
+  `data.slots` gồm các giá vừa lưu theo thứ tự trong yêu cầu.
+* **Mã lỗi phát sinh:**
+  - `401` nếu chưa đăng nhập, `403 AUTH_FORBIDDEN` nếu không sở hữu cơ sở hoặc không có vai trò `owner`.
+  - `404 COURT_NOT_FOUND` nếu sân không tồn tại.
+  - `422 VALIDATION_ERROR` nếu mảng rỗng, giá sai kiểu hoặc ngoài giới hạn, ID khung giờ bị lặp hoặc không thuộc sân. `error.details[].field` định vị ô lỗi theo chỉ số từ 0, ví dụ `0.base_price` hoặc `1.time_slot_id`.
 
 ---
 
@@ -1884,6 +1920,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `RESOURCE_NOT_FOUND` | **404** | Không tìm thấy tài nguyên yêu cầu trong hệ thống. |
 | | `INTERNAL_SERVER_ERROR` | **500** | Lỗi server nội bộ hoặc Database Exception ngoài ý muốn. |
 | **2. Xác thực & Phân quyền** | `AUTH_INVALID_CREDENTIALS` | **401** | Email hoặc mật khẩu không chính xác khi đăng nhập. |
+| | `AUTH_LOGIN_TOO_MANY_ATTEMPTS` | **429** | Email đang bị giới hạn đăng nhập sau 5 lần sai trong 15 phút. |
 | | `AUTH_TOKEN_EXPIRED` | **401** | Access token JWT đã hết hạn (`exp`), cần đăng nhập lại. |
 | | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT hoặc chữ ký xác thực HMAC không hợp lệ. |
 | | `AUTH_UNAUTHORIZED` | **401** | Request yêu cầu đăng nhập nhưng thiếu Header `Authorization: Bearer <token>`. |

@@ -49,7 +49,6 @@ export default function CourtDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { state: backState } = useLocation(); // { courtId, playDate } khi bị 409 quay về
-
   const today = getTodayStr();
   const dates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(today, i)),
@@ -67,8 +66,8 @@ export default function CourtDetailPage() {
 
   // ── Slots ──
   const [selectedDate, setSelectedDate] = useState(
-    dates.includes(backState?.playDate) ? backState.playDate : today
-  );
+  dates.includes(backState?.playDate) ? backState.playDate : today
+);
   const [selectedCourt, setSelectedCourt] = useState(null);
   const [slots, setSlots]                 = useState([]);
   const [slotsStatus, setSlotsStatus]     = useState("idle");

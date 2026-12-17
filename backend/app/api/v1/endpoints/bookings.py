@@ -25,9 +25,11 @@ from app.core.pricing import (
 from app.models.booking import Booking, BookingService, BookingSlot
 from app.models.facility import Court, CourtSlot, Facility, Service, TimeSlot
 from app.models.pricing import Holiday, PricingRule
+from app.models.review import Review
 from app.models.user import User
 from app.models.wallet import Wallet
 from app.schemas.booking import BookingCalculatePriceIn, BookingCancelIn, BookingCreateIn
+from app.services.review_service import format_review
 from app.services.booking_email import build_deposit_confirmation_email, send_email_safely
 from app.services.team_post_service import cancel_open_post_for_booking
 from app.services.wallet_service import get_system_wallet, get_wallet_by_user, lock_wallets, transfer
@@ -558,12 +560,24 @@ def create_booking(
                 )
 
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
+        # Chỉ vi phạm uq_no_double_booking mới là đặt trùng (đơn khác vừa giữ khung giữa lúc kiểm tra và lúc ghi).
+        # Lỗi CSDL khác (CHECK, FK...) là lỗi hệ thống: ghi log và trả 500, không che thành 409.
+        if "uq_no_double_booking" in str(exc.orig):
+            raise BusinessException(
+                status_code=status.HTTP_409_CONFLICT,
+                code="SLOT_ALREADY_BOOKED",
+                message="Một hoặc nhiều khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ.",
+            )
+        logger.exception(
+            "Lỗi CSDL khi tạo đơn: court_id=%s play_date=%s time_slot_ids=%s",
+            body.court_id, body.play_date, body.time_slot_ids,
+        )
         raise BusinessException(
-            status_code=status.HTTP_409_CONFLICT,
-            code="SLOT_ALREADY_BOOKED",
-            message="Một hoặc nhiều khung giờ đã có người đặt cọc hoặc đang trong thời gian giữ chỗ hợp lệ.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            code="INTERNAL_SERVER_ERROR",
+            message="Không tạo được đơn do lỗi hệ thống. Vui lòng thử lại sau.",
         )
 
     # Bước 6: Trả về kết quả 201 Created
@@ -726,6 +740,8 @@ def get_booking_detail(
     ):
         raise BusinessException(status.HTTP_403_FORBIDDEN, "AUTH_FORBIDDEN", "Bạn không có quyền xem đơn đặt sân này.")
 
+    review = db.query(Review).filter(Review.booking_id == booking.id).first()
+
     return {
         "success": True,
         "message": "Lấy chi tiết đơn đặt sân thành công.",
@@ -773,6 +789,7 @@ def get_booking_detail(
             ),
             "cancelled_at": _format_utc_timestamp(booking.cancelled_at) if booking.cancelled_at else None,
             "cancel_reason": booking.cancel_reason,
+            "review": format_review(review) if review else None,
         },
     }
 
