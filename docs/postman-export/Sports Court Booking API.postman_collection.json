@@ -2056,6 +2056,102 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "2.15 Cập nhật giá cơ sở theo khung giờ - GIA-11",
+              "request": {
+                "description": "Lưu giá ban đầu của một khung trên sân thử, cập nhật giá, đối chiếu với lưới rồi khôi phục giá.",
+                "method": "PATCH",
+                "header": [{"key": "Content-Type", "value": "application/json"}],
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{"key": "token", "value": "{{access_token}}", "type": "string"}]
+                },
+                "url": {
+                  "raw": "{{base_url}}/courts/{{gia_11_court_id}}/slot-prices",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{gia_11_court_id}}", "slot-prices"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "[\n  {\"time_slot_id\": {{gia_11_slot_id}}, \"base_price\": 140000}\n]",
+                  "options": {"raw": {"language": "json"}}
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const required = ['gia_11_court_id', 'gia_11_slot_id', 'access_token'];",
+                      "if (required.some(key => !pm.variables.get(key))) pm.execution.skipRequest();",
+                      "const baseUrl = pm.variables.get('base_url');",
+                      "const courtId = Number(pm.variables.get('gia_11_court_id'));",
+                      "const slotId = Number(pm.variables.get('gia_11_slot_id'));",
+                      "const todayVn = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);",
+                      "const gridUrl = `${baseUrl}/courts/${courtId}/slots?date=${todayVn}`;",
+                      "pm.variables.set('gia_11_grid_url', gridUrl);",
+                      "pm.sendRequest(gridUrl, (err, response) => {",
+                      "  let previousPrice;",
+                      "  pm.test('GIA-11: đọc được giá cơ sở ban đầu', () => {",
+                      "    pm.expect(err).to.not.exist;",
+                      "    pm.expect(response.code).to.eql(200);",
+                      "    const slot = response.json().data.slots.find(item => item.time_slot_id === slotId);",
+                      "    pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
+                      "    pm.expect(Number.isInteger(slot.base_price)).to.eql(true);",
+                      "    pm.expect(slot.base_price).to.be.within(0, 10000000);",
+                      "    previousPrice = slot.base_price;",
+                      "  });",
+                      "  if (previousPrice === undefined) pm.execution.skipRequest();",
+                      "  pm.variables.set('gia_11_previous_price', previousPrice);",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const courtId = Number(pm.variables.get('gia_11_court_id'));",
+                      "const slotId = Number(pm.variables.get('gia_11_slot_id'));",
+                      "pm.test('GIA-11: lưu giá cơ sở 140.000đ', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const updated = pm.response.json().data;",
+                      "  pm.expect(updated.court_id).to.eql(courtId);",
+                      "  pm.expect(updated.slots).to.eql([{time_slot_id: slotId, base_price: 140000}]);",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "  const baseUrl = pm.variables.get('base_url');",
+                      "  const ownerToken = pm.variables.get('access_token');",
+                      "  const restore = [{time_slot_id: slotId, base_price: Number(pm.variables.get('gia_11_previous_price'))}];",
+                      "  pm.sendRequest(pm.variables.get('gia_11_grid_url'), (err, response) => {",
+                      "    pm.test('GIA-11: lưới khung giờ trả giá mới', () => {",
+                      "      pm.expect(err).to.not.exist;",
+                      "      pm.expect(response.code).to.eql(200);",
+                      "      const slot = response.json().data.slots.find(item => item.time_slot_id === slotId);",
+                      "      pm.expect(slot, `Khung giờ ${slotId}`).to.exist;",
+                      "      pm.expect(slot.base_price).to.eql(140000);",
+                      "    });",
+                      "    pm.sendRequest({",
+                      "      url: `${baseUrl}/courts/${courtId}/slot-prices`,",
+                      "      method: 'PATCH',",
+                      "      header: {Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json'},",
+                      "      body: {mode: 'raw', raw: JSON.stringify(restore)}",
+                      "    }, (restoreError, restored) => {",
+                      "      pm.test('GIA-11: khôi phục giá cơ sở ban đầu', () => {",
+                      "        pm.expect(restoreError).to.not.exist;",
+                      "        pm.expect(restored.code).to.eql(200);",
+                      "        pm.expect(restored.json().data.slots).to.eql(restore);",
+                      "      });",
+                      "    });",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "description": "Request theo mã kịch bản trong docs/test-scenarios.md, dùng để thử tay"
