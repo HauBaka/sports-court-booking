@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -48,6 +48,7 @@ function normalizeStatus(s) {
 export default function CourtDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state: backState } = useLocation(); // { courtId, playDate } khi bị 409 quay về
 
   const today = getTodayStr();
   const dates = useMemo(
@@ -65,7 +66,9 @@ export default function CourtDetailPage() {
   const [serviceQty, setServiceQty] = useState({});
 
   // ── Slots ──
-  const [selectedDate, setSelectedDate]   = useState(today);
+  const [selectedDate, setSelectedDate] = useState(
+    dates.includes(backState?.playDate) ? backState.playDate : today
+  );
   const [selectedCourt, setSelectedCourt] = useState(null);
   const [slots, setSlots]                 = useState([]);
   const [slotsStatus, setSlotsStatus]     = useState("idle");
@@ -88,7 +91,10 @@ export default function CourtDetailPage() {
         const f = fRes.data;
         setFacility(f);
         const firstActive = (f.courts ?? []).find((c) => c.is_active !== false);
-        setSelectedCourt(firstActive?.id ?? f.courts?.[0]?.id ?? null);
+        const backCourt = (f.courts ?? []).find(
+          (c) => c.id === backState?.courtId && c.is_active !== false
+        );
+        setSelectedCourt(backCourt?.id ?? firstActive?.id ?? f.courts?.[0]?.id ?? null);
         setFacilityStatus("ready");
         const svcs = sRes.data ?? [];
         setServices(svcs);
@@ -206,6 +212,7 @@ export default function CourtDetailPage() {
   // Không dùng sessionStorage: tránh khôi phục nhầm cho phiên đăng nhập khác.
   const handleProceed = () => {
     const payload = {
+      facilityId:  id,
       courtId:     selectedCourt,
       playDate:    selectedDate,
       timeSlotIds: selectedSlotsSorted,
