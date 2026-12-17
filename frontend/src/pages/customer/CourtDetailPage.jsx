@@ -84,8 +84,7 @@ export default function CourtDetailPage() {
     if (!raw || !localStorage.getItem("access_token")) return;
     try {
       const pending = JSON.parse(raw);
-      if (String(pending.courtId) === String(id) ||
-          String(pending.facilityId) === String(id)) {
+      if (String(pending.facilityId) === String(id)) {
         sessionStorage.removeItem("pendingBooking");
         navigate("/booking/confirm", { state: pending, replace: true });
       }
@@ -159,10 +158,16 @@ export default function CourtDetailPage() {
   );
 
   // ── Gọi calculate-price khi slot / dịch vụ thay đổi ──
+  // API này yêu cầu đăng nhập; khi chưa có token thì không gọi để tránh 401 redirect.
   useEffect(() => {
     if (selectedSlotsSorted.length === 0 || !selectedCourt) {
       setPriceData(null);
       setPriceStatus("idle");
+      return;
+    }
+    if (!localStorage.getItem("access_token")) {
+      setPriceData(null);
+      setPriceStatus("guest");
       return;
     }
     let cancelled = false;
@@ -216,6 +221,7 @@ export default function CourtDetailPage() {
       sessionStorage.setItem(
         "pendingBooking",
         JSON.stringify({
+          facilityId:  id,
           courtId:     selectedCourt,
           playDate:    selectedDate,
           timeSlotIds: selectedSlotsSorted,
@@ -394,12 +400,20 @@ export default function CourtDetailPage() {
                       <b className="mono">{formatVnd(priceData.pricing_summary.grand_total_amount)}</b>
                     </>
                   )}
+                  {priceStatus === "guest" && (
+                    <span className="small ink2">
+                      <Link to="/login" state={{ from: `/courts/${id}` }} className="link">
+                        Đăng nhập
+                      </Link>{" "}
+                      để xem tổng tiền
+                    </span>
+                  )}
                 </div>
                 <button
                   className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
-                  disabled={priceStatus !== "ready"}
+                  disabled={priceStatus === "loading"}
                 >
                   Tiếp tục <Icon name="arrowR" size={16} />
                 </button>

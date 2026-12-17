@@ -90,13 +90,15 @@ export default function App() {
               <Route path="courts" element={<FindCourtsPage />} />
               <Route path="courts/:id" element={<CustomerCourtDetailPage />} />
 
-              {/* Yêu cầu đăng nhập — booking/* */}
+              {/* Yêu cầu đăng nhập + đúng vai trò — booking/* */}
               <Route element={<RequireAuth />}>
-                <Route path="booking/confirm" element={<BookingConfirmPage />} />
-                <Route path="bookings/:id/deposit" element={<DepositPage />} />
-                {/* Owner xem đơn chính mình đặt ở đây; đơn của khách tại cơ sở mình xem ở /owner/bookings */}
-                <Route path="bookings" element={<MyBookingsPage />} />
-                <Route path="bookings/:id" element={<BookingDetailPage />} />
+                <Route element={<RequireRole roles={["customer", "owner"]} />}>
+                  <Route path="booking/confirm" element={<BookingConfirmPage />} />
+                  <Route path="bookings/:id/deposit" element={<DepositPage />} />
+                  {/* Owner xem đơn chính mình đặt ở đây; đơn của khách tại cơ sở mình xem ở /owner/bookings */}
+                  <Route path="bookings" element={<MyBookingsPage />} />
+                  <Route path="bookings/:id" element={<BookingDetailPage />} />
+                </Route>
               </Route>
 
               <Route path="*" element={<NotFoundPage />} />
