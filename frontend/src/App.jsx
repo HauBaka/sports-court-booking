@@ -20,6 +20,7 @@ import ProfilePage from "./pages/ProfilePage";
 import WalletPage from "./pages/WalletPage";
 import OwnerWalletPage from "./pages/owner/OwnerWalletPage";
 import OwnerPricingPage from "./pages/owner/OwnerPricingPage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
 import AdminTopupPage from "./pages/admin/AdminTopupPage";
 import AdminHolidaysPage from "./pages/admin/AdminHolidaysPage";
 import MyFacilitiesPage from "./pages/owner/MyFacilitiesPage";
@@ -35,6 +36,7 @@ import DepositPage from "./pages/customer/DepositPage";
 import TeamPostsPage from "./pages/customer/TeamPostsPage";
 import MyBookingsPage from "./pages/customer/MyBookingsPage";
 import BookingDetailPage from "./pages/customer/BookingDetailPage";
+import AdminTransactionsPage from "./pages/admin/AdminTransactionsPage";
 
 export default function App() {
   return (
@@ -66,8 +68,10 @@ export default function App() {
             {/* ── Admin console (sidebar) ──────────────────────── */}
             <Route element={<RequireRole roles="admin" />}>
               <Route element={<ConsoleLayout role="admin" />}>
-                <Route path="admin" element={<AdminTopupPage />} />
+                <Route path="admin" element={<AdminDashboardPage />} />
+                <Route path="admin/topup" element={<AdminTopupPage />} />
                 <Route path="admin/holidays" element={<AdminHolidaysPage />} />
+                <Route path="admin/transactions" element={<AdminTransactionsPage />} />
               </Route>
             </Route>
 
