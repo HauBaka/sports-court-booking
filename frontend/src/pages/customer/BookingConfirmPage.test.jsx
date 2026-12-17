@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import BookingConfirmPage from "./BookingConfirmPage";
 import { calculatePrice, createBooking } from "../../services/bookingService";
@@ -35,9 +35,11 @@ const baseState = { facilityId: "7", courtId: 3, playDate: "2026-12-20", timeSlo
 
 function setup(state = baseState) {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: "/booking/confirm", state }]}>
+    <MemoryRouter initialEntries={["/courts", { pathname: "/booking/confirm", state }]} initialIndex={1}>
       <Routes>
         <Route path="/booking/confirm" element={<BookingConfirmPage />} />
+        <Route path="/courts" element={<p>Trang tìm sân</p>} />
+        <Route path="/bookings" element={<p>Trang lịch đặt</p>} />
         <Route path="/bookings/:id" element={<p>Trang chi tiết đơn</p>} />
         <Route path="/courts/:id" element={<p>Trang chọn khung giờ</p>} />
       </Routes>
@@ -89,6 +91,31 @@ describe("BookingConfirmPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Quay lại chọn khung giờ/ }));
     expect(await screen.findByText("Trang chọn khung giờ")).toBeTruthy();
+  });
+
+  it("409 có link tới lịch đặt của tôi", async () => {
+    calculatePrice.mockResolvedValue({ data: price });
+    createBooking.mockRejectedValue({ code: "SLOT_ALREADY_BOOKED", message: "Slot taken" });
+    setup();
+
+    fireEvent.click(await bookBtn());
+    fireEvent.click(await screen.findByRole("link", { name: "Lịch đặt của tôi" }));
+    expect(await screen.findByText("Trang lịch đặt")).toBeTruthy();
+  });
+
+  it("rời trang lúc đang gửi thì không bị kéo về màn giữ chỗ", async () => {
+    calculatePrice.mockResolvedValue({ data: price });
+    let resolveBooking;
+    createBooking.mockReturnValue(new Promise((r) => { resolveBooking = r; }));
+    setup();
+
+    fireEvent.click(await bookBtn());
+    fireEvent.click(screen.getByRole("button", { name: /Quay lại/ }));
+    expect(await screen.findByText("Trang tìm sân")).toBeTruthy();
+
+    await act(async () => { resolveBooking({ data: booked }); });
+    expect(screen.getByText("Trang tìm sân")).toBeTruthy();
+    expect(screen.queryByText("Giữ chỗ thành công!")).toBeNull();
   });
 
   it("đặt thành công thì hiện mã đơn và đếm ngược", async () => {
