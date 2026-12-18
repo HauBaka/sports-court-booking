@@ -42,8 +42,21 @@ const MAX_BASE_PRICE = 10_000_000;
 const MSG_NEGATIVE = "Giá không được âm.";
 const MSG_TOO_HIGH = `Giá tối đa ${formatVnd(MAX_BASE_PRICE)}.`;
 
-function validatePrice(raw) {
+// Hỏi trước khi rời trang (Lưu sân, Hủy, ← cơ sở) khi bảng giá còn giá chưa lưu.
+const CONFIRM_LEAVE_PRICES =
+  "Bảng giá theo khung giờ còn thay đổi chưa lưu. Rời trang sẽ bỏ các giá này. Tiếp tục?";
+
+// Chủ sân hay gõ "100.000" hoặc "100,000": bỏ dấu ngăn nghìn. Chỉ bỏ khi đúng nhóm 3 chữ số,
+// để số lẻ như "100.5" vẫn bị báo lỗi.
+function normalizePrice(raw) {
   const v = String(raw).trim();
+  return /^\d{1,3}([.,]\d{3})+$/.test(v) ? v.replace(/[.,]/g, "") : v;
+}
+
+const isPriceChanged = (r) => normalizePrice(r.input) !== String(r.current);
+
+function validatePrice(raw) {
+  const v = normalizePrice(raw);
   if (!v) return "Vui lòng nhập giá.";
   if (!/^-?\d+$/.test(v)) return "Giá phải là số nguyên.";
   if (Number(v) < 0) return MSG_NEGATIVE;
@@ -82,7 +95,7 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
   const [notice, setNotice] = useState(null); // { kind: "ok" | "danger" | "warn", text }
   const [saving, setSaving] = useState(false);
 
-  const dirty = rows.some((r) => String(r.input).trim() !== String(r.current));
+  const dirty = rows.some(isPriceChanged);
   // Layout effect để trang cha biết ngay trong lần render này, tránh bấm "Lưu sân" kịp trước khi cờ cập nhật.
   useLayoutEffect(() => {
     onDirtyChange?.(dirty);
@@ -123,7 +136,7 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
     e.preventDefault();
     setNotice(null);
 
-    const changed = rows.filter((r) => String(r.input).trim() !== String(r.current));
+    const changed = rows.filter(isPriceChanged);
     const errs = {};
     for (const r of changed) {
       const msg = validatePrice(r.input);
@@ -136,7 +149,7 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
       return;
     }
 
-    const sent = changed.map((r) => ({ time_slot_id: r.time_slot_id, base_price: Number(r.input) }));
+    const sent = changed.map((r) => ({ time_slot_id: r.time_slot_id, base_price: Number(normalizePrice(r.input)) }));
     setSaving(true);
     try {
       const res = await updateSlotPrices(courtId, sent);
@@ -170,9 +183,14 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
             <h2 id="slot_price_title">Bảng giá theo khung giờ</h2>
             <p>Giá cơ sở của từng khung, chưa tính hệ số cao điểm, cuối tuần, ngày lễ.</p>
           </div>
-          <button className="btn btn--primary" type="submit" disabled={saving || status !== "ready"}>
-            {saving ? "Đang lưu…" : "Lưu bảng giá"}
-          </button>
+          <div className="row">
+            {dirty && !saving && (
+              <span className="small" role="status" style={{ color: "var(--warn)" }}>Có giá chưa lưu</span>
+            )}
+            <button className="btn btn--primary" type="submit" disabled={saving || status !== "ready"}>
+              {saving ? "Đang lưu…" : "Lưu bảng giá"}
+            </button>
+          </div>
         </div>
 
         <div className="notice" style={{ marginBottom: 16 }}>
@@ -260,6 +278,17 @@ export default function CourtEditPage() {
   const [saving, setSaving] = useState(false);
   const [pricesDirty, setPricesDirty] = useState(false);
 
+  // Đóng tab hoặc tải lại khi bảng giá chưa lưu: trình duyệt tự hiện hộp hỏi rời trang.
+  useEffect(() => {
+    if (!pricesDirty) return;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = ""; // Chrome cũ cần returnValue
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [pricesDirty]);
+
   // ── Load ──
   useEffect(() => {
     let cancelled = false;
@@ -338,7 +367,7 @@ export default function CourtEditPage() {
     // Lưu sân xong sẽ chuyển trang, giá đang nhập ở bảng giá sẽ mất.
     if (
       pricesDirty &&
-      !window.confirm("Bảng giá theo khung giờ còn thay đổi chưa lưu. Lưu sân và rời trang sẽ bỏ các giá này. Tiếp tục?")
+      !window.confirm(CONFIRM_LEAVE_PRICES)
     ) {
       return;
     }
@@ -410,7 +439,7 @@ export default function CourtEditPage() {
   const backTo = `/owner/facilities/${facility.id}`;
   // Rời trang bằng link "Hủy" hoặc "← cơ sở" khi bảng giá chưa lưu thì hỏi trước.
   const confirmLeave = (e) => {
-    if (pricesDirty && !window.confirm("Bảng giá theo khung giờ còn thay đổi chưa lưu. Rời trang sẽ bỏ các giá này. Tiếp tục?")) {
+    if (pricesDirty && !window.confirm(CONFIRM_LEAVE_PRICES)) {
       e.preventDefault();
     }
   };

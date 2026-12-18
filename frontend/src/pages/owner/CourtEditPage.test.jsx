@@ -223,6 +223,112 @@ describe("CourtEditPage – bảng giá theo khung giờ", () => {
   });
 });
 
+describe("CourtEditPage – giá có dấu ngăn nghìn", () => {
+  beforeEach(() => {
+    getCourt.mockResolvedValue({ data: COURT });
+    getFacility.mockResolvedValue({ data: FACILITY });
+    getCourtSlots.mockResolvedValue({ data: { court_id: 5, date: "2026-12-17", slots: SLOTS } });
+    updateSlotPrices.mockResolvedValue({ data: { court_id: 5, slots: [] } });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ["100.000", 100000],
+    ["100,000", 100000],
+    ["1.500.000", 1500000],
+  ])("gõ %s thì gửi %d", async (typed, expected) => {
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("07:00–08:00", typed);
+    savePrices();
+
+    await waitFor(() =>
+      expect(updateSlotPrices).toHaveBeenCalledWith(5, [{ time_slot_id: 2, base_price: expected }])
+    );
+  });
+
+  it.each(["100.5", "1.00", "10.000.00", "1000.000"])("gõ %s vẫn báo lỗi", async (typed) => {
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("07:00–08:00", typed);
+    savePrices();
+
+    expect(await within(rowOf("07:00–08:00")).findByText("Giá phải là số nguyên.")).toBeInTheDocument();
+    expect(updateSlotPrices).not.toHaveBeenCalled();
+  });
+
+  it("gõ lại đúng giá hiện tại có dấu chấm thì coi như chưa đổi", async () => {
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("06:00–07:00", "100.000");
+
+    expect(screen.queryByText("Có giá chưa lưu")).not.toBeInTheDocument();
+  });
+});
+
+describe("CourtEditPage – nhắc giá chưa lưu và chặn đóng tab", () => {
+  beforeEach(() => {
+    getCourt.mockResolvedValue({ data: COURT });
+    getFacility.mockResolvedValue({ data: FACILITY });
+    getCourtSlots.mockResolvedValue({ data: { court_id: 5, date: "2026-12-17", slots: SLOTS } });
+    updateSlotPrices.mockResolvedValue({ data: { court_id: 5, slots: [{ time_slot_id: 2, base_price: 177000 }] } });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  // Trả về true nếu trang chặn đóng tab / tải lại
+  const fireBeforeUnload = () => {
+    const ev = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+
+  it("hiện 'Có giá chưa lưu' khi sửa giá, ẩn sau khi lưu", async () => {
+    setup();
+    await screen.findByText("06:00–07:00");
+    expect(screen.queryByText("Có giá chưa lưu")).not.toBeInTheDocument();
+
+    typePrice("07:00–08:00", "177000");
+    expect(screen.getByText("Có giá chưa lưu")).toBeInTheDocument();
+
+    savePrices();
+    await screen.findByText("Đã lưu giá mới cho 1 khung giờ.");
+    expect(screen.queryByText("Có giá chưa lưu")).not.toBeInTheDocument();
+  });
+
+  it("chặn đóng tab khi còn giá chưa lưu, thôi chặn khi đã lưu", async () => {
+    setup();
+    await screen.findByText("06:00–07:00");
+    expect(fireBeforeUnload()).toBe(false);
+
+    typePrice("07:00–08:00", "177000");
+    expect(fireBeforeUnload()).toBe(true);
+
+    savePrices();
+    await screen.findByText("Đã lưu giá mới cho 1 khung giờ.");
+    expect(fireBeforeUnload()).toBe(false);
+  });
+
+  it("gỡ chặn đóng tab khi rời khỏi trang", async () => {
+    setup();
+    await screen.findByText("06:00–07:00");
+    typePrice("07:00–08:00", "177000");
+
+    cleanup();
+    expect(fireBeforeUnload()).toBe(false);
+  });
+});
+
 describe("CourtEditPage – Lưu sân khi bảng giá chưa lưu", () => {
   beforeEach(() => {
     getCourt.mockResolvedValue({ data: COURT });
