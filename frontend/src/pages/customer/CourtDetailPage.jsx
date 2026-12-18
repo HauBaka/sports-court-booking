@@ -379,10 +379,7 @@ export default function CourtDetailPage() {
                   {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
                   {priceStatus === "error" && (
                     <span className="small ink2">
-                      Không tính được giá.{" "}
-                      <button type="button" className="link" onClick={() => setPriceStatus("idle")}>
-                        Chọn lại khung giờ để thử lại
-                      </button>
+                      Không tính được giá. Chọn lại khung giờ để thử lại.
                     </span>
                   )}
                   {priceStatus === "ready" && priceData && (

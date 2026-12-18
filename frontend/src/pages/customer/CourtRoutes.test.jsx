@@ -402,7 +402,7 @@ describe("App routing — CourtDetailPage (bản thật): khách bấm khung gi�
 
     fireEvent.click(screen.getByText("slot-11"));
 
-    expect(await screen.findByText("Không tính được giá.")).toBeTruthy();
+    expect(await screen.findByText("Không tính được giá. Chọn lại khung giờ để thử lại.")).toBeTruthy();
     const btn = await screen.findByRole("button", { name: /Tiếp tục/ });
     expect(btn.disabled).toBe(true);
     expect(screen.queryByText(/LOGIN:/)).toBeNull();
