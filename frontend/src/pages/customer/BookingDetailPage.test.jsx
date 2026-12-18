@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import BookingDetailPage from "./BookingDetailPage";
-import { getBookingDetail, getCancelPreview, cancelBooking } from "../../services/bookingService";
+import { getBookingDetail, getCancelPreview, cancelBooking, submitReview } from "../../services/bookingService";
 import { UserProvider } from "../../context/UserContext";
 import { RoleProvider } from "../../context/RoleContext";
 import { getMe } from "../../services/authService";
@@ -11,6 +11,7 @@ vi.mock("../../services/bookingService", () => ({
   getBookingDetail:  vi.fn(),
   getCancelPreview:  vi.fn(),
   cancelBooking:     vi.fn(),
+  submitReview:      vi.fn(),
 }));
 vi.mock("../../services/authService", () => ({ getMe: vi.fn() }));
 
@@ -194,5 +195,149 @@ describe("BookingDetailPage — owner", () => {
     expect(link.getAttribute("href")).toBe("/owner/bookings");
     expect(screen.queryByRole("button", { name: /Hủy đặt sân/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Đặt cọc ngay/ })).toBeNull();
+  });
+});
+
+// ─── Review section ───────────────────────────────────────────
+
+const bkCompleted = (over = {}) =>
+  bkDetail({ status: "COMPLETED", start_at: PAST, review: null, ...over });
+
+const mockReview = {
+  id: 1,
+  rating: 4,
+  comment: "Sân sạch, ánh sáng tốt.",
+  created_at: "2026-12-08T13:30:00Z",
+};
+
+describe("BookingDetailPage — form đánh giá (customer)", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it("hiện form đánh giá khi COMPLETED và chưa đánh giá", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    setup();
+    expect(await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ })).toBeTruthy();
+    expect(screen.getAllByRole("radio", { name: /sao/ }).length).toBe(5);
+    expect(screen.getByRole("button", { name: /Gửi đánh giá/ })).toBeTruthy();
+  });
+
+  it("nút Gửi bị disabled khi chưa chọn sao", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    setup();
+    await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
+    const submitBtn = screen.getByRole("button", { name: /Gửi đánh giá/ });
+    expect(submitBtn.disabled).toBe(true);
+  });
+
+  it("chọn sao rồi submit gọi submitReview đúng payload", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    submitReview.mockResolvedValue({ data: mockReview });
+    setup();
+
+    await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
+
+    // Chọn 4 sao
+    fireEvent.click(screen.getByRole("radio", { name: "4 sao" }));
+    // Nhập nhận xét
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Sân sạch, ánh sáng tốt." } });
+
+    fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
+
+    await waitFor(() => expect(submitReview).toHaveBeenCalledWith(7, {
+      rating: 4,
+      comment: "Sân sạch, ánh sáng tốt.",
+    }));
+  });
+
+  it("sau khi submit thành công, hiện nội dung đánh giá thay vì form", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    submitReview.mockResolvedValue({ data: mockReview });
+    setup();
+
+    await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
+    fireEvent.click(screen.getByRole("radio", { name: "4 sao" }));
+    fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
+
+    // Form ẩn, nội dung review hiện
+    expect(await screen.findByRole("heading", { name: /Đánh giá của bạn/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gửi đánh giá/ })).toBeNull();
+    expect(screen.getByText("Sân sạch, ánh sáng tốt.")).toBeTruthy();
+  });
+
+  it("comment rỗng sau trim được gửi là null", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    submitReview.mockResolvedValue({ data: { ...mockReview, comment: null } });
+    setup();
+
+    await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
+    fireEvent.click(screen.getByRole("radio", { name: "5 sao" }));
+    // Không nhập comment
+    fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
+
+    await waitFor(() => expect(submitReview).toHaveBeenCalledWith(7, { rating: 5, comment: null }));
+  });
+
+  it("hiện đánh giá đã có, không hiện form", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted({ review: mockReview }));
+    setup();
+
+    expect(await screen.findByRole("heading", { name: /Đánh giá của bạn/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gửi đánh giá/ })).toBeNull();
+    expect(screen.getByText("Sân sạch, ánh sáng tốt.")).toBeTruthy();
+  });
+
+  it("lỗi REVIEW_ALREADY_EXISTS hiện thông báo rõ", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    submitReview.mockRejectedValue({ code: "REVIEW_ALREADY_EXISTS", message: "Đơn đã có đánh giá." });
+    setup();
+
+    await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
+    fireEvent.click(screen.getByRole("radio", { name: "3 sao" }));
+    fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
+
+    expect(await screen.findByText(/đã được đánh giá/i)).toBeTruthy();
+  });
+
+  it("lỗi server khác hiện thông báo lỗi chung", async () => {
+    getBookingDetail.mockResolvedValue(bkCompleted());
+    submitReview.mockRejectedValue({ code: "SERVER_ERROR", message: "Lỗi máy chủ." });
+    setup();
+
+    await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ });
+    fireEvent.click(screen.getByRole("radio", { name: "2 sao" }));
+    fireEvent.click(screen.getByRole("button", { name: /Gửi đánh giá/ }));
+
+    expect(await screen.findByText("Lỗi máy chủ.")).toBeTruthy();
+  });
+
+  it("ẩn form khi đơn không phải COMPLETED", async () => {
+    getBookingDetail.mockResolvedValue(bkDetail({ status: "DEPOSITED", start_at: FUTURE }));
+    setup();
+    await screen.findByText("Sân Test");
+    expect(screen.queryByRole("heading", { name: /Đánh giá buổi chơi/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Gửi đánh giá/ })).toBeNull();
+  });
+});
+
+describe("BookingDetailPage — form đánh giá (owner xem đơn khách)", () => {
+  afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); });
+
+  it("chủ sân xem đơn của khách (SCB-222) không thấy form đánh giá", async () => {
+    // user_id: 5 (khách), owner id: 2 → isGuestAtMyFacility = true
+    getBookingDetail.mockResolvedValue(bkCompleted({ user_id: 5, review: null }));
+    setupOwner();
+
+    // Chờ trang load xong (thấy link Xem ở trang chủ sân)
+    await screen.findByRole("link", { name: /Xem ở trang chủ sân/ });
+    expect(screen.queryByRole("heading", { name: /Đánh giá buổi chơi/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Gửi đánh giá/ })).toBeNull();
+  });
+
+  it("chủ sân xem đơn chính mình đặt (COMPLETED) thấy form", async () => {
+    // user_id: 2 = owner id → isMine = true
+    getBookingDetail.mockResolvedValue(bkCompleted({ user_id: 2, review: null }));
+    setupOwner();
+
+    expect(await screen.findByRole("heading", { name: /Đánh giá buổi chơi/ })).toBeTruthy();
   });
 });

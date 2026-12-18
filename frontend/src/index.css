@@ -17,6 +17,7 @@
   --shadow-sm: 0 0 0 1px rgb(22 40 28 / .05), 0 1px 2px rgb(22 40 28 / .04);
   --shadow-md: 0 0 0 1px rgb(22 40 28 / .045), 0 2px 4px -1px rgb(22 40 28 / .04), 0 12px 28px -14px rgb(22 40 28 / .14);
   --shadow-lg: 0 0 0 1px rgb(22 40 28 / .045), 0 2px 4px -1px rgb(22 40 28 / .04), 0 14px 32px -12px rgb(22 40 28 / .1), 0 40px 72px -36px rgb(22 40 28 / .18);
+  --star: #f59e0b;
   --ring: 0 0 0 1px var(--accent), 0 0 0 4px rgb(31 107 58 / .12);
   --r-sm: 12px; --r-md: 16px; --r-lg: 20px; --r-xl: 24px;
   --font: "Mona Sans", system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, monospace;
@@ -1250,3 +1251,29 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .txf { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; align-items: start; margin-bottom: 16px; }
 @media (max-width: 1023px) { .txf { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 639px) { .txf { grid-template-columns: 1fr; } }
+
+/* ── Rating & Reviews (CourtDetailPage) ─────────────────────── */
+.fac-rating { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+.fac-rating b { font-weight: 600; }
+.fac-rating--none { margin-top: 4px; }
+
+.fac__foot-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.fac-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.fac-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 16px; font-size: 14px; font-weight: 500; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: color .15s; margin-bottom: -1px; }
+.fac-tab:hover { color: var(--ink); }
+.fac-tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+.fac-tab__count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
+
+.rev-stars-display { display: inline-flex; align-items: center; gap: 2px; }
+
+.reviews-list { display: grid; gap: 0; }
+.review-item { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.review-item:last-child { border-bottom: 0; }
+.review-item__head { display: flex; align-items: center; gap: 10px; }
+.review-item__head .rev-stars-display { margin-left: auto; }
+.review-item__comment { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
+
+.avatar--sm { width: 30px; height: 30px; font-size: 11px; }
+
+.rev-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 20px; }
