@@ -3,8 +3,6 @@ import Icon from "./ui/Icon";
 import { photoApiFor } from "../services/photoService";
 import { PHOTO_ACCEPT_ATTR, MAX_PHOTO_MB, validatePhotoFile } from "../utils/photoUpload";
 
-// Thông điệp lỗi trùng các code backend (FILE_TOO_LARGE, FILE_TYPE_INVALID,
-// PHOTO_LIMIT_REACHED, IMAGE_STORAGE_UNAVAILABLE) để người dùng thấy đúng ý máy chủ.
 const FIXED_ERRORS = {
   FILE_TOO_LARGE: `Tệp ảnh vượt quá giới hạn ${MAX_PHOTO_MB} MB.`,
   FILE_TYPE_INVALID: "Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.",
@@ -20,26 +18,20 @@ function errorText(err, label, limit) {
 function makePreviewUrl(file) {
   try {
     if (typeof URL?.createObjectURL === "function") return URL.createObjectURL(file);
-  } catch {
-    // jsdom hoặc môi trường không hỗ trợ: vẫn hiển thị tên tệp để người dùng xác nhận.
-  }
+  } catch { /* jsdom hoặc môi trường không hỗ trợ */ }
   return null;
 }
 
 /**
- * PhotoUploader — quản lý bộ ảnh cơ sở hoặc sân con (Epic 7, mục 7.2–7.5).
- *
- * Chặn tệp sai loại (chỉ JPEG/PNG/WebP) hoặc quá 5 MB ngay tại trình duyệt,
- * cho xem trước trước khi tải lên, và hiện lỗi rõ ràng theo thông điệp backend.
+ * PhotoUploader — quản lý bộ ảnh cơ sở, sân con hoặc avatar (Epic 7).
  *
  * @param {{
- *   kind?: "facility" | "court" | "avatar", // chọn bộ API và giới hạn tương ứng
- *   id: number,                            // id cơ sở, sân con, hoặc user (avatar bỏ qua)
+ *   kind?: "facility" | "court" | "avatar",
+ *   id: number,
  *   photos?: Array<{id:number,url:string,is_primary?:boolean}>,
- *   title?: string,                        // tiêu đề khối; truyền null để ẩn
- *   deletable?: boolean,                   // false để ẩn nút xóa từng ảnh (ví dụ avatar)
- *   onAdded?: (photo: object) => void,     // sau khi tải lên thành công
- *   onRemoved?: (photoId: number) => void,
+ *   title?: string,         // null để ẩn tiêu đề
+ *   deletable?: boolean,    // false để ẩn nút xóa (ví dụ avatar)
+ *   onChange?: (photos: Array) => void,  // danh sách ảnh mới sau mỗi thao tác
  * }} props
  */
 export default function PhotoUploader({
@@ -48,8 +40,7 @@ export default function PhotoUploader({
   photos = [],
   title,
   deletable = true,
-  onAdded,
-  onRemoved,
+  onChange,
 }) {
   const { add, remove, limit, label } = photoApiFor(kind);
   const heading = title === undefined ? `Ảnh ${label}` : title;
@@ -62,7 +53,6 @@ export default function PhotoUploader({
   const hasRemove = typeof remove === "function";
   const full = typeof limit === "number" && photos.length >= limit;
 
-  // Thu hồi blob URL khi rời khỏi màn hình hoặc đổi ảnh chờ.
   useEffect(() => () => { if (pending?.url) URL.revokeObjectURL(pending.url); }, [pending]);
 
   const clearPreview = () => {
@@ -72,16 +62,11 @@ export default function PhotoUploader({
 
   const handlePick = (e) => {
     const file = e.target.files?.[0];
-    e.target.value = ""; // cho phép chọn lại chính tệp vừa bị từ chối
+    e.target.value = "";
     setError("");
     if (!file) return;
-
     const message = validatePhotoFile(file);
-    if (message) {
-      clearPreview();
-      setError(message);
-      return;
-    }
+    if (message) { clearPreview(); setError(message); return; }
     clearPreview();
     setPending({ file, url: makePreviewUrl(file) });
   };
@@ -92,7 +77,12 @@ export default function PhotoUploader({
     try {
       const res = await add(id, pending.file);
       clearPreview();
-      onAdded?.(res.data);
+      // avatar trả { avatar_url } thay vì object ảnh — không push vào danh sách
+      if (res.data?.avatar_url !== undefined) {
+        onChange?.([{ id: "avatar", url: res.data.avatar_url }]);
+      } else {
+        onChange?.([...photos, res.data]);
+      }
     } catch (err) {
       setError(errorText(err, label, limit));
     } finally {
@@ -105,7 +95,13 @@ export default function PhotoUploader({
     setError("");
     try {
       await remove(id, photo.id);
-      onRemoved?.(photo.id);
+      // Nếu ảnh bị xóa là ảnh chính, BE tự chuyển ảnh đứng đầu còn lại thành chính.
+      // FE tính lại luôn để không cần tải lại trang.
+      const rest = photos.filter((p) => p.id !== photo.id);
+      if (photo.is_primary && rest.length) {
+        rest[0] = { ...rest[0], is_primary: true };
+      }
+      onChange?.(rest);
     } catch (err) {
       setError(errorText(err, label, limit));
     } finally {
@@ -143,11 +139,9 @@ export default function PhotoUploader({
 
         {pending && (
           <div className="fedit__ph fedit__ph--pending">
-            {pending.url ? (
-              <img src={pending.url} alt="Xem trước ảnh mới" />
-            ) : (
-              <span className="fedit__ph-name">{pending.file.name}</span>
-            )}
+            {pending.url
+              ? <img src={pending.url} alt="Xem trước ảnh mới" />
+              : <span className="fedit__ph-name">{pending.file.name}</span>}
             <span className="fedit__ph-tag fedit__ph-tag--new">Mới</span>
           </div>
         )}
@@ -180,11 +174,7 @@ export default function PhotoUploader({
         <p className="muted small photo-up__hint">Đã đủ {limit} ảnh cho {label} này.</p>
       )}
 
-      {error && (
-        <p className="field__err" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <p className="field__err" role="alert">{error}</p>}
 
       <input
         ref={inputRef}

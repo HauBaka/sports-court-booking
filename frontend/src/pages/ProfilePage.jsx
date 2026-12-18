@@ -142,8 +142,8 @@ export default function ProfilePage() {
                 kind="avatar"
                 id={user.id}
                 photos={user.avatar_url ? [{ id: "avatar", url: user.avatar_url }] : []}
-                onAdded={(data) => {
-                  patchUser({ avatar_url: data.avatar_url });
+                onChange={(next) => {
+                  if (next[0]?.url) patchUser({ avatar_url: next[0].url });
                   setShowUpload(false);
                 }}
               />

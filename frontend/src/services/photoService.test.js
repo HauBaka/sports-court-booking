@@ -25,7 +25,7 @@ describe("photoService", () => {
     expect(api.post).toHaveBeenCalledWith(
       "/facilities/7/photos",
       expect.any(FormData),
-      { headers: { "Content-Type": "multipart/form-data" } }
+      { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 }
     );
     const body = api.post.mock.calls[0][1];
     expect(body.get("file").name).toBe("san-1.jpg");
@@ -53,7 +53,7 @@ describe("photoService", () => {
     expect(api.put).toHaveBeenCalledWith(
       "/users/me/avatar",
       expect.any(FormData),
-      { headers: { "Content-Type": "multipart/form-data" } }
+      { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 }
     );
     expect(api.put.mock.calls[0][1].get("file").name).toBe("san-1.jpg");
   });
@@ -74,7 +74,8 @@ describe("photoService", () => {
     expect(avatar.remove).toBeNull();
     api.put.mockResolvedValue({ data: { avatar_url: "u" } });
     await avatar.add(42, file());
-    expect(api.put).toHaveBeenCalledWith("/users/me/avatar", expect.any(FormData), expect.anything());
+    expect(api.put).toHaveBeenCalledWith("/users/me/avatar", expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 });
 
     expect(() => photoApiFor("unknown")).toThrow(/không hỗ trợ/);
   });

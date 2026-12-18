@@ -19,7 +19,7 @@ export default function FacilityCreatePage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [createdId, setCreatedId] = useState(null);
+  const [created, setCreated] = useState(null); // { id, name }
   const [createdPhotos, setCreatedPhotos] = useState([]);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -50,7 +50,7 @@ export default function FacilityCreatePage() {
     try {
       const payload = { ...toFacilityPayload(form) };
       const res = await createFacility(payload);
-      setCreatedId(res.data.id);
+      setCreated({ id: res.data.id, name: res.data.name });
       // Không navigate ngay: để chủ sân upload ảnh trước trong cột phải
     } catch (err) {
       showApiError(err);
@@ -66,7 +66,7 @@ export default function FacilityCreatePage() {
       {/* Page head */}
       <div className="page-head">
         <h1>Thêm cơ sở</h1>
-        {!createdId ? (
+        {!created ? (
           <button className="btn btn--primary" type="submit" disabled={submitting}>
             {submitting ? "Đang tạo…" : "Tạo cơ sở"}
           </button>
@@ -74,7 +74,7 @@ export default function FacilityCreatePage() {
           <button
             className="btn btn--primary"
             type="button"
-            onClick={() => navigate("/owner/facilities", { state: { created: { id: createdId } } })}
+            onClick={() => navigate("/owner/facilities", { state: { created } })}
           >
             Xong
           </button>
@@ -101,14 +101,21 @@ export default function FacilityCreatePage() {
       {tab === "info" && (
         <div className="fedit__info">
 
-          {/* Cột trái: form */}
+          {/* Cột trái: form — khóa sau khi đã tạo */}
           <section className="card">
+            {created && (
+              <div className="notice notice--success" style={{ marginBottom: 16 }}>
+                <Icon name="check" size={16} />
+                Đã tạo cơ sở. Bạn có thể thêm ảnh bên phải; các thông tin khác chỉnh sửa ở trang chi tiết cơ sở.
+              </div>
+            )}
             {apiError && (
               <div className="notice notice--danger" style={{ marginBottom:16 }}>
                 <Icon name="alert" size={16} />{apiError}
               </div>
             )}
 
+            <fieldset disabled={!!created} style={{ border: 0, padding: 0, margin: 0 }}>
             <div className="form-grid">
               {/* Tên cơ sở — full width */}
               <div className="field full">
@@ -180,6 +187,7 @@ export default function FacilityCreatePage() {
                   value={form.description} onChange={set("description")} />
               </div>
             </div>
+            </fieldset>
           </section>
 
           {/* Cột phải: giờ + ảnh */}
@@ -216,13 +224,12 @@ export default function FacilityCreatePage() {
 
             <hr className="divider" />
 
-            {createdId ? (
+            {created ? (
               <PhotoUploader
                 kind="facility"
-                id={createdId}
+                id={created.id}
                 photos={createdPhotos}
-                onAdded={(photo) => setCreatedPhotos((prev) => [...prev, photo])}
-                onRemoved={(photoId) => setCreatedPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+                onChange={setCreatedPhotos}
               />
             ) : (
               <div>

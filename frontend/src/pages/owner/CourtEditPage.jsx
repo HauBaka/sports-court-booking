@@ -329,8 +329,7 @@ export default function CourtEditPage() {
           kind="court"
           id={Number(courtId)}
           photos={photos}
-          onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
-          onRemoved={(photoId) => setPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+          onChange={setPhotos}
         />
       </section>
     </form>

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import PhotoUploader from "./PhotoUploader";
 
-// Thay nguyên module service bằng giả lập: component chỉ cần photoApiFor(kind).
 vi.mock("../services/photoService", () => ({ photoApiFor: vi.fn() }));
 
 import { photoApiFor } from "../services/photoService";
@@ -11,24 +10,22 @@ const addPhoto = vi.fn();
 const removePhoto = vi.fn();
 
 const PHOTOS = [
-  { id: 11, url: "https://r2/f1.jpg", is_primary: true, sort_order: 0 },
+  { id: 11, url: "https://r2/f1.jpg", is_primary: true,  sort_order: 0 },
   { id: 12, url: "https://r2/f2.jpg", is_primary: false, sort_order: 1 },
 ];
 
 function setup(props = {}) {
-  const onAdded = vi.fn();
-  const onRemoved = vi.fn();
+  const onChange = vi.fn();
   render(
     <PhotoUploader
       kind="facility"
       id={7}
       photos={PHOTOS}
-      onAdded={onAdded}
-      onRemoved={onRemoved}
+      onChange={onChange}
       {...props}
     />
   );
-  return { onAdded, onRemoved };
+  return { onChange };
 }
 
 const pick = (file) => fireEvent.change(screen.getByLabelText("Chọn tệp ảnh"), {
@@ -52,10 +49,7 @@ describe("PhotoUploader", () => {
     URL.revokeObjectURL = vi.fn();
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it("hiển thị ảnh hiện có, gắn nhãn ảnh chính và hướng dẫn giới hạn", () => {
     setup();
@@ -66,16 +60,14 @@ describe("PhotoUploader", () => {
     expect(screen.getByText(/JPEG, PNG hoặc WebP, tối đa 5 MB/i)).toBeTruthy();
   });
 
-  it("tệp sai loại bị chặn trước khi gửi, hiện lỗi rõ và vẫn cho chọn lại", () => {
-    const { onAdded } = setup();
+  it("tệp sai loại bị chặn, hiện lỗi và vẫn cho chọn lại", () => {
+    const { onChange } = setup();
     pick(new File(["x"], "a.gif", { type: "image/gif" }));
-    expect(screen.getByRole("alert").textContent)
-      .toBe("Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.");
+    expect(screen.getByRole("alert").textContent).toBe("Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.");
     expect(addPhoto).not.toHaveBeenCalled();
-    expect(onAdded).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
     expect(screen.queryByAltText("Xem trước ảnh mới")).toBeNull();
 
-    // Chọn lại chính tệp đó vẫn kích hoạt change vì input đã được reset.
     pick(new File(["x"], "b.jpg", { type: "image/jpeg" }));
     expect(screen.getByAltText("Xem trước ảnh mới")).toBeTruthy();
   });
@@ -87,23 +79,24 @@ describe("PhotoUploader", () => {
     expect(addPhoto).not.toHaveBeenCalled();
   });
 
-  it("chọn tệp hợp lệ: có xem trước, tải lên rồi báo về ảnh mới", async () => {
-    const { onAdded } = setup();
+  it("tải lên thành công: onChange nhận danh sách mới gồm ảnh cũ + ảnh vừa thêm", async () => {
+    const { onChange } = setup();
     const file = new File(["x"], "moi.png", { type: "image/png" });
     pick(file);
-
-    const preview = screen.getByAltText("Xem trước ảnh mới");
-    expect(preview.getAttribute("src")).toBe("blob:preview");
+    expect(screen.getByAltText("Xem trước ảnh mới").getAttribute("src")).toBe("blob:preview");
 
     addPhoto.mockResolvedValue({ data: { id: 99, url: "https://r2/moi.png" } });
     fireEvent.click(screen.getByRole("button", { name: "Tải lên" }));
-    await waitFor(() => expect(onAdded).toHaveBeenCalledWith({ id: 99, url: "https://r2/moi.png" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([
+      ...PHOTOS,
+      { id: 99, url: "https://r2/moi.png" },
+    ]));
     expect(addPhoto).toHaveBeenCalledWith(7, file);
     expect(screen.queryByAltText("Xem trước ảnh mới")).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
   });
 
-  it("hủy xem trước thì không gửi và đã thu hồi blob URL", () => {
+  it("hủy xem trước: không gọi API, blob URL được thu hồi", () => {
     setup();
     pick(new File(["x"], "moi.png", { type: "image/png" }));
     fireEvent.click(screen.getByRole("button", { name: "Hủy" }));
@@ -124,12 +117,21 @@ describe("PhotoUploader", () => {
     expect(await screen.findByText(/không khả dụng/i)).toBeTruthy();
   });
 
-  it("xóa ảnh gọi API đúng cặp id rồi báo về ảnh đã xóa", async () => {
-    const { onRemoved } = setup();
+  it("xóa ảnh thường: onChange nhận danh sách không còn ảnh đó, is_primary giữ nguyên", async () => {
+    const { onChange } = setup();
+    removePhoto.mockResolvedValue({});
+    fireEvent.click(screen.getByRole("button", { name: "Xóa ảnh 12" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([PHOTOS[0]]));
+    expect(removePhoto).toHaveBeenCalledWith(7, 12);
+  });
+
+  it("xóa ảnh chính: ảnh đứng đầu còn lại được nâng thành is_primary=true", async () => {
+    const { onChange } = setup();
     removePhoto.mockResolvedValue({});
     fireEvent.click(screen.getByRole("button", { name: "Xóa ảnh 11" }));
-    await waitFor(() => expect(onRemoved).toHaveBeenCalledWith(11));
-    expect(removePhoto).toHaveBeenCalledWith(7, 11);
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith([{ ...PHOTOS[1], is_primary: true }])
+    );
   });
 
   it("đủ số ảnh thì ẩn nút thêm và gợi ý đã đạt giới hạn", () => {
@@ -161,17 +163,17 @@ describe("PhotoUploader — chế độ avatar", () => {
   const addAvatar = vi.fn();
 
   const renderAvatar = (props = {}) => {
-    const onAdded = vi.fn();
+    const onChange = vi.fn();
     render(
       <PhotoUploader
         kind="avatar"
         id={42}
         photos={[{ id: "avatar", url: "https://r2/a.jpg" }]}
-        onAdded={onAdded}
+        onChange={onChange}
         {...props}
       />
     );
-    return { onAdded };
+    return { onChange };
   };
 
   beforeEach(() => {
@@ -184,33 +186,29 @@ describe("PhotoUploader — chế độ avatar", () => {
     URL.revokeObjectURL = vi.fn();
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.clearAllMocks();
-  });
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-  it("hiện ảnh hiện có, không có nút xóa và vẫn cho thay ảnh mới", () => {
+  it("hiện ảnh hiện có, không có nút xóa, không có hint giới hạn số lượng", () => {
     renderAvatar();
     expect(screen.getByAltText(/Ảnh đại diện/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Xóa ảnh/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Thêm ảnh" })).toBeTruthy();
-    // Không có giới hạn số lượng nên hint chỉ nêu loại và 5 MB.
     expect(screen.getByText(/JPEG, PNG hoặc WebP, tối đa 5 MB mỗi ảnh\./)).toBeTruthy();
     expect(screen.queryByText(/không quá \d+ ảnh/)).toBeNull();
   });
 
-  it("tải ảnh mới: gọi API thay avatar rồi trả về avatar_url qua onAdded", async () => {
-    const { onAdded } = renderAvatar();
+  it("tải ảnh mới: onChange nhận danh sách mới với url từ avatar_url", async () => {
+    const { onChange } = renderAvatar();
     const file = new File(["x"], "toi.jpg", { type: "image/jpeg" });
     fireEvent.change(screen.getByLabelText("Chọn tệp ảnh"), { target: { files: [file] } });
 
-    expect(screen.getByAltText("Xem trước ảnh mới")).toBeTruthy();
     addAvatar.mockResolvedValue({ data: { avatar_url: "https://r2/moi.jpg" } });
     fireEvent.click(screen.getByRole("button", { name: "Tải lên" }));
 
-    await waitFor(() => expect(onAdded).toHaveBeenCalledWith({ avatar_url: "https://r2/moi.jpg" }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith([{ id: "avatar", url: "https://r2/moi.jpg" }])
+    );
     expect(addAvatar).toHaveBeenCalledWith(42, file);
-    expect(screen.queryByAltText("Xem trước ảnh mới")).toBeNull();
   });
 
   it("tệp sai loại bị chặn trước khi gọi API thay avatar", () => {

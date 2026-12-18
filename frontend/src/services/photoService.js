@@ -13,19 +13,15 @@ function photoFormData(file) {
   return formData;
 }
 
-const MULTIPART_HEADERS = { "Content-Type": "multipart/form-data" };
+const UPLOAD_CONFIG = { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 };
 
 // 7.1 — Tải lên hoặc thay ảnh đại diện của chính mình (một ảnh, thay thế ảnh cũ).
 export const uploadMyAvatar = (file) =>
-  api.put("/users/me/avatar", photoFormData(file), {
-    headers: MULTIPART_HEADERS,
-  });
+  api.put("/users/me/avatar", photoFormData(file), UPLOAD_CONFIG);
 
 // 7.2 — Thêm ảnh cơ sở (chủ sân sở hữu cơ sở).
 export const addFacilityPhoto = (facilityId, file) =>
-  api.post(`/facilities/${facilityId}/photos`, photoFormData(file), {
-    headers: MULTIPART_HEADERS,
-  });
+  api.post(`/facilities/${facilityId}/photos`, photoFormData(file), UPLOAD_CONFIG);
 
 // 7.3 — Xóa ảnh cơ sở.
 export const deleteFacilityPhoto = (facilityId, photoId) =>
@@ -33,9 +29,7 @@ export const deleteFacilityPhoto = (facilityId, photoId) =>
 
 // 7.4 — Thêm ảnh sân con.
 export const addCourtPhoto = (courtId, file) =>
-  api.post(`/courts/${courtId}/photos`, photoFormData(file), {
-    headers: MULTIPART_HEADERS,
-  });
+  api.post(`/courts/${courtId}/photos`, photoFormData(file), UPLOAD_CONFIG);
 
 // 7.5 — Xóa ảnh sân con.
 export const deleteCourtPhoto = (courtId, photoId) =>

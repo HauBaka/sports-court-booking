@@ -92,7 +92,7 @@ p { margin: 0; }
 /* ── Avatar & user menu ──────────────────────────────────────── */
 .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 500; border: 0; flex: none; }
 .avatar--lg { width: 64px; height: 64px; font-size: 22px; }
-.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+img.avatar { object-fit: cover; }
 
 /* ── Nút đổi ảnh đại diện trên trang hồ sơ ── */
 .avatar-btn {

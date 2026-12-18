@@ -89,8 +89,7 @@ describe("FacilityCreatePage", () => {
 
     // Nhấn "Xong" mới navigate về danh sách
     fireEvent.click(screen.getByRole("button", { name: "Xong" }));
-    expect(screen.getByText(/DANH_SACH:/)).toBeTruthy();
-
+    expect(screen.getByText("DANH_SACH: Cơ Sở Cầu Lông Tân Bình")).toBeTruthy();
     expect(createFacility).toHaveBeenCalledWith({
       name: "Cơ Sở Cầu Lông Tân Bình",
       address: "123 Hoàng Hoa Thám",

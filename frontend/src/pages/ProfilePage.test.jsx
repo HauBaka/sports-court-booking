@@ -93,16 +93,16 @@ describe("ProfilePage — ảnh đại diện", () => {
 
   it("tải ảnh hợp lệ thì gọi API avatar, cập nhật user và tự đóng uploader", async () => {
     renderPage();
-    // Mở uploader trước
     fireEvent.click(screen.getByRole("button", { name: "Đổi ảnh đại diện" }));
     pick(new File(["x"], "moi.jpg", { type: "image/jpeg" }));
 
     addAvatar.mockResolvedValue({ data: { avatar_url: "https://r2/moi.jpg" } });
     fireEvent.click(screen.getByRole("button", { name: "Tải lên" }));
 
+    // onChange trả [{ id: "avatar", url: "https://r2/moi.jpg" }]
+    // ProfilePage đọc next[0].url và gọi patchUser
     await waitFor(() => expect(patchUser).toHaveBeenCalledWith({ avatar_url: "https://r2/moi.jpg" }));
     expect(addAvatar).toHaveBeenCalledWith(42, expect.any(File));
-    // Uploader tự đóng sau khi tải thành công
     expect(screen.queryByText("Ảnh đại diện")).toBeNull();
   });
 

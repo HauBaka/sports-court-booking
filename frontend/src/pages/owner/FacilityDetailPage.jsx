@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { createCourt, getFacility } from "../../services/facilityService";
 import { getCourt } from "../../services/courtService";
@@ -61,6 +61,9 @@ export default function FacilityDetailPage() {
 
   /* ── Sửa thông tin cơ sở ── */
   const [form,       setForm]       = useState(null);
+
+  /* ref để guard race condition khi mở modal sân con nhanh liên tiếp */
+  const editingId = useRef(null);
 
   /* ── Sửa sân con ── */
   const [editCourt,     setEditCourt]     = useState(null); // court object đang sửa
@@ -151,8 +154,9 @@ export default function FacilityDetailPage() {
   };
 
   const openEditCourt = async (c) => {
+    editingId.current = c.id;
     setEditCourt(c);
-    setEditPhotos([]);           // reset tránh ảnh cũ chớp lên
+    setEditPhotos([]);
     setEditErrors({});
     setEditApiErr("");
     setEditForm({
@@ -166,6 +170,8 @@ export default function FacilityDetailPage() {
     // Fetch ảnh riêng vì danh sách sân nhúng trong facility không kèm photos
     try {
       const res = await getCourt(c.id);
+      // Bỏ qua nếu user đã mở modal sân khác trong lúc chờ
+      if (editingId.current !== c.id) return;
       setEditPhotos(res.data.photos ?? []);
     } catch {
       // Nếu lỗi thì uploader vẫn hoạt động nhưng hiển thị rỗng
@@ -294,8 +300,7 @@ export default function FacilityDetailPage() {
               kind="facility"
               id={facility.id}
               photos={photos}
-              onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
-              onRemoved={(photoId) => setPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+              onChange={setPhotos}
             />
           </section>
         </div>
@@ -562,8 +567,7 @@ export default function FacilityDetailPage() {
             kind="court"
             id={editCourt.id}
             photos={editPhotos}
-            onAdded={(photo) => setEditPhotos((prev) => [...prev, photo])}
-            onRemoved={(photoId) => setEditPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+            onChange={setEditPhotos}
           />
         </Modal>
       )}
