@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import BigInteger, create_engine
@@ -9,8 +11,10 @@ from app.api.deps import get_db
 from app.core.database import Base
 from app.core.security import hash_password
 from app.main import app
+from app.models.login_attempt import LoginAttempt
 from app.models.user import Role, User, UserRole
 from app.models.wallet import Wallet
+from app.services import login_attempt_service
 
 
 # SQLite chỉ autoincrement với INTEGER PRIMARY KEY nên biên dịch BigInteger thành INTEGER
@@ -215,6 +219,84 @@ def test_login_wrong_password_returns_401(client: TestClient):
     assert res_data["success"] is False
     assert res_data["error"]["code"] == "AUTH_INVALID_CREDENTIALS"
     assert res_data["error"]["message"] == "Email hoặc mật khẩu không chính xác."
+
+
+@pytest.mark.parametrize("email", ["admin@scb.vn", "owner@scb.vn", "missing@scb.vn"])
+def test_login_throttles_repeated_failures_per_email(client: TestClient, email):
+    for _ in range(5):
+        response = client.post("/api/v1/auth/login", json={"email": email, "password": "WrongPassword123@"})
+        assert response.status_code == 401
+
+    response = client.post(
+        "/api/v1/auth/login", json={"email": f" {email.upper()} ", "password": "TestPass123@"}
+    )
+    assert response.status_code == 429
+    error = response.json()["error"]
+    assert error["code"] == "AUTH_LOGIN_TOO_MANY_ATTEMPTS"
+    assert error["details"]["retry_after_seconds"] == int(response.headers["Retry-After"])
+    assert 0 < int(response.headers["Retry-After"]) <= 900
+
+    other_login = client.post(
+        "/api/v1/auth/login", json={"email": "customer.b@scb.vn", "password": "TestPass123@"}
+    )
+    assert other_login.status_code == 200
+
+
+def test_login_success_resets_failed_attempts(client: TestClient):
+    email = "customer.a@scb.vn"
+    wrong_login = {"email": email, "password": "WrongPassword123@"}
+    for _ in range(4):
+        assert client.post("/api/v1/auth/login", json=wrong_login).status_code == 401
+
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": "TestPass123@"})
+    assert response.status_code == 200
+
+    for _ in range(5):
+        assert client.post("/api/v1/auth/login", json=wrong_login).status_code == 401
+    assert client.post("/api/v1/auth/login", json=wrong_login).status_code == 429
+
+
+def test_login_reopens_at_end_of_lock_without_extending_it(client: TestClient, monkeypatch):
+    now = datetime(2026, 1, 1)
+    monkeypatch.setattr(login_attempt_service, "_utcnow", lambda: now)
+    login_url = "/api/v1/auth/login"
+    wrong_login = {"email": "admin@scb.vn", "password": "WrongPassword123@"}
+    for _ in range(4):
+        assert client.post(login_url, json=wrong_login).status_code == 401
+
+    now += timedelta(minutes=14)
+    assert client.post(login_url, json=wrong_login).status_code == 401
+    assert client.post(login_url, json=wrong_login).headers["Retry-After"] == "900"
+
+    now += timedelta(minutes=15, seconds=-1)
+    assert client.post(login_url, json=wrong_login).headers["Retry-After"] == "1"
+    now += timedelta(seconds=1)
+    assert client.post(login_url, json={**wrong_login, "password": "TestPass123@"}).status_code == 200
+
+
+def test_login_failures_outside_attempt_window_do_not_count(client: TestClient, monkeypatch):
+    now = datetime(2026, 1, 1)
+    monkeypatch.setattr(login_attempt_service, "_utcnow", lambda: now)
+    login_url = "/api/v1/auth/login"
+    wrong_login = {"email": "admin@scb.vn", "password": "WrongPassword123@"}
+    for _ in range(4):
+        assert client.post(login_url, json=wrong_login).status_code == 401
+
+    now += timedelta(minutes=15)
+    assert client.post(login_url, json=wrong_login).status_code == 401
+    assert client.post(login_url, json={**wrong_login, "password": "TestPass123@"}).status_code == 200
+
+
+def test_purge_expired_login_attempts_keeps_live_counters(monkeypatch):
+    now = datetime(2026, 1, 1)
+    monkeypatch.setattr(login_attempt_service, "_utcnow", lambda: now)
+    with TestingSessionLocal.begin() as db:
+        db.add(LoginAttempt(email="old@scb.vn", failures=1, expires_at=now))
+        db.add(LoginAttempt(email="active@scb.vn", failures=5, expires_at=now + timedelta(seconds=1)))
+        db.flush()
+        login_attempt_service.purge_expired_login_attempts(db)
+        assert db.get(LoginAttempt, "old@scb.vn") is None
+        assert db.get(LoginAttempt, "active@scb.vn").failures == 5
 
 
 def test_login_same_message_for_wrong_email_and_wrong_password(client: TestClient):

@@ -282,6 +282,22 @@ def test_dat_lai_mat_khau_mat_khau_cu_401_moi_dang_nhap_duoc(client, sent):
     assert login(client, EMAIL, NEW_PASSWORD).status_code == 200
 
 
+def test_password_reset_clears_login_lock_only_after_valid_otp(client, sent):
+    for _ in range(5):
+        assert login(client, EMAIL, "WrongPassword123@").status_code == 401
+    locked = login(client, EMAIL, OLD_PASSWORD)
+    assert locked.status_code == 429
+    assert error_code(locked) == "AUTH_LOGIN_TOO_MANY_ATTEMPTS"
+
+    assert ask_otp(client, EMAIL, "RESET_PASSWORD").status_code == 200
+    assert error_code(reset(client, code=WRONG)) == "AUTH_OTP_INVALID"
+    assert login(client, EMAIL, OLD_PASSWORD).status_code == 429
+
+    assert reset(client, email=EMAIL.upper()).status_code == 200
+    assert login(client, EMAIL, OLD_PASSWORD).status_code == 401
+    assert login(client, EMAIL, NEW_PASSWORD).status_code == 200
+
+
 def test_dat_lai_mat_khau_yeu_422_va_khong_tieu_ma(client, sent):
     ask_otp(client, EMAIL, "RESET_PASSWORD")
     res = reset(client, password="yeu")

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -48,7 +48,7 @@ function normalizeStatus(s) {
 export default function CourtDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-
+  const { state: backState } = useLocation(); // { courtId, playDate } khi bị 409 quay về
   const today = getTodayStr();
   const dates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(today, i)),
@@ -65,7 +65,9 @@ export default function CourtDetailPage() {
   const [serviceQty, setServiceQty] = useState({});
 
   // ── Slots ──
-  const [selectedDate, setSelectedDate]   = useState(today);
+  const [selectedDate, setSelectedDate] = useState(
+  dates.includes(backState?.playDate) ? backState.playDate : today
+);
   const [selectedCourt, setSelectedCourt] = useState(null);
   const [slots, setSlots]                 = useState([]);
   const [slotsStatus, setSlotsStatus]     = useState("idle");
@@ -88,7 +90,10 @@ export default function CourtDetailPage() {
         const f = fRes.data;
         setFacility(f);
         const firstActive = (f.courts ?? []).find((c) => c.is_active !== false);
-        setSelectedCourt(firstActive?.id ?? f.courts?.[0]?.id ?? null);
+        const backCourt = (f.courts ?? []).find(
+          (c) => c.id === backState?.courtId && c.is_active !== false
+        );
+        setSelectedCourt(backCourt?.id ?? firstActive?.id ?? f.courts?.[0]?.id ?? null);
         setFacilityStatus("ready");
         const svcs = sRes.data ?? [];
         setServices(svcs);
@@ -144,10 +149,16 @@ export default function CourtDetailPage() {
   );
 
   // ── Gọi calculate-price khi slot / dịch vụ thay đổi ──
+  // API này yêu cầu đăng nhập; khi chưa có token thì không gọi để tránh 401 redirect.
   useEffect(() => {
     if (selectedSlotsSorted.length === 0 || !selectedCourt) {
       setPriceData(null);
       setPriceStatus("idle");
+      return;
+    }
+    if (!localStorage.getItem("access_token")) {
+      setPriceData(null);
+      setPriceStatus("guest");
       return;
     }
     let cancelled = false;
@@ -195,15 +206,24 @@ export default function CourtDetailPage() {
   };
 
   // ── Tiếp tục → navigate sang trang xác nhận ──
+  // Chưa đăng nhập: chuyển /login kèm payload trong router state —
+  // LoginPage sẽ forward payload sang /booking/confirm sau khi đăng nhập.
+  // Không dùng sessionStorage: tránh khôi phục nhầm cho phiên đăng nhập khác.
   const handleProceed = () => {
-    navigate("/booking/confirm", {
-      state: {
-        courtId:     selectedCourt,
-        playDate:    selectedDate,
-        timeSlotIds: selectedSlotsSorted,
-        services:    servicesPayload,
-      },
-    });
+    const payload = {
+      facilityId:  id,
+      courtId:     selectedCourt,
+      playDate:    selectedDate,
+      timeSlotIds: selectedSlotsSorted,
+      services:    servicesPayload,
+    };
+    if (!localStorage.getItem("access_token")) {
+      navigate("/login", {
+        state: { from: "/booking/confirm", fromState: payload },
+      });
+      return;
+    }
+    navigate("/booking/confirm", { state: payload });
   };
 
   // ── Render guards ──
@@ -357,18 +377,31 @@ export default function CourtDetailPage() {
               <div className="fbar is-on" role="region" aria-label="Tóm tắt đặt sân">
                 <div className="fbar__text">
                   {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
+                  {priceStatus === "error" && (
+                    <span className="small ink2">
+                      Không tính được giá. Chọn lại khung giờ để thử lại.
+                    </span>
+                  )}
                   {priceStatus === "ready" && priceData && (
                     <>
                       <span className="small ink2 mono">{startTimeFmt} – {endTimeFmt}</span>
                       <b className="mono">{formatVnd(priceData.pricing_summary.grand_total_amount)}</b>
                     </>
                   )}
+                  {priceStatus === "guest" && (
+                    <span className="small ink2">
+                      <button type="button" className="link" onClick={handleProceed}>
+                        Đăng nhập
+                      </button>{" "}
+                      để xem tổng tiền
+                    </span>
+                  )}
                 </div>
                 <button
                   className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
-                  disabled={priceStatus !== "ready"}
+                  disabled={priceStatus !== "ready" && priceStatus !== "guest"}
                 >
                   Tiếp tục <Icon name="arrowR" size={16} />
                 </button>

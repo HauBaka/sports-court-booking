@@ -356,6 +356,7 @@ class TestBookingDetail:
                 "hold_expires_at": None,
                 "cancelled_at": None,
                 "cancel_reason": None,
+                "review": None,
             },
         }
 

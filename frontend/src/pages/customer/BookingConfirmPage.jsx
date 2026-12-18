@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, Link, Navigate } from "react-router-dom";
 import { calculatePrice, createBooking } from "../../services/bookingService";
 import { formatTime, formatVnd } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
@@ -29,7 +29,15 @@ function formatCountdown(secs) {
 // ─────────────────────────────────────────────────────────────────
 export default function BookingConfirmPage() {
   const { state } = useLocation();
-  const navigate  = useNavigate();
+  const navType = useNavigationType(); // phải gọi trước mọi return
+
+  // Đã giữ chỗ ở entry này rồi → không cho đặt lại
+  if (state?.bookedId) {
+    if (navType !== "REPLACE") {
+      return <Navigate to={`/bookings/${state.bookedId}`} replace />;
+    }
+    return <BookedView booking={state.booking} priceData={state.priceData} />;
+  }
 
   // Nếu truy cập trực tiếp không có state → về trang tìm sân
   if (!state?.courtId || !state?.playDate || !state?.timeSlotIds?.length) {
@@ -43,17 +51,25 @@ export default function BookingConfirmPage() {
     );
   }
 
-  const { courtId, playDate, timeSlotIds, services = [] } = state;
+  const { courtId, playDate, timeSlotIds, services = [], facilityId } = state;
 
-  return <ConfirmFlow courtId={courtId} playDate={playDate} timeSlotIds={timeSlotIds} services={services} />;
+  return (
+    <ConfirmFlow
+      courtId={courtId}
+      playDate={playDate}
+      timeSlotIds={timeSlotIds}
+      services={services}
+      facilityId={facilityId}
+    />
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────
 //  Flow confirm → booked (tách riêng để tránh hooks trong if)
 // ─────────────────────────────────────────────────────────────────
-function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
+function ConfirmFlow({ courtId, playDate, timeSlotIds, services, facilityId }) {
   const navigate = useNavigate();
-
+  const location = useLocation();
   // ── Tính giá ──
   const [priceData, setPriceData]     = useState(null);
   const [priceStatus, setPriceStatus] = useState("loading");
@@ -69,25 +85,18 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
   }, [courtId, playDate, timeSlotIds]);
 
   // ── Đặt sân ──
-  const [booking, setBooking]           = useState(null);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingError, setBookingError]   = useState("");
 
-  // ── Đếm ngược ──
-  const [countdown, setCountdown] = useState(0);
-  const timerRef = useRef(null);
-
+  // Người dùng rời trang lúc đang gửi thì bỏ qua phản hồi, không kéo họ quay lại
+  const mountedRef = useRef(true);
   useEffect(() => {
-    if (!booking?.hold_expires_at) return;
-    clearInterval(timerRef.current);
-    setCountdown(secondsUntil(booking.hold_expires_at));
-    timerRef.current = setInterval(() => {
-      setCountdown(secondsUntil(booking.hold_expires_at));
-    }, 1000);
-    return () => clearInterval(timerRef.current);
-  }, [booking]);
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const handleBook = async () => {
+    if (bookingLoading) return; // chặn bấm đúp
     setBookingLoading(true);
     setBookingError("");
     try {
@@ -97,17 +106,24 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
         time_slot_ids: timeSlotIds,
         services,
       });
-      setBooking(res.data);
+      if (!mountedRef.current) return;
+      // Xoá dữ liệu đặt tạm khỏi history: Back/Forward/F5 sẽ chuyển tới đơn này
+      navigate(location.pathname, {
+        replace: true,
+        state: { bookedId: res.data.booking_id, booking: res.data, priceData },
+      });
     } catch (err) {
+      if (!mountedRef.current) return;
       if (err.code === "SLOT_ALREADY_BOOKED") {
         setBookingError("SLOT_ALREADY_BOOKED");
       } else if (err.code === "CANNOT_BOOK_OWN_FACILITY") {
         setBookingError("Bạn không thể đặt sân tại cơ sở của chính mình. Hãy chọn sân ở cơ sở khác.");
       } else {
+        // NETWORK_ERROR, 5xx...: lỗi tạm thời, vẫn cho thử lại
         setBookingError(err.message || "Đặt sân thất bại. Vui lòng thử lại.");
       }
     } finally {
-      setBookingLoading(false);
+      if (mountedRef.current) setBookingLoading(false);
     }
   };
 
@@ -132,56 +148,16 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
       </div></main>
     );
   }
+  const slotTaken = bookingError === "SLOT_ALREADY_BOOKED";
 
-  // ── Render: đã giữ chỗ thành công ──
-  if (booking) {
-    return (
-      <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
-        <BookingSteps at={1} />
-        <div className="success">
-          <div className="success__icon" aria-hidden="true">
-            <svg viewBox="0 0 52 52"><circle className="sc-ring" cx="26" cy="26" r="24" /><path className="sc-check" d="M15.5 27l7 7 14-15" /></svg>
-          </div>
-          <h2>Giữ chỗ thành công!</h2>
-          <p className="muted">Vui lòng thanh toán cọc trước khi hết giờ</p>
-
-          <div className="card" style={{ margin: "24px 0 16px", textAlign: "left" }}>
-            <dl className="kv">
-              <dt>Mã đặt sân</dt><dd className="mono">#{booking.booking_id}</dd>
-              <dt>Sân</dt><dd>{booking.court_name ?? priceData?.court_name}</dd>
-              <dt>Ngày</dt><dd>{isoToDisplay(booking.play_date)}</dd>
-              <dt>Tiền cọc</dt><dd className="num">{formatVnd(booking.deposit_amount_required)}</dd>
-            </dl>
-          </div>
-
-          <div className={"timer" + (countdown <= 60 ? " urgent" : "")}>
-            <i />Hết hạn sau {formatCountdown(countdown)}
-          </div>
-
-          {countdown === 0 && (
-            <div className="notice notice--danger" role="alert" style={{ marginTop: 16 }}>
-              <Icon name="alert" size={16} />Đã hết thời gian giữ chỗ. Vui lòng đặt lại.
-            </div>
-          )}
-
-          <div className="row" style={{ justifyContent: "center", marginTop: 20 }}>
-            <button
-              className="btn btn--primary"
-              type="button"
-              disabled={countdown === 0}
-              onClick={() => navigate(`/bookings/${booking.booking_id}/deposit`, { state: { booking, priceData } })}
-            >
-              Thanh toán cọc ngay
-            </button>
-            <button className="btn" type="button" onClick={() => navigate("/courts")}>
-              Về trang tìm sân
-            </button>
-          </div>
-        </div>
-      </div></main>
-    );
-  }
-
+  // 409: về trang sân, đúng sân và ngày đã chọn, để lưới khung giờ tải lại
+  const backToSlots = () => {
+    if (facilityId) {
+      navigate(`/courts/${facilityId}`, { replace: true, state: { courtId, playDate } });
+    } else {
+      navigate(-1); // state cũ không có facilityId
+    }
+  };
   // ── Render: màn xác nhận ──
   const { pricing_summary: summary, deposit_policy: policy, user_wallet_status: walletStatus } = priceData;
 
@@ -249,24 +225,30 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
           </span>
         </div>
 
-        {/* Lỗi */}
-        {bookingError && bookingError !== "SLOT_ALREADY_BOOKED" && (
+        {/* Lỗi tạm thời: vẫn giữ nút để thử lại */}
+        {bookingError && !slotTaken && (
           <div className="notice notice--danger" role="alert" style={{ marginTop: 12 }}>
             <Icon name="alert" size={16} />{bookingError}
           </div>
         )}
-        {bookingError === "SLOT_ALREADY_BOOKED" && (
+
+        {/* 409: ẩn nút, gợi ý chọn lại */}
+        {slotTaken && (
           <div className="notice notice--danger" role="alert" style={{ marginTop: 12 }}>
             <Icon name="alert" size={16} />
-            <span>Có khung giờ vừa bị người khác đặt mất. Vui lòng chọn lại.</span>
-            <button className="btn btn--sm" type="button" onClick={() => navigate(-1)}>
+            <span>
+              Có khung giờ vừa bị người khác đặt mất. Vui lòng chọn lại.
+              {" "}Nếu bạn vừa bấm đặt lúc mạng chập chờn, đơn có thể đã được tạo: xem{" "}
+              <Link to="/bookings" className="link">Lịch đặt của tôi</Link>.
+            </span>
+            <button className="btn btn--sm" type="button" onClick={backToSlots}>
               Quay lại chọn khung giờ
             </button>
           </div>
         )}
 
-        {/* Nút đặt */}
-        {!bookingError && (
+        {/* Nút đặt: chỉ ẩn khi 409 */}
+        {!slotTaken && (
           <button
             className="btn btn--primary btn--block btn--lg"
             style={{ marginTop: 16 }}
@@ -277,6 +259,65 @@ function ConfirmFlow({ courtId, playDate, timeSlotIds, services }) {
             {bookingLoading ? "Đang đặt..." : "Xác nhận đặt sân & cọc"}
           </button>
         )}
+      </div>
+    </div></main>
+  );
+}
+// ─────────────────────────────────────────────────────────────────
+//  Màn giữ chỗ thành công
+// ─────────────────────────────────────────────────────────────────
+function BookedView({ booking, priceData }) {
+  const navigate = useNavigate();
+  // Khởi tạo đúng ngay từ đầu, tránh nháy "Đã hết thời gian" khi countdown = 0
+  const [countdown, setCountdown] = useState(() => secondsUntil(booking.hold_expires_at));
+
+  useEffect(() => {
+    const timer = setInterval(() => setCountdown(secondsUntil(booking.hold_expires_at)), 1000);
+    return () => clearInterval(timer);
+  }, [booking.hold_expires_at]);
+
+  return (
+    <main className="page"><div className="wrap" style={{ maxWidth: 560 }}>
+      <BookingSteps at={1} />
+      <div className="success">
+        <div className="success__icon" aria-hidden="true">
+          <svg viewBox="0 0 52 52"><circle className="sc-ring" cx="26" cy="26" r="24" /><path className="sc-check" d="M15.5 27l7 7 14-15" /></svg>
+        </div>
+        <h2>Giữ chỗ thành công!</h2>
+        <p className="muted">Vui lòng thanh toán cọc trước khi hết giờ</p>
+
+        <div className="card" style={{ margin: "24px 0 16px", textAlign: "left" }}>
+          <dl className="kv">
+            <dt>Mã đặt sân</dt><dd className="mono">#{booking.booking_id}</dd>
+            <dt>Sân</dt><dd>{booking.court_name ?? priceData?.court_name}</dd>
+            <dt>Ngày</dt><dd>{isoToDisplay(booking.play_date)}</dd>
+            <dt>Tiền cọc</dt><dd className="num">{formatVnd(booking.deposit_amount_required)}</dd>
+          </dl>
+        </div>
+
+        <div className={"timer" + (countdown <= 60 ? " urgent" : "")}>
+          <i />Hết hạn sau {formatCountdown(countdown)}
+        </div>
+
+        {countdown === 0 && (
+          <div className="notice notice--danger" role="alert" style={{ marginTop: 16 }}>
+            <Icon name="alert" size={16} />Đã hết thời gian giữ chỗ. Vui lòng đặt lại.
+          </div>
+        )}
+
+        <div className="row" style={{ justifyContent: "center", marginTop: 20 }}>
+          <button
+            className="btn btn--primary"
+            type="button"
+            disabled={countdown === 0}
+            onClick={() => navigate(`/bookings/${booking.booking_id}/deposit`, { state: { booking, priceData } })}
+          >
+            Thanh toán cọc ngay
+          </button>
+          <button className="btn" type="button" onClick={() => navigate("/courts")}>
+            Về trang tìm sân
+          </button>
+        </div>
       </div>
     </div></main>
   );
