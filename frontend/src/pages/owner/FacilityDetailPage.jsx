@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { createCourt, getFacility } from "../../services/facilityService";
+import { getCourt } from "../../services/courtService";
 import { formatTime } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
 import Select from "../../components/ui/Select";
 import Modal from "../../components/ui/Modal";
+import PhotoUploader from "../../components/PhotoUploader";
 import api from "../../services/api";
 
 const SPORTS = [
@@ -53,6 +55,7 @@ export default function FacilityDetailPage() {
   const [tab, setTab]           = useState("info");
   const [facility, setFacility] = useState(null);
   const [courts,   setCourts]   = useState([]);
+  const [photos,   setPhotos]   = useState([]);
   const [loadStatus, setLoadStatus] = useState("loading");
   const [loadError,  setLoadError]  = useState("");
 
@@ -61,6 +64,7 @@ export default function FacilityDetailPage() {
 
   /* ── Sửa sân con ── */
   const [editCourt,     setEditCourt]     = useState(null); // court object đang sửa
+  const [editPhotos,    setEditPhotos]    = useState([]);
   const [editForm,      setEditForm]      = useState({});
   const [editErrors,    setEditErrors]    = useState({});
   const [editApiErr,    setEditApiErr]    = useState("");
@@ -94,6 +98,7 @@ export default function FacilityDetailPage() {
         });
         const raw = f.courts ?? [];
         setCourts(updatedCourt ? raw.map((c) => c.id === updatedCourt.id ? updatedCourt : c) : raw);
+        setPhotos(f.photos ?? []);
         setLoadStatus("ready");
       })
       .catch((err) => {
@@ -145,8 +150,11 @@ export default function FacilityDetailPage() {
     }
   };
 
-  const openEditCourt = (c) => {
+  const openEditCourt = async (c) => {
     setEditCourt(c);
+    setEditPhotos([]);           // reset tránh ảnh cũ chớp lên
+    setEditErrors({});
+    setEditApiErr("");
     setEditForm({
       name:        c.name,
       sport_id:    String(c.sport_id),
@@ -155,8 +163,13 @@ export default function FacilityDetailPage() {
       open_time:   (c.open_time  ?? "").slice(0,5),
       close_time:  (c.close_time ?? "").slice(0,5),
     });
-    setEditErrors({});
-    setEditApiErr("");
+    // Fetch ảnh riêng vì danh sách sân nhúng trong facility không kèm photos
+    try {
+      const res = await getCourt(c.id);
+      setEditPhotos(res.data.photos ?? []);
+    } catch {
+      // Nếu lỗi thì uploader vẫn hoạt động nhưng hiển thị rỗng
+    }
   };
 
   const handleSaveCourt = async () => {
@@ -274,6 +287,16 @@ export default function FacilityDetailPage() {
                 </Select>
               </div>
             </div>
+
+            <hr className="divider" />
+
+            <PhotoUploader
+              kind="facility"
+              id={facility.id}
+              photos={photos}
+              onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
+              onRemoved={(photoId) => setPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+            />
           </section>
         </div>
       )}
@@ -532,6 +555,16 @@ export default function FacilityDetailPage() {
               {editErrors.close_time && <span className="field__err">{editErrors.close_time}</span>}
             </div>
           </div>
+
+          <hr className="divider" style={{ margin: "20px 0" }} />
+
+          <PhotoUploader
+            kind="court"
+            id={editCourt.id}
+            photos={editPhotos}
+            onAdded={(photo) => setEditPhotos((prev) => [...prev, photo])}
+            onRemoved={(photoId) => setEditPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+          />
         </Modal>
       )}
 

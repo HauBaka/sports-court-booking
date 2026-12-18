@@ -33,8 +33,13 @@ export function UserProvider({ children }) {
 
   const clearUser = () => setUser(null);
 
+  // Gộp dữ liệu mới vào user hiện tại (ví dụ avatar_url sau khi tải ảnh) mà không gọi lại getMe,
+  // để các layout và trang hồ sơ cập nhật ngay.
+  const patchUser = (partial) =>
+    setUser((u) => (u ? { ...u, ...partial } : u));
+
   return (
-    <UserContext.Provider value={{ user, loading, fetchUser, clearUser }}>
+    <UserContext.Provider value={{ user, loading, fetchUser, clearUser, patchUser }}>
       {children}
     </UserContext.Provider>
   );

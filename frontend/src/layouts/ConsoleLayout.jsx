@@ -82,7 +82,9 @@ function UserMenu() {
         aria-expanded={open}
         aria-label="Tài khoản"
       >
-        <span className="avatar">{initials(user.name)}</span>
+        {user.avatar_url
+          ? <img className="avatar" src={user.avatar_url} alt="" />
+          : <span className="avatar">{initials(user.name)}</span>}
       </button>
 
       {open && (

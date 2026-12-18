@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom
 import { Icon, Select } from "../../components/ui";
 import { getCourt, updateCourt } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
+import PhotoUploader from "../../components/PhotoUploader";
 import { formatTime } from "../../utils/format";
 
 const SPORTS = [
@@ -47,6 +48,7 @@ export default function CourtEditPage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState([]);
 
   // ── Load ──
   useEffect(() => {
@@ -67,6 +69,7 @@ export default function CourtEditPage() {
         }
         setCourt(c);
         setFacility(f);
+        setPhotos(c.photos ?? []);
         setForm({
           name: c.name,
           court_type: c.court_type ?? "",
@@ -318,6 +321,17 @@ export default function CourtEditPage() {
             />
           </div>
         </div>
+      </section>
+
+      {/* ── Ảnh sân con ── */}
+      <section className="card" style={{ marginTop: 16 }}>
+        <PhotoUploader
+          kind="court"
+          id={Number(courtId)}
+          photos={photos}
+          onAdded={(photo) => setPhotos((prev) => [...prev, photo])}
+          onRemoved={(photoId) => setPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+        />
       </section>
     </form>
   );

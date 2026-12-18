@@ -4,6 +4,7 @@ import { createFacility } from "../../services/facilityService";
 import { EMPTY_FORM, toFacilityPayload, validateFacility } from "../../utils/facilityForm";
 import Icon from "../../components/ui/Icon";
 import Select from "../../components/ui/Select";
+import PhotoUploader from "../../components/PhotoUploader";
 
 const HOURS = Array.from({ length: 24 }, (_, h) =>
   `${String(h).padStart(2, "0")}:00`
@@ -18,6 +19,8 @@ export default function FacilityCreatePage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [createdId, setCreatedId] = useState(null);
+  const [createdPhotos, setCreatedPhotos] = useState([]);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -47,9 +50,8 @@ export default function FacilityCreatePage() {
     try {
       const payload = { ...toFacilityPayload(form) };
       const res = await createFacility(payload);
-      navigate("/owner/facilities", {
-        state: { created: { id: res.data.id, name: res.data.name } },
-      });
+      setCreatedId(res.data.id);
+      // Không navigate ngay: để chủ sân upload ảnh trước trong cột phải
     } catch (err) {
       showApiError(err);
     } finally {
@@ -64,11 +66,20 @@ export default function FacilityCreatePage() {
       {/* Page head */}
       <div className="page-head">
         <h1>Thêm cơ sở</h1>
-        <button className="btn btn--primary" type="submit" disabled={submitting}>
-          {submitting ? "Đang tạo…" : "Tạo cơ sở"}
-        </button>
+        {!createdId ? (
+          <button className="btn btn--primary" type="submit" disabled={submitting}>
+            {submitting ? "Đang tạo…" : "Tạo cơ sở"}
+          </button>
+        ) : (
+          <button
+            className="btn btn--primary"
+            type="button"
+            onClick={() => navigate("/owner/facilities", { state: { created: { id: createdId } } })}
+          >
+            Xong
+          </button>
+        )}
       </div>
-
       {/* Tabs */}
       <div className="seg seg--scroll fedit__tabs" role="tablist" aria-label="Mục">
         {[
@@ -171,7 +182,7 @@ export default function FacilityCreatePage() {
             </div>
           </section>
 
-          {/* Cột phải: giờ + tiện ích + ảnh */}
+          {/* Cột phải: giờ + ảnh */}
           <section className="card fedit__aside">
 
             <hr className="divider" />
@@ -202,6 +213,25 @@ export default function FacilityCreatePage() {
                 </div>
               </div>
             </div>
+
+            <hr className="divider" />
+
+            {createdId ? (
+              <PhotoUploader
+                kind="facility"
+                id={createdId}
+                photos={createdPhotos}
+                onAdded={(photo) => setCreatedPhotos((prev) => [...prev, photo])}
+                onRemoved={(photoId) => setCreatedPhotos((prev) => prev.filter((p) => p.id !== photoId))}
+              />
+            ) : (
+              <div>
+                <h3>Ảnh cơ sở</h3>
+                <p className="muted small" style={{ marginTop: 6 }}>
+                  Lưu cơ sở trước để thêm ảnh.
+                </p>
+              </div>
+            )}
 
           </section>
         </div>
