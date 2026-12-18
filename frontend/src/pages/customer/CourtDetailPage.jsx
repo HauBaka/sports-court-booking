@@ -149,10 +149,16 @@ export default function CourtDetailPage() {
   );
 
   // ── Gọi calculate-price khi slot / dịch vụ thay đổi ──
+  // API này yêu cầu đăng nhập; khi chưa có token thì không gọi để tránh 401 redirect.
   useEffect(() => {
     if (selectedSlotsSorted.length === 0 || !selectedCourt) {
       setPriceData(null);
       setPriceStatus("idle");
+      return;
+    }
+    if (!localStorage.getItem("access_token")) {
+      setPriceData(null);
+      setPriceStatus("guest");
       return;
     }
     let cancelled = false;
@@ -200,16 +206,24 @@ export default function CourtDetailPage() {
   };
 
   // ── Tiếp tục → navigate sang trang xác nhận ──
+  // Chưa đăng nhập: chuyển /login kèm payload trong router state —
+  // LoginPage sẽ forward payload sang /booking/confirm sau khi đăng nhập.
+  // Không dùng sessionStorage: tránh khôi phục nhầm cho phiên đăng nhập khác.
   const handleProceed = () => {
-    navigate("/booking/confirm", {
-      state: {
-        facilityId:  id,
-        courtId:     selectedCourt,
-        playDate:    selectedDate,
-        timeSlotIds: selectedSlotsSorted,
-        services:    servicesPayload,
-      },
-    });
+    const payload = {
+      facilityId:  id,
+      courtId:     selectedCourt,
+      playDate:    selectedDate,
+      timeSlotIds: selectedSlotsSorted,
+      services:    servicesPayload,
+    };
+    if (!localStorage.getItem("access_token")) {
+      navigate("/login", {
+        state: { from: "/booking/confirm", fromState: payload },
+      });
+      return;
+    }
+    navigate("/booking/confirm", { state: payload });
   };
 
   // ── Render guards ──
@@ -363,18 +377,31 @@ export default function CourtDetailPage() {
               <div className="fbar is-on" role="region" aria-label="Tóm tắt đặt sân">
                 <div className="fbar__text">
                   {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
+                  {priceStatus === "error" && (
+                    <span className="small ink2">
+                      Không tính được giá. Chọn lại khung giờ để thử lại.
+                    </span>
+                  )}
                   {priceStatus === "ready" && priceData && (
                     <>
                       <span className="small ink2 mono">{startTimeFmt} – {endTimeFmt}</span>
                       <b className="mono">{formatVnd(priceData.pricing_summary.grand_total_amount)}</b>
                     </>
                   )}
+                  {priceStatus === "guest" && (
+                    <span className="small ink2">
+                      <button type="button" className="link" onClick={handleProceed}>
+                        Đăng nhập
+                      </button>{" "}
+                      để xem tổng tiền
+                    </span>
+                  )}
                 </div>
                 <button
                   className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
-                  disabled={priceStatus !== "ready"}
+                  disabled={priceStatus !== "ready" && priceStatus !== "guest"}
                 >
                   Tiếp tục <Icon name="arrowR" size={16} />
                 </button>
