@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { Icon, Select } from "../../components/ui";
 import { getCourt, getCourtSlots, updateCourt, updateSlotPrices } from "../../services/courtService";
@@ -74,12 +74,19 @@ function mapPriceErrors(err, sent) {
 }
 
 // ── Bảng giá theo khung giờ (SCB-346) ──
-function SlotPriceSection({ courtId }) {
+// onDirtyChange(true/false): báo cho trang cha khi bảng còn giá nhập mà chưa lưu.
+function SlotPriceSection({ courtId, onDirtyChange }) {
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("loading");
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState(null); // { kind: "ok" | "danger" | "warn", text }
   const [saving, setSaving] = useState(false);
+
+  const dirty = rows.some((r) => String(r.input).trim() !== String(r.current));
+  // Layout effect để trang cha biết ngay trong lần render này, tránh bấm "Lưu sân" kịp trước khi cờ cập nhật.
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   useEffect(() => {
     let cancelled = false;
@@ -214,11 +221,9 @@ function SlotPriceSection({ courtId }) {
                       <td>
                         <input
                           className="input mono"
-                          type="number"
+                          // text thay vì number: cuộn chuột trên ô number sẽ đổi giá ngoài ý muốn
+                          type="text"
                           inputMode="numeric"
-                          min="0"
-                          max={MAX_BASE_PRICE}
-                          step="1000"
                           aria-label={`Giá mới ${range}`}
                           aria-invalid={!!err}
                           aria-describedby={err ? errId : undefined}
@@ -253,6 +258,7 @@ export default function CourtEditPage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pricesDirty, setPricesDirty] = useState(false);
 
   // ── Load ──
   useEffect(() => {
@@ -329,6 +335,14 @@ export default function CourtEditPage() {
     setApiError("");
     if (Object.keys(errs).length) return;
 
+    // Lưu sân xong sẽ chuyển trang, giá đang nhập ở bảng giá sẽ mất.
+    if (
+      pricesDirty &&
+      !window.confirm("Bảng giá theo khung giờ còn thay đổi chưa lưu. Lưu sân và rời trang sẽ bỏ các giá này. Tiếp tục?")
+    ) {
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await updateCourt(courtId, {
@@ -394,6 +408,12 @@ export default function CourtEditPage() {
   }
 
   const backTo = `/owner/facilities/${facility.id}`;
+  // Rời trang bằng link "Hủy" hoặc "← cơ sở" khi bảng giá chưa lưu thì hỏi trước.
+  const confirmLeave = (e) => {
+    if (pricesDirty && !window.confirm("Bảng giá theo khung giờ còn thay đổi chưa lưu. Rời trang sẽ bỏ các giá này. Tiếp tục?")) {
+      e.preventDefault();
+    }
+  };
 
   return (
     <>
@@ -401,11 +421,11 @@ export default function CourtEditPage() {
       {/* ── Header ── */}
       <div className="page-head">
         <div>
-          <Link className="small muted" to={backTo}>← {facility.name}</Link>
+          <Link className="small muted" to={backTo} onClick={confirmLeave}>← {facility.name}</Link>
           <h1>Sửa {court.name}</h1>
         </div>
         <div className="row">
-          <Link className="btn btn--ghost" to={backTo}>Hủy</Link>
+          <Link className="btn btn--ghost" to={backTo} onClick={confirmLeave}>Hủy</Link>
           <button className="btn btn--primary" type="submit" disabled={saving}>
             {saving ? "Đang lưu…" : "Lưu sân"}
           </button>
@@ -529,7 +549,7 @@ export default function CourtEditPage() {
     </form>
 
     {/* Form riêng: lưu giá không chuyển trang như nút "Lưu sân" */}
-    <SlotPriceSection courtId={court.id} />
+    <SlotPriceSection courtId={court.id} onDirtyChange={setPricesDirty} />
     </>
   );
 }
