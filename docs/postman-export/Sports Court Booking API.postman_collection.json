@@ -1083,6 +1083,63 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "1.4 Đăng xuất hệ thống - AUTH-16",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{auth_16_token}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/auth/logout",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "logout"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Đăng nhập Khách A bằng token riêng của ca này, không đụng access_token của các request khác",
+                      "pm.sendRequest({url: pm.environment.get(\"base_url\") + \"/auth/login\", method: \"POST\",",
+                      "  header: {\"Content-Type\": \"application/json\"},",
+                      "  body: {mode: \"raw\", raw: JSON.stringify({email: \"customer.a@scb.vn\", password: pm.environment.get(\"user_password\")})}",
+                      "}, (e, r) => pm.variables.set(\"auth_16_token\", r.json().data.access_token));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const ID = \"AUTH-16\";",
+                      "pm.test(ID + \": đăng xuất 200\", () => pm.response.to.have.status(200));",
+                      "// Dùng lại token vừa đăng xuất: /auth/me phải trả 401 AUTH_TOKEN_INVALID",
+                      "pm.sendRequest({url: pm.environment.get(\"base_url\") + \"/auth/me\", method: \"GET\",",
+                      "  header: {Authorization: \"Bearer \" + pm.variables.get(\"auth_16_token\")}",
+                      "}, (e, r) => {",
+                      "  pm.test(ID + \": token cũ gọi /auth/me trả 401\", () => pm.expect(r.code).to.eql(401));",
+                      "  pm.test(ID + \": mã lỗi AUTH_TOKEN_INVALID\", () => pm.expect(r.json().error.code).to.eql(\"AUTH_TOKEN_INVALID\"));",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "description": "Request theo mã kịch bản trong docs/test-scenarios.md, dùng để thử tay"

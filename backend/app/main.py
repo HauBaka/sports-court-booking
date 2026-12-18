@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.database import check_db_connection
 from app.api.v1.router import api_router
 from app.services.login_attempt_service import purge_expired_login_attempts
+from app.services.token_revocation_service import purge_expired_revoked_tokens
 from app.spa import mount_frontend
 
 logging.basicConfig(
@@ -22,7 +23,7 @@ logger = logging.getLogger("sports-court-booking")
 
 
 async def run_expire_holds_worker():
-    """Dọn đơn giữ chỗ, bài ghép đội và bộ đếm đăng nhập hết hạn mỗi 60 giây."""
+    """Dọn đơn giữ chỗ, bài ghép đội và bộ đếm đăng nhập và token thu hồi hết hạn mỗi 60 giây."""
     from app.core.database import SessionLocal
 
     logger.info("Khởi động tiến trình nền dọn dẹp giữ chỗ hết hạn (chu kỳ 60s)...")
@@ -58,6 +59,12 @@ async def run_expire_holds_worker():
                 purge_expired_login_attempts(db)
         except Exception as exc:
             logger.error("Lỗi khi dọn bộ đếm đăng nhập hết hạn: %s", exc)
+
+        try:
+            with SessionLocal.begin() as db:
+                purge_expired_revoked_tokens(db)
+        except Exception as exc:
+            logger.error("Lỗi khi dọn token đã thu hồi hết hạn: %s", exc)
 
 
 @asynccontextmanager
