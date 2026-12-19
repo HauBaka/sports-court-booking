@@ -4,7 +4,7 @@ import { Icon, Select } from "../../components/ui";
 import { getCourt, updateCourt } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
 import PhotoUploader from "../../components/PhotoUploader";
-import { formatTime } from "../../utils/format";
+import { formatTime, formatVnd } from "../../utils/format";
 
 const SPORTS = [
   { id: 1, label: "Cầu lông" },
