@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from .helpers import (
     ADMIN, API, CUSTOMER_A, OWNER, auth, book, day_v, deposit, new_customer, new_user, scalar, system_balance,
-    today_vn, wait_for,
+    today_vn,
 )
 
 V = day_v()
@@ -44,7 +44,6 @@ def today_row(data):
     return next(d for d in data["daily_transactions"] if d["date"] == today_vn().isoformat())
 
 
-@wait_for("SCB-292", "SCB-293")
 def test_adm_01_cap_tien_cho_khach(client):
     email, uid = new_user(client, "adm01")
     res = topup(client, uid, 200000)
@@ -60,7 +59,6 @@ def test_adm_01_cap_tien_cho_khach(client):
     assert rows[0]["related_booking_id"] is None
 
 
-@wait_for("SCB-292")
 def test_adm_02_cap_cho_chu_san_muc_toi_da(client):
     email, uid = new_user(client, "adm02", role="owner")
     res = topup(client, uid, 50000000)
@@ -69,7 +67,6 @@ def test_adm_02_cap_cho_chu_san_muc_toi_da(client):
     assert wallet_balance(client, email) == 50000000
 
 
-@wait_for("SCB-292", "SCB-293", "SCB-294")
 def test_adm_03_cap_cho_admin_hoac_he_thong(client):
     topups_before = transactions(client, type="TOPUP").json()["meta"]["total"]
     held_before = dashboard(client)["held_deposit_amount"]
@@ -83,7 +80,6 @@ def test_adm_03_cap_cho_admin_hoac_he_thong(client):
     assert transactions(client, user_id=admin_id()).json()["data"] == []
 
 
-@wait_for("SCB-292", "SCB-293")
 def test_adm_04_cap_vuot_muc_toi_da(client):
     email, uid = new_user(client, "adm04")
     res = topup(client, uid, 50000001)
@@ -93,7 +89,6 @@ def test_adm_04_cap_vuot_muc_toi_da(client):
     assert transactions(client, user_id=uid).json()["data"] == []
 
 
-@wait_for("SCB-293")
 def test_adm_05_admin_xem_giao_dich(client):
     email = new_customer(client, 100000, "adm05")
     uid, headers = user_id(email), auth(client, email)
@@ -131,7 +126,6 @@ def test_adm_05_admin_xem_giao_dich(client):
     assert first["meta"]["total_pages"] == second["meta"]["total_pages"] == 2
 
 
-@wait_for("SCB-293", "SCB-294")
 def test_adm_06_vai_tro_khac_bi_tu_choi(client):
     for email in (CUSTOMER_A, OWNER):
         headers = auth(client, email)
@@ -144,7 +138,6 @@ def test_adm_06_vai_tro_khac_bi_tu_choi(client):
     assert error_code(res) == "AUTH_UNAUTHORIZED"
 
 
-@wait_for("SCB-294")
 def test_adm_07_dashboard(client):
     first = dashboard(client)
     dates = [d["date"] for d in first["daily_transactions"]]

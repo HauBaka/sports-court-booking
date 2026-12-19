@@ -1,6 +1,6 @@
 """Kịch bản đánh giá sân (docs/test-scenarios.md mục 8, nhóm REV). Chạy trên CSDL vừa nạp seed S2, S3, S4.
 Ca cần đơn COMPLETED tự đặt, cọc rồi giả lập giờ để chủ sân kết toán (4.3). Chạy lại phải nạp lại seed."""
-from .helpers import API, OWNER, OWNER2, auth, book, day_v, deposit, new_customer, wait_for
+from .helpers import API, OWNER, OWNER2, auth, book, day_v, deposit, new_customer
 from .test_scenarios_cancel_settle import complete, error_code, set_now
 
 V = day_v()
@@ -33,7 +33,6 @@ def facility(client, facility_id):
     return client.get(f"{API}/facilities/{facility_id}").json()["data"]
 
 
-@wait_for("SCB-288", "SCB-289")
 def test_rev_01_danh_gia_don_hoan_tat(client):
     headers = auth(client, CUSTOMER_C)
     res = review(client, headers, 6, rating=5, comment="Sân sạch, ánh sáng tốt.")
@@ -50,7 +49,6 @@ def test_rev_01_danh_gia_don_hoan_tat(client):
     assert mine["reviewer_name"] == "Vũ Khách C"
 
 
-@wait_for("SCB-288", "SCB-289")
 def test_rev_02_don_chua_hoan_tat(client):
     for email, booking_id in ((CUSTOMER_C, 3), (CUSTOMER_D, 5)):
         headers = auth(client, email)
@@ -60,7 +58,6 @@ def test_rev_02_don_chua_hoan_tat(client):
         assert booking_review(client, headers, booking_id) is None
 
 
-@wait_for("SCB-288", "SCB-289")
 def test_rev_03_danh_gia_lan_2(client, monkeypatch):
     headers = auth(client, new_customer(client, 100000, "rev03"))
     [booking_id] = completed(client, monkeypatch, headers, OWNER, [(2, 6)])
@@ -71,7 +68,6 @@ def test_rev_03_danh_gia_lan_2(client, monkeypatch):
     assert booking_review(client, headers, booking_id)["rating"] == 4
 
 
-@wait_for("SCB-288", "SCB-289")
 def test_rev_04_rating_sai(client, monkeypatch):
     headers = auth(client, new_customer(client, 100000, "rev04"))
     [booking_id] = completed(client, monkeypatch, headers, OWNER, [(2, 7)])
@@ -85,7 +81,6 @@ def test_rev_04_rating_sai(client, monkeypatch):
     assert booking_review(client, headers, booking_id) is None
 
 
-@wait_for("SCB-288", "SCB-289")
 def test_rev_05_diem_trung_binh_co_so(client, monkeypatch):
     before = facility(client, 2)
     assert before["avg_rating"] is None
@@ -119,7 +114,6 @@ def test_rev_05_diem_trung_binh_co_so(client, monkeypatch):
     assert [r["id"] for r in res["data"]] == [ids[d], ids[c], ids[b], ids[a]]
 
 
-@wait_for("SCB-288", "SCB-289")
 def test_rev_06_khong_phai_chu_don(client, monkeypatch):
     headers = auth(client, new_customer(client, 100000, "rev06"))
     [booking_id] = completed(client, monkeypatch, headers, OWNER, [(2, 8)])
