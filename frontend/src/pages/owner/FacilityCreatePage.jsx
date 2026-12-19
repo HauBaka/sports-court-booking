@@ -203,6 +203,7 @@ export default function FacilityCreatePage() {
                   <label htmlFor="fc-open">Giờ mở cửa</label>
                   <Select id="fc-open" className="select mono"
                     value={form.open_time} onChange={set("open_time")}
+                    disabled={!!created}
                     aria-invalid={!!errors.open_time}>
                     <option value="">-- Chọn giờ --</option>
                     {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
@@ -213,6 +214,7 @@ export default function FacilityCreatePage() {
                   <label htmlFor="fc-close">Giờ đóng cửa</label>
                   <Select id="fc-close" className="select mono"
                     value={form.close_time} onChange={set("close_time")}
+                    disabled={!!created}
                     aria-invalid={!!errors.close_time}>
                     <option value="">-- Chọn giờ --</option>
                     {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
