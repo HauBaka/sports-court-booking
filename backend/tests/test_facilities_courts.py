@@ -1,5 +1,6 @@
 # Model khai báo bằng Column() kiểu cũ nên Pylance báo sai kiểu khi so sánh/gán thuộc tính; runtime vẫn đúng.
 # pyright: reportGeneralTypeIssues=false, reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
+import math
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Generator
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_db
+from app.api.v1.endpoints.facilities import haversine_km
 from app.core.database import Base
 from app.core.security import create_access_token, hash_password
 from app.main import app
@@ -433,6 +435,182 @@ class TestSubtask1Facilities:
         res = client.post("/api/v1/facilities", json=body, headers=headers)
         assert res.status_code == 422
         assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+# ==============================================================================
+# 2.1 LỌC THEO KHOẢNG CÁCH (lat, lng, radius_km)
+# ==============================================================================
+# Gốc tìm kiếm đặt ở Đà Nẵng, cách xa mọi cơ sở của setup_db nên chỉ các cơ sở tạm bên dưới nằm trong bán kính nhỏ.
+GEO_LAT, GEO_LNG = 16.0, 108.0
+KM_PER_DEG_LNG = 111.0 * math.cos(math.radians(GEO_LAT))
+GEO_IDS = {"near_a": 101, "near_b": 102, "east": 103, "corner": 104, "far": 105, "no_coords": 106, "inactive": 107}
+
+
+@pytest.fixture
+def geo_facilities(setup_db):
+    def make(fid, lat, lng, is_active=True):
+        return Facility(
+            id=fid, owner_id=3, name=f"Geo {fid}", address=f"{fid} Đường Thử", city="Đà Nẵng",
+            latitude=lat, longitude=lng, open_time=time(6, 0), close_time=time(22, 0), is_active=is_active,
+        )
+
+    db = TestingSessionLocal()
+    db.add_all([
+        make(GEO_IDS["near_a"], GEO_LAT + 0.01, GEO_LNG),            # ~1,1 km phía bắc
+        make(GEO_IDS["near_b"], GEO_LAT + 0.03, GEO_LNG),            # ~3,3 km phía bắc
+        # ~4,9 km phía đông: nếu khung chữ nhật chia kinh độ cho 111 thay vì 111*cos(lat) thì bị cắt nhầm
+        make(GEO_IDS["east"], GEO_LAT, GEO_LNG + 4.9 / KM_PER_DEG_LNG),
+        # Góc khung chữ nhật bán kính 5 km: nằm trong khung nhưng cách ~6,4 km nên phải bị Haversine loại
+        make(GEO_IDS["corner"], GEO_LAT + 0.9 * 5 / 111.0, GEO_LNG + 0.9 * 5 / KM_PER_DEG_LNG),
+        make(GEO_IDS["far"], GEO_LAT + 0.10, GEO_LNG),               # ~11,1 km
+        make(GEO_IDS["no_coords"], None, None),                      # chưa có tọa độ
+        make(GEO_IDS["inactive"], GEO_LAT + 0.005, GEO_LNG, is_active=False),  # gần nhất nhưng đã ngưng hoạt động
+    ])
+    db.commit()
+    db.close()
+    yield
+    db = TestingSessionLocal()
+    db.query(Facility).filter(Facility.id.in_(GEO_IDS.values())).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+
+def nearby(client, **params):
+    params = {"lat": GEO_LAT, "lng": GEO_LNG, **params}
+    return client.get("/api/v1/facilities", params=params)
+
+
+class TestFacilityNearby:
+    def test_haversine_known_distance(self):
+        """Hà Nội (21.0285, 105.8542) đến TP.HCM (10.8231, 106.6297) khoảng 1.138 km."""
+        assert haversine_km(21.0285, 105.8542, 10.8231, 106.6297) == pytest.approx(1138, abs=5)
+        assert haversine_km(10.0, 106.0, 10.0, 106.0) == 0
+
+    def test_distance_sorted_ascending_and_outside_radius_removed(self, client, geo_facilities):
+        res = nearby(client, radius_km=5)
+        assert res.status_code == 200
+        data = res.json()["data"]
+        assert [f["id"] for f in data] == [GEO_IDS["near_a"], GEO_IDS["near_b"], GEO_IDS["east"]]
+        distances = [f["distance_km"] for f in data]
+        assert distances == sorted(distances)
+        assert distances[0] == pytest.approx(1.11, abs=0.01)
+        assert distances[1] == pytest.approx(3.34, abs=0.01)
+        assert distances[2] == pytest.approx(4.91, abs=0.02)
+        assert res.json()["meta"]["total"] == 3
+
+    def test_corner_of_bounding_box_removed_by_haversine(self, client, geo_facilities):
+        """Cơ sở ở góc khung chữ nhật (trong khung nhưng ngoài hình tròn) không được trả về."""
+        corner_distance = haversine_km(GEO_LAT, GEO_LNG, GEO_LAT + 0.9 * 5 / 111.0, GEO_LNG + 0.9 * 5 / KM_PER_DEG_LNG)
+        assert corner_distance > 5
+        ids = [f["id"] for f in nearby(client, radius_km=5).json()["data"]]
+        assert GEO_IDS["corner"] not in ids
+        # Bán kính đủ lớn thì góc đó vào danh sách
+        ids = [f["id"] for f in nearby(client, radius_km=7).json()["data"]]
+        assert GEO_IDS["corner"] in ids
+
+    def test_radius_boundary_is_inclusive(self, client, geo_facilities):
+        """Cơ sở cách đúng radius_km vẫn được trả về, chỉ cần bán kính nhỏ hơn một chút là bị loại."""
+        exact = haversine_km(GEO_LAT, GEO_LNG, GEO_LAT + 0.03, GEO_LNG)
+        ids = [f["id"] for f in nearby(client, radius_km=exact).json()["data"]]
+        assert GEO_IDS["near_b"] in ids
+        ids = [f["id"] for f in nearby(client, radius_km=exact - 1e-6).json()["data"]]
+        assert GEO_IDS["near_b"] not in ids
+        assert GEO_IDS["near_a"] in ids
+
+    def test_facility_without_coordinates_is_excluded(self, client, geo_facilities):
+        """Cơ sở thiếu tọa độ không xuất hiện khi lọc theo vị trí, dù bán kính phủ cả nước."""
+        res = nearby(client, radius_km=5000)
+        assert res.status_code == 200
+        ids = [f["id"] for f in res.json()["data"]]
+        assert GEO_IDS["no_coords"] not in ids
+        assert 3 not in ids  # Cơ sở Hà Nội của seed cũng chưa có tọa độ
+        assert 1 in ids  # Cơ sở TP.HCM có tọa độ nên vẫn nằm trong bán kính 5.000 km
+        # Không lọc theo vị trí thì cơ sở thiếu tọa độ vẫn hiện như cũ
+        all_ids = [f["id"] for f in client.get("/api/v1/facilities?limit=100").json()["data"]]
+        assert GEO_IDS["no_coords"] in all_ids and 3 in all_ids
+
+    def test_inactive_facility_is_excluded(self, client, geo_facilities):
+        ids = [f["id"] for f in nearby(client, radius_km=5).json()["data"]]
+        assert GEO_IDS["inactive"] not in ids
+
+    def test_far_facility_included_with_larger_radius(self, client, geo_facilities):
+        data = nearby(client, radius_km=12).json()["data"]
+        assert data[-1]["id"] == GEO_IDS["far"]
+        assert data[-1]["distance_km"] == pytest.approx(11.12, abs=0.02)
+
+    def test_pagination_after_distance_sort(self, client, geo_facilities):
+        res = nearby(client, radius_km=5, limit=2, page=2)
+        body = res.json()
+        assert [f["id"] for f in body["data"]] == [GEO_IDS["east"]]
+        assert body["meta"] == {"page": 2, "limit": 2, "total": 3, "total_pages": 2}
+
+    def test_combined_with_city_filter(self, client, geo_facilities):
+        ids = [f["id"] for f in nearby(client, radius_km=5, city="Đà Nẵng").json()["data"]]
+        assert ids == [GEO_IDS["near_a"], GEO_IDS["near_b"], GEO_IDS["east"]]
+        assert nearby(client, radius_km=5, city="Hà Nội").json()["data"] == []
+
+    def test_no_facility_in_radius_returns_empty_list(self, client, geo_facilities):
+        res = client.get("/api/v1/facilities", params={"lat": 0, "lng": 0, "radius_km": 1})
+        assert res.status_code == 200
+        assert res.json()["data"] == []
+        assert res.json()["meta"]["total"] == 0
+        assert res.json()["meta"]["total_pages"] == 0
+
+    def test_distance_km_is_null_without_location(self, client, geo_facilities):
+        data = client.get("/api/v1/facilities?limit=100").json()["data"]
+        assert data and all(f["distance_km"] is None for f in data)
+
+    @pytest.mark.parametrize(
+        "params, missing",
+        [
+            ({"lat": 16.0}, {"lng", "radius_km"}),
+            ({"lng": 108.0}, {"lat", "radius_km"}),
+            ({"radius_km": 5}, {"lat", "lng"}),
+            ({"lat": 16.0, "lng": 108.0}, {"radius_km"}),
+            ({"lat": 16.0, "radius_km": 5}, {"lng"}),
+        ],
+    )
+    def test_partial_location_params_rejected(self, client, setup_db, params, missing):
+        res = client.get("/api/v1/facilities", params=params)
+        assert res.status_code == 422
+        error = res.json()["error"]
+        assert error["code"] == "VALIDATION_ERROR"
+        assert {d["field"] for d in error["details"]} == missing
+
+    @pytest.mark.parametrize(
+        "params, field",
+        [
+            ({"lat": 91, "lng": 108, "radius_km": 5}, "lat"),
+            ({"lat": -91, "lng": 108, "radius_km": 5}, "lat"),
+            ({"lat": 16, "lng": 181, "radius_km": 5}, "lng"),
+            ({"lat": 16, "lng": 108, "radius_km": 0}, "radius_km"),
+            ({"lat": 16, "lng": 108, "radius_km": -3}, "radius_km"),
+            ({"lat": "abc", "lng": 108, "radius_km": 5}, "lat"),
+        ],
+    )
+    def test_invalid_location_values_rejected(self, client, setup_db, params, field):
+        res = client.get("/api/v1/facilities", params=params)
+        assert res.status_code == 422
+        error = res.json()["error"]
+        assert error["code"] == "VALIDATION_ERROR"
+        assert field in {d["field"] for d in error["details"]}
+
+    def test_nearby_uses_constant_number_of_queries(self, client, geo_facilities):
+        from sqlalchemy import event
+
+        statements = []
+
+        def count(conn, cursor, statement, *args):
+            statements.append(statement)
+
+        event.listen(test_engine, "before_cursor_execute", count)
+        try:
+            res = nearby(client, radius_km=12, limit=50)
+        finally:
+            event.remove(test_engine, "before_cursor_execute", count)
+        assert res.status_code == 200
+        assert len(res.json()["data"]) == 5  # near_a, near_b, east, corner, far
+        assert len(statements) <= 5
 
 
 # ==============================================================================

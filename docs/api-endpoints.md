@@ -257,7 +257,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Endpoint:** `GET /api/v1/facilities`
 * **Mô tả:** Tìm kiếm và lọc cơ sở thể thao theo môn thi đấu (`sport_id`), thành phố (`city`), từ khóa tìm kiếm (`search`). Trả về tọa độ địa lý (`latitude`, `longitude`) phục vụ bản đồ tương tác Leaflet / OpenStreetMap.
 * **Quyền truy cập:** Public.
-* **Query Params:** `sport_id`, `city`, `search`, `page=1`, `limit=10`.
+* **Query Params:** `sport_id`, `city`, `search`, `lat`, `lng`, `radius_km`, `page=1`, `limit=10`. Ba tham số `lat`, `lng`, `radius_km` dùng để tìm cơ sở lân cận, xem mục 2.16.
+* **Khoảng cách:** Mỗi cơ sở trả thêm `distance_km`. Giá trị là `null` khi request không gửi `lat`, `lng`, `radius_km`.
 * **Điểm đánh giá:** Mỗi cơ sở trả `avg_rating` và `review_count` tính trên toàn bộ đánh giá của cơ sở theo mục 2.14.
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List):**
@@ -282,7 +283,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "max_price": 160000,
       "total_courts": 6,
       "avg_rating": 4.3,
-      "review_count": 3
+      "review_count": 3,
+      "distance_km": null
     }
   ],
   "meta": {
@@ -835,6 +837,72 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   - `401` nếu chưa đăng nhập, `403 AUTH_FORBIDDEN` nếu không sở hữu cơ sở hoặc không có vai trò `owner`.
   - `404 COURT_NOT_FOUND` nếu sân không tồn tại.
   - `422 VALIDATION_ERROR` nếu mảng rỗng, giá sai kiểu hoặc ngoài giới hạn, ID khung giờ bị lặp hoặc không thuộc sân. `error.details[].field` định vị ô lỗi theo chỉ số từ 0, ví dụ `0.base_price` hoặc `1.time_slot_id`.
+
+#### 2.16 Tìm cơ sở lân cận theo khoảng cách
+
+* **Endpoint:** `GET /api/v1/facilities?lat={lat}&lng={lng}&radius_km={radius_km}`. Cùng endpoint với mục 2.1, thêm ba tham số vị trí.
+* **Quyền truy cập:** Public.
+* **Query Params bổ sung:**
+
+  | Tham số | Kiểu | Ràng buộc | Ý nghĩa |
+  | :--- | :--- | :--- | :--- |
+  | `lat` | số thực | từ `-90` đến `90` | Vĩ độ vị trí của khách |
+  | `lng` | số thực | từ `-180` đến `180` | Kinh độ vị trí của khách |
+  | `radius_km` | số thực | lớn hơn `0` | Bán kính tìm kiếm, đơn vị km |
+
+  Ba tham số phải đi cùng nhau: gửi đủ cả ba hoặc không gửi cái nào. Gửi thiếu trả `422 VALIDATION_ERROR`, `error.details[].field` là tên các tham số còn thiếu. Giá trị ngoài ràng buộc hoặc không phải số cũng trả `422 VALIDATION_ERROR`, `field` là tên tham số sai.
+* **Kết hợp bộ lọc:** Dùng được cùng `sport_id`, `city`, `search`, `page`, `limit`. Các bộ lọc này áp dụng trước, rồi mới lọc theo bán kính.
+* **Cách lọc:** Backend lọc thô bằng khung chữ nhật quanh vị trí khách, rồi tính `distance_km` bằng công thức Haversine (bán kính Trái Đất 6.371,0088 km) và loại cơ sở có khoảng cách lớn hơn `radius_km`. Cơ sở cách đúng bằng `radius_km` vẫn được giữ lại. Khung chữ nhật lệch `radius_km / 111` độ theo vĩ độ và `radius_km / (111 × cos(lat))` độ theo kinh độ. Không thêm cột, không cần migration.
+* **Cơ sở không có tọa độ:** Cơ sở có `latitude` hoặc `longitude` là `null` không xuất hiện trong kết quả khi có lọc theo vị trí. Cơ sở ngưng hoạt động vẫn bị ẩn như mục 2.1.
+* **Sắp xếp:** `distance_km` tăng dần, cùng khoảng cách thì theo `id` tăng dần. Sắp xếp xong mới phân trang nên `meta.total` là số cơ sở nằm trong bán kính. Khi không gửi tham số vị trí, thứ tự vẫn là `id` tăng dần như mục 2.1.
+* **`distance_km`:** Số thực làm tròn 2 chữ số thập phân, đơn vị km, là khoảng cách đường chim bay từ vị trí khách đến cơ sở, không phải quãng đường đi. Việc lọc dùng khoảng cách chưa làm tròn.
+* **Database Transaction:** Không.
+* **Ví dụ:** Khách ở Quận 1 (`10.7769`, `106.7009`) tìm trong 5 km.
+  `GET /api/v1/facilities?lat=10.7769&lng=106.7009&radius_km=5`
+* **Response (200 OK - Paginated List):**
+  ```json
+  {
+    "success": true,
+    "message": "Lấy danh sách cơ sở thể thao thành công.",
+    "data": [
+      {
+        "id": 1,
+        "name": "Cơ Sở Cầu Lông & Pickleball Kỳ Hòa",
+        "owner_id": 3,
+        "address": "238 Ba Tháng Hai, Phường 12, Quận 10",
+        "city": "Hồ Chí Minh",
+        "district": "Quận 10",
+        "latitude": 10.771921,
+        "longitude": 106.671042,
+        "open_time": "06:00:00",
+        "close_time": "23:00:00",
+        "is_active": true,
+        "min_price": 80000,
+        "max_price": 160000,
+        "total_courts": 6,
+        "avg_rating": 4.3,
+        "review_count": 3,
+        "distance_km": 3.31
+      }
+    ],
+    "meta": {"page": 1, "limit": 10, "total": 1, "total_pages": 1}
+  }
+  ```
+  Không có cơ sở nào trong bán kính trả `200` với `data: []`, `meta.total = 0` và `meta.total_pages = 0`.
+* **Response lỗi (422) khi thiếu tham số:** `GET /api/v1/facilities?lat=10.7769`
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "Dữ liệu gửi lên không hợp lệ.",
+      "details": [
+        {"field": "lng", "issue": "lat, lng và radius_km phải được gửi cùng nhau."},
+        {"field": "radius_km", "issue": "lat, lng và radius_km phải được gửi cùng nhau."}
+      ]
+    }
+  }
+  ```
 
 ---
 

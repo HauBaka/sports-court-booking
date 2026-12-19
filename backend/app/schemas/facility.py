@@ -39,6 +39,7 @@ class FacilityItem(BaseModel):
     total_courts: int = 0
     avg_rating: Optional[float] = None
     review_count: int = 0
+    distance_km: Optional[float] = None
 
     model_config = {"from_attributes": True}
 
