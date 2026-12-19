@@ -10,3 +10,8 @@ export const updateCourt = (courtId, payload) => api.patch(`/courts/${courtId}`,
 // GET /api/v1/courts/{court_id}/slots?date=YYYY-MM-DD — lưới khung giờ theo ngày (spec 3.1).
 export const getCourtSlots = (courtId, date) =>
   api.get(`/courts/${courtId}/slots`, { params: { date } });
+
+// PATCH /api/v1/courts/{court_id}/slot-prices — sửa giá cơ sở theo khung giờ (spec 2.15).
+// Body là mảng [{ time_slot_id, base_price }], ít nhất 1 phần tử, base_price 0–10.000.000.
+export const updateSlotPrices = (courtId, prices) =>
+  api.patch(`/courts/${courtId}/slot-prices`, prices);

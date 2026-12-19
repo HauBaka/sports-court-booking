@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import Icon from "../../components/ui/Icon";
 import StatusBadge from "../../components/ui/StatusBadge";
 import { formatVnd, formatTime } from "../../utils/format";
-import { getBookingDetail, getCancelPreview, cancelBooking } from "../../services/bookingService";
+import { getBookingDetail, getCancelPreview, cancelBooking, submitReview } from "../../services/bookingService";
 import { useUser } from "../../context/UserContext";
 import { useRole } from "../../context/RoleContext";
 import "../../styles/my-bookings.css";
@@ -61,6 +61,130 @@ function RefundTrack({ hoursUntilStart, refundPct }) {
         <span style={{ left: "50%" }}>24</span>
         <span style={{ left: "100%" }}>48+</span>
       </div>
+    </div>
+  );
+}
+
+// ─── Chọn sao ────────────────────────────────────────────────
+function StarPicker({ value, onChange, disabled }) {
+  const [hovered, setHovered] = useState(0);
+  const display = hovered || value;
+  return (
+    <div className="rev-stars" role="radiogroup" aria-label="Chọn số sao">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          role="radio"
+          className={`rev-star${display >= n ? " on" : ""}`}
+          aria-label={`${n} sao`}
+          aria-checked={value === n}
+          disabled={disabled}
+          onClick={() => onChange(n)}
+          onMouseEnter={() => setHovered(n)}
+          onMouseLeave={() => setHovered(0)}
+        >
+          <Icon name="star" size={28} fill={display >= n} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ─── Form + hiển thị đánh giá ────────────────────────────────
+/**
+ * Hiển thị khi đơn COMPLETED và isMine.
+ * - Nếu booking.review === null: hiện form.
+ * - Nếu booking.review có dữ liệu: hiện nội dung đánh giá.
+ * onReviewed(review) gọi khi submit thành công để cập nhật state cha.
+ */
+function ReviewSection({ booking, onReviewed }) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const existing = booking.review;
+
+  // Đơn đã đánh giá: hiện nội dung
+  if (existing) {
+    return (
+      <div className="bkd-card">
+        <h3>Đánh giá của bạn</h3>
+        <div className="rev-submitted">
+          <div className="rev-submitted__stars" aria-label={`${existing.rating} sao`}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Icon key={n} name="star" size={18} fill={existing.rating >= n} />
+            ))}
+          </div>
+          <div className="rev-submitted__body">
+            <span className="rev-submitted__meta">
+              {new Date(existing.created_at).toLocaleDateString("vi-VN", {
+                day: "2-digit", month: "2-digit", year: "numeric",
+              })}
+            </span>
+            {existing.comment
+              ? <p className="rev-submitted__comment">{existing.comment}</p>
+              : <p className="rev-submitted__none">Không có nhận xét.</p>
+            }
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (rating === 0) { setError("Vui lòng chọn số sao."); return; }
+    setSubmitting(true);
+    setError("");
+    try {
+      const payload = { rating, comment: comment.trim() || null };
+      const res = await submitReview(booking.id, payload);
+      onReviewed(res.data);
+    } catch (err) {
+      if (err?.code === "REVIEW_ALREADY_EXISTS") {
+        setError("Đơn này đã được đánh giá. Vui lòng tải lại trang.");
+      } else {
+        setError(err?.message || "Gửi đánh giá không thành công. Vui lòng thử lại.");
+      }
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="bkd-card">
+      <h3>Đánh giá buổi chơi</h3>
+      <form onSubmit={handleSubmit} noValidate>
+        <StarPicker value={rating} onChange={(v) => { setRating(v); setError(""); }} disabled={submitting} />
+
+        <div className="field" style={{ marginBottom: 16 }}>
+          <label className="label" htmlFor="rev-comment">Nhận xét (tùy chọn)</label>
+          <textarea
+            id="rev-comment"
+            className="textarea"
+            rows={3}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Chia sẻ trải nghiệm của bạn..."
+            maxLength={1000}
+            disabled={submitting}
+          />
+          <p className="field__hint" style={{ textAlign: "right" }}>
+            {comment.trim().length}/1000
+          </p>
+        </div>
+
+        {error && (
+          <p className="small" style={{ color: "var(--danger)", marginBottom: 12 }} role="alert">
+            {error}
+          </p>
+        )}
+
+        <button className="btn btn--primary" type="submit" disabled={submitting || rating === 0}>
+          {submitting ? "Đang gửi..." : "Gửi đánh giá"}
+        </button>
+      </form>
     </div>
   );
 }
@@ -345,7 +469,6 @@ export default function BookingDetailPage() {
           <div>
             <div className="bkd-card">
               <h2>Chi tiết thanh toán</h2>
-
               {/* Từng khung giờ */}
               {(booking.slots ?? []).map((s) => (
                 <div key={s.time_slot_id} className="bkd-bill-row">
@@ -384,6 +507,14 @@ export default function BookingDetailPage() {
                 <dd>{formatVnd(booking.pricing_summary?.remaining_amount_due_at_court ?? 0)}</dd>
               </dl>
             </div>
+
+            {/* Đánh giá: chỉ hiện cho chủ đơn khi COMPLETED */}
+            {status === "COMPLETED" && isMine && (
+              <ReviewSection
+                booking={booking}
+                onReviewed={(review) => setBooking((b) => ({ ...b, review }))}
+              />
+            )}
           </div>
 
           {/* Cột phải */}

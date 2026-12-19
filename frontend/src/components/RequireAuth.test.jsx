@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import RequireAuth from "./RequireAuth";
 
+function LoginWithFrom() {
+  const loc = useLocation();
+  return <p>FROM:{loc.state?.from ?? "none"}</p>;
+}
 function setup(initialPath = "/") {
   render(
     <MemoryRouter initialEntries={[initialPath]}>
@@ -45,5 +49,19 @@ describe("RequireAuth", () => {
     cleanup();
     setup();
     expect(screen.getByText("TRANG_DANG_NHAP")).toBeTruthy();
+  });
+
+  it("chua co token thi truyen state.from dung URL nguon", () => {
+    render(
+      <MemoryRouter initialEntries={["/profile"]}>
+        <Routes>
+          <Route element={<RequireAuth />}>
+            <Route path="/profile" element={<p>PROFILE</p>} />
+          </Route>
+          <Route path="/login" element={<LoginWithFrom />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByText("FROM:/profile")).toBeTruthy();
   });
 });

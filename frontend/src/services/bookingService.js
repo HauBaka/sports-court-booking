@@ -31,3 +31,8 @@ export const listBookings = (params = {}) =>
 // POST /api/v1/bookings/:id/complete — chủ sân xác nhận hoàn tất buổi chơi, kết toán cọc (spec 4.3).
 export const completeBooking = (bookingId) =>
   api.post(`/bookings/${bookingId}/complete`);
+
+// POST /api/v1/bookings/:id/review — tạo đánh giá cho đơn COMPLETED (spec 3.8).
+// payload: { rating: number (1–5), comment?: string | null }
+export const submitReview = (bookingId, payload) =>
+  api.post(`/bookings/${bookingId}/review`, payload);

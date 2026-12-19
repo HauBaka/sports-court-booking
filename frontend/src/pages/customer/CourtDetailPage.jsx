@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { getFacility, getFacilityServices } from "../../services/facilityService";
+import { getFacilityReviews } from "../../services/reviewService";
 import { getCourtSlots } from "../../services/courtService";
 import { calculatePrice } from "../../services/bookingService";
 import { formatTime, formatVnd } from "../../utils/format";
@@ -43,6 +44,122 @@ function normalizeStatus(s) {
 }
 
 // ─────────────────────────────────────────────────────────────────
+//  Star display (read-only)
+// ─────────────────────────────────────────────────────────────────
+function StarDisplay({ value, size = 14 }) {
+  return (
+    <span className="rev-stars-display" aria-label={`${value} sao`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Icon key={n} name="star" size={size} fill={n <= value} style={{ color: n <= value ? "var(--star)" : "var(--surface-3)" }} />
+      ))}
+    </span>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Rating badge (điểm trung bình)
+// ─────────────────────────────────────────────────────────────────
+function RatingBadge({ avg, count }) {
+  if (avg == null) return null;
+  return (
+    <span className="fac-rating">
+      <Icon name="star" size={13} fill style={{ color: "var(--star)" }} />
+      <b>{avg.toFixed(1)}</b>
+      <span className="muted">({count} đánh giá)</span>
+    </span>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  Tab đánh giá
+// ─────────────────────────────────────────────────────────────────
+const REVIEWS_PAGE_LIMIT = 10;
+
+function ReviewsTab({ facilityId }) {
+  const [reviews, setReviews]       = useState([]);
+  const [status, setStatus]         = useState("loading");
+  const [page, setPage]             = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal]           = useState(0);
+
+  const reqId = useRef(0);
+
+  const load = useCallback(async (pg) => {
+    const my = ++reqId.current;
+    setStatus("loading");
+    try {
+      const res = await getFacilityReviews(facilityId, { page: pg, limit: REVIEWS_PAGE_LIMIT });
+      if (my !== reqId.current) return;
+      setReviews(res.data ?? []);
+      setTotal(res.meta?.total ?? 0);
+      setTotalPages(res.meta?.total_pages ?? 1);
+      setStatus("ready");
+    } catch {
+      if (my !== reqId.current) return;
+      setStatus("error");
+    }
+  }, [facilityId]);
+
+  useEffect(() => {
+    load(1);
+    return () => { ++reqId.current; }; // bỏ qua phản hồi sau khi unmount
+  }, [load]);
+
+  const goTo = (pg) => { setPage(pg); load(pg); };
+
+  if (status === "loading") {
+    return <div className="skel" style={{ height: 120, marginTop: 16 }} aria-busy="true" aria-label="Đang tải đánh giá" />;
+  }
+  if (status === "error") {
+    return (
+      <div className="notice notice--danger" role="alert" style={{ marginTop: 16 }}>
+        <Icon name="alert" size={16} /> Không tải được đánh giá.
+        <button className="btn btn--sm" type="button" onClick={() => load(page)} style={{ marginLeft: 8 }}>Thử lại</button>
+      </div>
+    );
+  }
+  if (reviews.length === 0) {
+    return <p className="muted" style={{ marginTop: 20, textAlign: "center" }}>Chưa có đánh giá nào.</p>;
+  }
+
+  return (
+    <div style={{ marginTop: 16 }}>
+      <p className="small muted" style={{ marginBottom: 12 }}>{total} đánh giá</p>
+      <div className="reviews-list">
+        {reviews.map((r) => (
+          <div key={r.id} className="review-item">
+            <div className="review-item__head">
+              <span className="avatar avatar--sm">{r.reviewer_name?.trim().split(/\s+/).pop()?.charAt(0).toUpperCase() || "?"}</span>
+              <div>
+                <div style={{ fontWeight: 500, fontSize: 14 }}>{r.reviewer_name}</div>
+                <div className="small muted">
+                  {new Date(r.created_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })}
+                </div>
+              </div>
+              <StarDisplay value={r.rating} />
+            </div>
+            {r.comment && <p className="review-item__comment">{r.comment}</p>}
+          </div>
+        ))}
+      </div>
+
+      {/* Phân trang đơn giản */}
+      {totalPages > 1 && (
+        <div className="rev-pager">
+          <button className="btn btn--sm" disabled={page <= 1} onClick={() => goTo(page - 1)}>
+            <Icon name="chevL" size={14} /> Trước
+          </button>
+          <span className="small muted">Trang {page}/{totalPages}</span>
+          <button className="btn btn--sm" disabled={page >= totalPages} onClick={() => goTo(page + 1)}>
+            Sau <Icon name="chevR" size={14} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
 //  COMPONENT
 // ─────────────────────────────────────────────────────────────────
 export default function CourtDetailPage() {
@@ -59,6 +176,12 @@ export default function CourtDetailPage() {
   const [facility, setFacility]           = useState(null);
   const [facilityStatus, setFacilityStatus] = useState("loading");
   const [facilityError, setFacilityError]   = useState("");
+
+  // ── Reviews stats (avg + count) — lấy từ facility response, không tự tính ──
+  const [reviewStats, setReviewStats] = useState({ avg: null, count: 0 });
+
+  // ── Tab ──
+  const [tab, setTab] = useState("booking"); // "booking" | "reviews"
 
   // ── Services ──
   const [services, setServices]   = useState([]);
@@ -89,6 +212,8 @@ export default function CourtDetailPage() {
         if (cancelled) return;
         const f = fRes.data;
         setFacility(f);
+        // avg_rating và review_count do server tính, không tự tính ở FE
+        setReviewStats({ avg: f.avg_rating ?? null, count: f.review_count ?? 0 });
         const firstActive = (f.courts ?? []).find((c) => c.is_active !== false);
         const backCourt = (f.courts ?? []).find(
           (c) => c.id === backState?.courtId && c.is_active !== false
@@ -149,10 +274,16 @@ export default function CourtDetailPage() {
   );
 
   // ── Gọi calculate-price khi slot / dịch vụ thay đổi ──
+  // API này yêu cầu đăng nhập; khi chưa có token thì không gọi để tránh 401 redirect.
   useEffect(() => {
     if (selectedSlotsSorted.length === 0 || !selectedCourt) {
       setPriceData(null);
       setPriceStatus("idle");
+      return;
+    }
+    if (!localStorage.getItem("access_token")) {
+      setPriceData(null);
+      setPriceStatus("guest");
       return;
     }
     let cancelled = false;
@@ -200,16 +331,24 @@ export default function CourtDetailPage() {
   };
 
   // ── Tiếp tục → navigate sang trang xác nhận ──
+  // Chưa đăng nhập: chuyển /login kèm payload trong router state —
+  // LoginPage sẽ forward payload sang /booking/confirm sau khi đăng nhập.
+  // Không dùng sessionStorage: tránh khôi phục nhầm cho phiên đăng nhập khác.
   const handleProceed = () => {
-    navigate("/booking/confirm", {
-      state: {
-        facilityId:  id,
-        courtId:     selectedCourt,
-        playDate:    selectedDate,
-        timeSlotIds: selectedSlotsSorted,
-        services:    servicesPayload,
-      },
-    });
+    const payload = {
+      facilityId:  id,
+      courtId:     selectedCourt,
+      playDate:    selectedDate,
+      timeSlotIds: selectedSlotsSorted,
+      services:    servicesPayload,
+    };
+    if (!localStorage.getItem("access_token")) {
+      navigate("/login", {
+        state: { from: "/booking/confirm", fromState: payload },
+      });
+      return;
+    }
+    navigate("/booking/confirm", { state: payload });
   };
 
   // ── Render guards ──
@@ -266,6 +405,7 @@ export default function CourtDetailPage() {
               </div>
             )}
             {facility.description && <p className="ink2">{facility.description}</p>}
+            <RatingBadge avg={reviewStats.avg} count={reviewStats.count} />
           </div>
 
           {hasLocation && (
@@ -283,10 +423,36 @@ export default function CourtDetailPage() {
           )}
         </header>
 
-        {/* Khu vực chọn sân & khung giờ */}
-        {courts.length === 0 ? (
+        {/* Tab điều hướng */}
+        <div className="fac-tabs" role="tablist" aria-label="Chế độ xem">
+          <button
+            role="tab"
+            type="button"
+            className={"fac-tab" + (tab === "booking" ? " on" : "")}
+            aria-selected={tab === "booking"}
+            onClick={() => setTab("booking")}
+          >
+            Đặt sân
+          </button>
+          <button
+            role="tab"
+            type="button"
+            className={"fac-tab" + (tab === "reviews" ? " on" : "")}
+            aria-selected={tab === "reviews"}
+            onClick={() => setTab("reviews")}
+          >
+            Đánh giá{reviewStats.count > 0 && <span className="fac-tab__count">{reviewStats.count}</span>}
+          </button>
+        </div>
+
+        {/* Tab: Đánh giá */}
+        {tab === "reviews" && <ReviewsTab key={id} facilityId={id} />}
+
+        {/* Tab: Đặt sân */}
+        {tab === "booking" && courts.length === 0 && (
           <div className="empty"><p>Cơ sở này chưa có sân con nào.</p></div>
-        ) : (
+        )}
+        {tab === "booking" && courts.length > 0 && (
           <>
             <section className="card fboard" aria-label="Chọn sân và khung giờ">
               <h2>Chọn sân & khung giờ</h2>
@@ -363,18 +529,31 @@ export default function CourtDetailPage() {
               <div className="fbar is-on" role="region" aria-label="Tóm tắt đặt sân">
                 <div className="fbar__text">
                   {priceStatus === "loading" && <span className="muted small">Đang tính giá...</span>}
+                  {priceStatus === "error" && (
+                    <span className="small ink2">
+                      Không tính được giá. Chọn lại khung giờ để thử lại.
+                    </span>
+                  )}
                   {priceStatus === "ready" && priceData && (
                     <>
                       <span className="small ink2 mono">{startTimeFmt} – {endTimeFmt}</span>
                       <b className="mono">{formatVnd(priceData.pricing_summary.grand_total_amount)}</b>
                     </>
                   )}
+                  {priceStatus === "guest" && (
+                    <span className="small ink2">
+                      <button type="button" className="link" onClick={handleProceed}>
+                        Đăng nhập
+                      </button>{" "}
+                      để xem tổng tiền
+                    </span>
+                  )}
                 </div>
                 <button
                   className="btn btn--primary btn--lg"
                   type="button"
                   onClick={handleProceed}
-                  disabled={priceStatus !== "ready"}
+                  disabled={priceStatus !== "ready" && priceStatus !== "guest"}
                 >
                   Tiếp tục <Icon name="arrowR" size={16} />
                 </button>
