@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import BigInteger, create_engine
@@ -12,9 +13,12 @@ from app.core.database import Base
 from app.core.security import hash_password
 from app.main import app
 from app.models.login_attempt import LoginAttempt
+from app.models.revoked_token import RevokedToken
 from app.models.user import Role, User, UserRole
 from app.models.wallet import Wallet
-from app.services import login_attempt_service
+from app.core.config import settings
+from app.core.security import verify_token
+from app.services import login_attempt_service, token_revocation_service
 
 
 # SQLite chỉ autoincrement với INTEGER PRIMARY KEY nên biên dịch BigInteger thành INTEGER
@@ -492,3 +496,80 @@ def test_logout_without_token_returns_401(client: TestClient):
     response = client.post("/api/v1/auth/logout")
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "AUTH_UNAUTHORIZED"
+
+
+# ==============================================================================
+# 4. THU HỒI TOKEN KHI ĐĂNG XUẤT (jti + bảng revoked_tokens)
+# ==============================================================================
+
+def _login_token(client: TestClient, email: str = "customer.a@scb.vn") -> str:
+    res = client.post("/api/v1/auth/login", json={"email": email, "password": "TestPass123@"})
+    assert res.status_code == 200
+    return res.json()["data"]["access_token"]
+
+
+def _bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_access_token_has_unique_jti(client: TestClient):
+    first, second = _login_token(client), _login_token(client)
+    assert verify_token(first)["jti"] != verify_token(second)["jti"]
+
+
+def test_logout_revokes_token_get_me_returns_401(client: TestClient):
+    """Đăng xuất xong, dùng lại token cũ gọi /auth/me trả 401 AUTH_TOKEN_INVALID."""
+    token = _login_token(client)
+    assert client.get("/api/v1/auth/me", headers=_bearer(token)).status_code == 200
+
+    assert client.post("/api/v1/auth/logout", headers=_bearer(token)).status_code == 200
+
+    response = client.get("/api/v1/auth/me", headers=_bearer(token))
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "AUTH_TOKEN_INVALID"
+    with TestingSessionLocal() as db:
+        revoked = db.get(RevokedToken, verify_token(token)["jti"])
+        assert revoked is not None
+        assert revoked.expires_at > datetime.utcnow()
+
+
+def test_logout_again_with_revoked_token_returns_401(client: TestClient):
+    token = _login_token(client)
+    assert client.post("/api/v1/auth/logout", headers=_bearer(token)).status_code == 200
+
+    response = client.post("/api/v1/auth/logout", headers=_bearer(token))
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "AUTH_TOKEN_INVALID"
+
+
+def test_logout_only_revokes_the_token_used(client: TestClient):
+    """Phiên đăng nhập khác của cùng tài khoản vẫn dùng được, và đăng nhập lại sau logout được."""
+    token_a, token_b = _login_token(client), _login_token(client)
+    assert client.post("/api/v1/auth/logout", headers=_bearer(token_a)).status_code == 200
+
+    assert client.get("/api/v1/auth/me", headers=_bearer(token_a)).status_code == 401
+    assert client.get("/api/v1/auth/me", headers=_bearer(token_b)).status_code == 200
+    assert client.get("/api/v1/auth/me", headers=_bearer(_login_token(client))).status_code == 200
+
+
+def test_token_without_jti_rejected(client: TestClient):
+    """Token cấp trước khi có cơ chế thu hồi (không có jti) không dùng được nữa."""
+    claims = verify_token(_login_token(client))
+    claims.pop("jti")
+    old_token = jwt.encode(claims, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+
+    response = client.get("/api/v1/auth/me", headers=_bearer(old_token))
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "AUTH_TOKEN_INVALID"
+
+
+def test_purge_expired_revoked_tokens_keeps_live_rows(monkeypatch):
+    now = datetime(2026, 1, 1)
+    monkeypatch.setattr(token_revocation_service, "_utcnow", lambda: now)
+    with TestingSessionLocal.begin() as db:
+        db.add(RevokedToken(jti="old", expires_at=now))
+        db.add(RevokedToken(jti="live", expires_at=now + timedelta(seconds=1)))
+        db.flush()
+        token_revocation_service.purge_expired_revoked_tokens(db)
+        assert db.get(RevokedToken, "old") is None
+        assert db.get(RevokedToken, "live") is not None

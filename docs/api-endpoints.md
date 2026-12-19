@@ -160,10 +160,10 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 1.4 Đăng xuất hệ thống
 * **Endpoint:** `POST /api/v1/auth/logout`
-* **Mô tả:** Đăng xuất khỏi hệ thống, hủy phiên làm việc (Frontend xóa `access_token` tại `localStorage`, Backend ghi nhận thu hồi phiên nếu có cơ chế blacklist). Tuân thủ cấu trúc *Thao tác không trả về dữ liệu (No Content / Action Only)* theo mục 2.1.C của `api-conventions.md`.
+* **Mô tả:** Đăng xuất khỏi hệ thống, hủy phiên làm việc (Frontend xóa `access_token` tại `localStorage`). Backend ghi `jti` của token vào bảng `revoked_tokens` nên token này bị từ chối từ lúc đó (`401 AUTH_TOKEN_INVALID`); worker 60 giây xóa dòng đã quá hạn token. Tuân thủ cấu trúc *Thao tác không trả về dữ liệu (No Content / Action Only)* theo mục 2.1.C của `api-conventions.md`.
 * **Quyền truy cập:** Đã đăng nhập (`customer`, `owner`, `admin`).
 * **Header:** `Authorization: Bearer <access_token>`
-* **Database Transaction:** Không.
+* **Database Transaction:** Có, ghi một dòng vào `revoked_tokens`.
 * **Response (200 OK):**
 ```json
 {
@@ -219,7 +219,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Quyền truy cập:** Public.
 * **Database Transaction:** **BẮT BUỘC**
   - **Tách riêng bước cập nhật số lần thử (Attempts):** Khi kiểm tra `otp_code`, nếu sai thì việc tăng `attempts` (và hủy mã nếu sai đủ 5 lần) **phải được commit riêng biệt trước khi trả về lỗi 400**. Ở lần sai thứ 5, hệ thống hủy mã và trả về `AUTH_OTP_TOO_MANY_ATTEMPTS`; các lần thử tiếp theo trả về `AUTH_OTP_INVALID`. Tuyệt đối không gộp chung vào transaction chính làm rollback bộ đếm attempts khi gặp lỗi, nhằm triệt tiêu nguy cơ brute-force thử OTP vô hạn.
-  - **Transaction chính:** Khi OTP hợp lệ, hệ thống đánh dấu OTP đã dùng, cập nhật Bcrypt hash của mật khẩu mới và xóa bộ đếm đăng nhập sai của email trong cùng một transaction.
+  - **Transaction chính:** Khi OTP hợp lệ, hệ thống đánh dấu OTP đã dùng, cập nhật Bcrypt hash của mật khẩu mới, tăng `users.token_version` (mọi `access_token` đã cấp trước đó bị từ chối với `401 AUTH_TOKEN_INVALID`) và xóa bộ đếm đăng nhập sai của email trong cùng một transaction. API này công khai, không biết `jti` của các token đã cấp nên thu hồi bằng `token_version` thay vì ghi `revoked_tokens`.
 * **Request Body:**
 ```json
 {
@@ -1922,7 +1922,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | **2. Xác thực & Phân quyền** | `AUTH_INVALID_CREDENTIALS` | **401** | Email hoặc mật khẩu không chính xác khi đăng nhập. |
 | | `AUTH_LOGIN_TOO_MANY_ATTEMPTS` | **429** | Email đang bị giới hạn đăng nhập sau 5 lần sai trong 15 phút. |
 | | `AUTH_TOKEN_EXPIRED` | **401** | Access token JWT đã hết hạn (`exp`), cần đăng nhập lại. |
-| | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT hoặc chữ ký xác thực HMAC không hợp lệ. |
+| | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT, chữ ký xác thực HMAC không hợp lệ, hoặc token đã bị thu hồi (đăng xuất, đặt lại mật khẩu) hay thiếu `jti`. Cần đăng nhập lại. |
 | | `AUTH_UNAUTHORIZED` | **401** | Request yêu cầu đăng nhập nhưng thiếu Header `Authorization: Bearer <token>`. |
 | | `AUTH_FORBIDDEN` | **403** | Đã xác thực nhưng không đủ quyền thực hiện hành động. |
 | | `AUTH_EMAIL_EXISTS` | **409** | Email đã được sử dụng bởi tài khoản khác trong hệ thống. |

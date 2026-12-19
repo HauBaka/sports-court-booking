@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
+import uuid
 import bcrypt
 import jwt
 from app.core.config import settings
@@ -25,6 +26,7 @@ def create_access_token(
     to_encode.update({
         "exp": expire,
         "iat": now,
+        "jti": uuid.uuid4().hex,
     })
 
     encoded_jwt = jwt.encode(

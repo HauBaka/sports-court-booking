@@ -7,9 +7,18 @@ from app.core.database import get_db
 from app.core.security import verify_token
 from app.models.user import User
 from app.models.facility import Facility, Court, Service
+from app.services.token_revocation_service import is_token_revoked
 
 # HTTPBearer với auto_error=False để tự xử lý trả về mã lỗi 401 Unauthorized khi thiếu header
 security_bearer = HTTPBearer(auto_error=False)
+
+
+def _revoked_token_error() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"code": "AUTH_TOKEN_INVALID", "message": "Token đã bị thu hồi hoặc không hợp lệ. Vui lòng đăng nhập lại."},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 def get_current_user(
@@ -22,6 +31,7 @@ def get_current_user(
     Quy tắc nghiệp vụ:
     - Thiếu token: Trả về HTTP 401 Unauthorized.
     - Token hết hạn hoặc sai chữ ký: Trả về HTTP 401 Unauthorized.
+    - Token đã bị thu hồi (đăng xuất, đặt lại mật khẩu) hoặc thiếu jti: HTTP 401 AUTH_TOKEN_INVALID.
     - Không tìm thấy người dùng: Trả về HTTP 401 Unauthorized.
     - Tài khoản bị vô hiệu hóa (is_active = false): Bị từ chối (HTTP 400 Bad Request).
     """
@@ -56,6 +66,10 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    jti = payload.get("jti")
+    if not jti or is_token_revoked(db, jti):
+        raise _revoked_token_error()
+
     # Lấy định danh user từ payload (hỗ trợ cả sub lẫn user_id)
     user_id = payload.get("sub") or payload.get("user_id")
     if not user_id:
@@ -77,6 +91,10 @@ def get_current_user(
             detail="Người dùng không tồn tại trong hệ thống.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    # Đặt lại mật khẩu tăng token_version: token cấp trước đó mang số cũ nên bị từ chối.
+    if payload.get("tv", 0) != user.token_version:
+        raise _revoked_token_error()
 
     # Kiểm tra trạng thái kích hoạt của tài khoản
     if not cast(bool, user.is_active):

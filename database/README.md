@@ -17,7 +17,8 @@ database/
 │   ├── V2 ... V4                   # Bổ sung cột, bảng email_otps, UNIQUE (email, purpose)
 │   ├── V5__team_posts_indexes.sql  # Ghép đội: thêm created_at cho đơn ứng tuyển, index (status, created_at)
 │   ├── V6__review_indexes.sql      # Đánh giá: index (created_at) cho danh sách đánh giá của cơ sở
-│   └── V7__create_login_attempts.sql # Bộ đếm đăng nhập sai theo email
+│   ├── V7__create_login_attempts.sql # Bộ đếm đăng nhập sai theo email
+│   └── V8__create_revoked_tokens.sql # Thu hồi JWT: bảng revoked_tokens, cột users.token_version
 ├── seeds/
 │   ├── S1__sample_data.sql         # Dữ liệu cũ (bị S2 xóa và nạp lại)
 │   ├── S2__seed_e2.sql             # Người dùng, ví, cơ sở, sân, giá
@@ -65,9 +66,9 @@ mysql -h <host> -P <port> -u <user> -p'<password>' <database> \
 Đơn mẫu: 1 đơn `DEPOSITED` của `customer.b@scb.vn`, Sân Cầu Lông 1, ngày mai (theo giờ VN) 08:00 đến 10:00, tổng 200.000đ, cọc 100.000đ.
 
 > - Đơn mẫu và OTP còn hạn tính theo ngày giờ lúc nạp seed. Nạp lại S3 trước mỗi lần test để có dữ liệu đúng ngày.
-> - Thứ tự chạy: migrations (V1 đến V7), rồi S2, S3, S4, S5. S3, S4 và S5 dựa vào user, ví, sân và khung giờ của S2. S5 dựa vào đơn 4 của S4. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
+> - Thứ tự chạy: migrations (V1 đến V8), rồi S2, S3, S4, S5. S3, S4 và S5 dựa vào user, ví, sân và khung giờ của S2. S5 dựa vào đơn 4 của S4. S1 là dữ liệu cũ, bị S2 xóa và nạp lại.
 
-Với CSDL đã chạy đến V6, áp dụng `V7__create_login_attempts.sql` trước khi cập nhật backend.
+Với CSDL đã chạy đến V6, áp dụng `V7__create_login_attempts.sql` trước khi cập nhật backend. Với CSDL đã chạy đến V7, áp dụng `V8__create_revoked_tokens.sql` trước khi cập nhật backend. Sau khi triển khai, token cấp trước đó (không có `jti`) bị từ chối nên mọi người dùng phải đăng nhập lại một lần.
 
 ### 4. Dữ liệu mẫu E4 (S4)
 

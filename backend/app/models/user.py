@@ -37,6 +37,8 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     is_system = Column(Boolean, default=False, nullable=False)
     avatar_url = Column(String(512), nullable=True)
+    # Tăng khi đặt lại mật khẩu để vô hiệu mọi token đã cấp (claim "tv" của JWT).
+    token_version = Column(Integer, default=0, server_default="0", nullable=False)
 
     roles = relationship("Role", secondary="user_roles", back_populates="users", lazy="joined")
     wallet = relationship("Wallet", back_populates="user", uselist=False)

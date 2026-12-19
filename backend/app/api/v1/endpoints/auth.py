@@ -1,13 +1,15 @@
 import logging
 from typing import Optional
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_db, security_bearer
 from app.core.exceptions import BusinessException
 from app.core.otp import PURPOSE_REGISTER, PURPOSE_RESET_PASSWORD, request_otp, verify_otp
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, hash_password, verify_password, verify_token
 from app.models.user import Role, User, UserRole
 from app.models.wallet import Wallet
 from app.schemas.auth import (
@@ -23,6 +25,7 @@ from app.schemas.auth import (
 )
 from app.schemas.common import SingleResponse
 from app.services.login_attempt_service import begin_login_attempt, clear_login_attempts, record_login_failure
+from app.services.token_revocation_service import revoke_token
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +192,8 @@ def reset_password(
 ):
     """
     1. verify_otp: sai thì commit riêng số lần thử rồi trả 400.
-    2. Đúng thì đổi password_hash, đánh dấu OTP đã dùng và xóa bộ đếm đăng nhập sai trong cùng một commit.
+    2. Đúng thì đổi password_hash, tăng token_version (thu hồi mọi token cũ), đánh dấu OTP đã dùng
+    và xóa bộ đếm đăng nhập sai trong cùng một commit.
     Email không có tài khoản trả AUTH_OTP_INVALID như mã sai, để không lộ email nào đã đăng ký.
     """
     verify_otp(db, payload.email, PURPOSE_RESET_PASSWORD, payload.otp_code)
@@ -205,6 +209,8 @@ def reset_password(
 
     try:
         user.password_hash = hash_password(payload.new_password)
+        # Không biết jti của các token đã cấp nên đổi token_version để vô hiệu tất cả.
+        user.token_version = (user.token_version or 0) + 1
         clear_login_attempts(db, payload.email)
         db.commit()
     except Exception as exc:
@@ -274,6 +280,7 @@ def login(
         "email": user.email,
         "role": user_role,
         "roles": user.role_names,
+        "tv": user.token_version,
     }
     access_token = create_access_token(data=token_payload)
 
@@ -346,12 +353,18 @@ def get_me(
 )
 def logout(
     current_user: User = Depends(get_current_user),
+    auth_credentials: HTTPAuthorizationCredentials = Depends(security_bearer),
+    db: Session = Depends(get_db),
 ):
     """
     Đăng xuất:
     - Yêu cầu Bearer token hợp lệ.
+    - Ghi jti của token vào revoked_tokens; token này bị từ chối từ lúc đó (AUTH_TOKEN_INVALID, 401).
     - Trả về data: null theo quy ước thao tác không trả dữ liệu.
     """
+    # get_current_user đã xác thực token nên giải mã lại ở đây không thể lỗi.
+    payload = verify_token(auth_credentials.credentials)
+    revoke_token(db, payload["jti"], datetime.fromtimestamp(payload["exp"], tz=timezone.utc))
     return SingleResponse(
         success=True,
         message="Đăng xuất thành công.",
