@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { Icon, Select } from "../../components/ui";
-import { getCourt, updateCourt } from "../../services/courtService";
+import { getCourt, getCourtSlots, updateCourt, updateSlotPrices } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
-import { formatTime } from "../../utils/format";
+import { formatTime, formatVnd } from "../../utils/format";
 
 const SPORTS = [
   { id: 1, label: "Cầu lông" },
@@ -33,6 +33,235 @@ function hourOptions(facility, current) {
   return list.sort();
 }
 
+// Ngày hôm nay theo giờ VN, dạng YYYY-MM-DD (en-CA cho ra đúng định dạng này).
+const todayVN = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+
+// Trần giá cơ sở, khớp MAX_COURT_BASE_PRICE ở BE (spec 2.15).
+const MAX_BASE_PRICE = 10_000_000;
+const MSG_NEGATIVE = "Giá không được âm.";
+const MSG_TOO_HIGH = `Giá tối đa ${formatVnd(MAX_BASE_PRICE)}.`;
+
+// Hỏi trước khi rời trang (Lưu sân, Hủy, ← cơ sở) khi bảng giá còn giá chưa lưu.
+const CONFIRM_LEAVE_PRICES =
+  "Bảng giá theo khung giờ còn thay đổi chưa lưu. Rời trang sẽ bỏ các giá này. Tiếp tục?";
+
+// Chủ sân hay gõ "100.000" hoặc "100,000": bỏ dấu ngăn nghìn. Chỉ bỏ khi đúng nhóm 3 chữ số,
+// để số lẻ như "100.5" vẫn bị báo lỗi.
+function normalizePrice(raw) {
+  const v = String(raw).trim();
+  return /^\d{1,3}([.,]\d{3})+$/.test(v) ? v.replace(/[.,]/g, "") : v;
+}
+
+const isPriceChanged = (r) => normalizePrice(r.input) !== String(r.current);
+
+function validatePrice(raw) {
+  const v = normalizePrice(raw);
+  if (!v) return "Vui lòng nhập giá.";
+  if (!/^-?\d+$/.test(v)) return "Giá phải là số nguyên.";
+  if (Number(v) < 0) return MSG_NEGATIVE;
+  if (Number(v) > MAX_BASE_PRICE) return MSG_TOO_HIGH;
+  return "";
+}
+
+// Lỗi Pydantic về giá là tiếng Anh, đổi sang câu dễ hiểu.
+function priceIssue(issue) {
+  if (/greater than or equal/i.test(issue)) return MSG_NEGATIVE;
+  if (/less than or equal/i.test(issue)) return MSG_TOO_HIGH;
+  if (/integer/i.test(issue)) return "Giá phải là số nguyên.";
+  return issue;
+}
+
+// 422 VALIDATION_ERROR: details[].field là "<chỉ số trong mảng đã gửi>.<base_price|time_slot_id>".
+function mapPriceErrors(err, sent) {
+  const byId = {};
+  const general = [];
+  for (const d of Array.isArray(err.details) ? err.details : []) {
+    const issue = (d.issue ?? "").replace(/^Value error, /, "");
+    const [, idx, key] = /^(\d+)\.(\w+)/.exec(d.field ?? "") ?? [];
+    const id = idx != null ? sent[Number(idx)]?.time_slot_id : undefined;
+    if (id != null && issue) byId[id] = key === "base_price" ? priceIssue(issue) : issue;
+    else if (issue) general.push(issue);
+  }
+  return { byId, general: general.join(" ") };
+}
+
+// ── Bảng giá theo khung giờ (SCB-346) ──
+// onDirtyChange(true/false): báo cho trang cha khi bảng còn giá nhập mà chưa lưu.
+function SlotPriceSection({ courtId, onDirtyChange }) {
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [errors, setErrors] = useState({});
+  const [notice, setNotice] = useState(null); // { kind: "ok" | "danger" | "warn", text }
+  const [saving, setSaving] = useState(false);
+
+  const dirty = rows.some(isPriceChanged);
+  // Layout effect để trang cha biết ngay trong lần render này, tránh bấm "Lưu sân" kịp trước khi cờ cập nhật.
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCourtSlots(courtId, todayVN())
+      .then((res) => {
+        if (cancelled) return;
+        setRows(
+          (res.data?.slots ?? []).map((s) => ({
+            time_slot_id: s.time_slot_id,
+            start_time: formatTime(s.start_time),
+            end_time: formatTime(s.end_time),
+            current: s.base_price,
+            input: String(s.base_price),
+          }))
+        );
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setStatus("error");
+      });
+    return () => { cancelled = true; };
+  }, [courtId]);
+
+  const setInput = (id, value) => {
+    setRows((rs) => rs.map((r) => (r.time_slot_id === id ? { ...r, input: value } : r)));
+    setErrors((e) => {
+      if (!e[id]) return e;
+      const { [id]: _removed, ...rest } = e;
+      return rest;
+    });
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setNotice(null);
+
+    const changed = rows.filter(isPriceChanged);
+    const errs = {};
+    for (const r of changed) {
+      const msg = validatePrice(r.input);
+      if (msg) errs[r.time_slot_id] = msg;
+    }
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    if (!changed.length) {
+      setNotice({ kind: "warn", text: "Chưa có khung giờ nào đổi giá." });
+      return;
+    }
+
+    const sent = changed.map((r) => ({ time_slot_id: r.time_slot_id, base_price: Number(normalizePrice(r.input)) }));
+    setSaving(true);
+    try {
+      const res = await updateSlotPrices(courtId, sent);
+      // data.slots là các giá BE vừa lưu; thiếu thì dùng giá đã gửi.
+      const savedList = res?.data?.slots ?? sent;
+      const saved = Object.fromEntries(savedList.map((p) => [p.time_slot_id, p.base_price]));
+      setRows((rs) =>
+        rs.map((r) =>
+          r.time_slot_id in saved
+            ? { ...r, current: saved[r.time_slot_id], input: String(saved[r.time_slot_id]) }
+            : r
+        )
+      );
+      setNotice({ kind: "ok", text: `Đã lưu giá mới cho ${savedList.length} khung giờ.` });
+    } catch (err) {
+      const { byId, general } = mapPriceErrors(err, sent);
+      setErrors(byId);
+      if (general || !Object.keys(byId).length) {
+        setNotice({ kind: "danger", text: general || err.message || "Không lưu được bảng giá. Vui lòng thử lại." });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSave} noValidate>
+      <section className="card" style={{ marginTop: 16 }} aria-labelledby="slot_price_title">
+        <div className="card__head">
+          <div>
+            <h2 id="slot_price_title">Bảng giá theo khung giờ</h2>
+            <p>Giá cơ sở của từng khung, chưa tính hệ số cao điểm, cuối tuần, ngày lễ.</p>
+          </div>
+          <div className="row">
+            {dirty && !saving && (
+              <span className="small" role="status" style={{ color: "var(--warn)" }}>Có giá chưa lưu</span>
+            )}
+            <button className="btn btn--primary" type="submit" disabled={saving || status !== "ready"}>
+              {saving ? "Đang lưu…" : "Lưu bảng giá"}
+            </button>
+          </div>
+        </div>
+
+        <div className="notice" style={{ marginBottom: 16 }}>
+          <Icon name="info" size={16} />
+          Giá mới chỉ áp dụng cho lượt đặt sau khi lưu. Các đơn đã đặt vẫn giữ giá cũ.
+        </div>
+
+        {notice && (
+          <div
+            className={`notice notice--${notice.kind}`}
+            role={notice.kind === "ok" ? "status" : "alert"}
+            style={{ marginBottom: 16 }}
+          >
+            <Icon name={notice.kind === "ok" ? "check" : "alert"} size={16} />{notice.text}
+          </div>
+        )}
+
+        {status === "loading" && <div className="skel" style={{ height: 120 }} aria-busy="true" />}
+        {status === "error" && (
+          <div className="notice notice--danger" role="alert">
+            <Icon name="alert" size={16} />Không tải được bảng giá theo khung giờ.
+          </div>
+        )}
+        {status === "ready" && rows.length === 0 && (
+          <p className="muted">Sân chưa có khung giờ nào.</p>
+        )}
+        {status === "ready" && rows.length > 0 && (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Khung giờ</th>
+                  <th scope="col" className="r">Giá hiện tại</th>
+                  <th scope="col">Giá mới (VNĐ)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const range = `${r.start_time}–${r.end_time}`;
+                  const err = errors[r.time_slot_id];
+                  const errId = `slot_price_err_${r.time_slot_id}`;
+                  return (
+                    <tr key={r.time_slot_id}>
+                      <td className="mono">{range}</td>
+                      <td className="mono r">{formatVnd(r.current)}</td>
+                      <td>
+                        <input
+                          className="input mono"
+                          // text thay vì number: cuộn chuột trên ô number sẽ đổi giá ngoài ý muốn
+                          type="text"
+                          inputMode="numeric"
+                          aria-label={`Giá mới ${range}`}
+                          aria-invalid={!!err}
+                          aria-describedby={err ? errId : undefined}
+                          value={r.input}
+                          onChange={(e) => setInput(r.time_slot_id, e.target.value)}
+                        />
+                        {err && <span id={errId} className="field__err" role="alert">{err}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </form>
+  );
+}
+
 export default function CourtEditPage() {
   const { courtId } = useParams();
   const { user } = useOutletContext();
@@ -47,6 +276,18 @@ export default function CourtEditPage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pricesDirty, setPricesDirty] = useState(false);
+
+  // Đóng tab hoặc tải lại khi bảng giá chưa lưu: trình duyệt tự hiện hộp hỏi rời trang.
+  useEffect(() => {
+    if (!pricesDirty) return;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = ""; // Chrome cũ cần returnValue
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [pricesDirty]);
 
   // ── Load ──
   useEffect(() => {
@@ -123,6 +364,14 @@ export default function CourtEditPage() {
     setApiError("");
     if (Object.keys(errs).length) return;
 
+    // Lưu sân xong sẽ chuyển trang, giá đang nhập ở bảng giá sẽ mất.
+    if (
+      pricesDirty &&
+      !window.confirm(CONFIRM_LEAVE_PRICES)
+    ) {
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await updateCourt(courtId, {
@@ -188,17 +437,24 @@ export default function CourtEditPage() {
   }
 
   const backTo = `/owner/facilities/${facility.id}`;
+  // Rời trang bằng link "Hủy" hoặc "← cơ sở" khi bảng giá chưa lưu thì hỏi trước.
+  const confirmLeave = (e) => {
+    if (pricesDirty && !window.confirm(CONFIRM_LEAVE_PRICES)) {
+      e.preventDefault();
+    }
+  };
 
   return (
+    <>
     <form onSubmit={handleSubmit} noValidate>
       {/* ── Header ── */}
       <div className="page-head">
         <div>
-          <Link className="small muted" to={backTo}>← {facility.name}</Link>
+          <Link className="small muted" to={backTo} onClick={confirmLeave}>← {facility.name}</Link>
           <h1>Sửa {court.name}</h1>
         </div>
         <div className="row">
-          <Link className="btn btn--ghost" to={backTo}>Hủy</Link>
+          <Link className="btn btn--ghost" to={backTo} onClick={confirmLeave}>Hủy</Link>
           <button className="btn btn--primary" type="submit" disabled={saving}>
             {saving ? "Đang lưu…" : "Lưu sân"}
           </button>
@@ -320,5 +576,9 @@ export default function CourtEditPage() {
         </div>
       </section>
     </form>
+
+    {/* Form riêng: lưu giá không chuyển trang như nút "Lưu sân" */}
+    <SlotPriceSection courtId={court.id} onDirtyChange={setPricesDirty} />
+    </>
   );
 }
