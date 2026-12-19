@@ -5,16 +5,8 @@ import { useRole } from "../context/RoleContext";
 import { logout } from "../services/authService";
 import Icon from "../components/ui/Icon";
 import Logo from "../components/ui/Logo";
+import UserAvatar from "../components/UserAvatar";
 
-/** Chuyển tên thành chữ viết tắt. */
-function initials(name = "") {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((w) => w[0].toUpperCase())
-    .join("");
-}
 
 /** Format số dư ví theo VND. */
 function vnd(n) {
@@ -82,7 +74,7 @@ function UserMenu() {
         aria-expanded={open}
         aria-label="Tài khoản"
       >
-        <span className="avatar">{initials(user.name)}</span>
+        <UserAvatar user={user} />
       </button>
 
       {open && (
