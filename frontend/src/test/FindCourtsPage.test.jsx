@@ -2,6 +2,7 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import axios from "axios";
 import FindCourtsPage from "../pages/customer/FindCourtsPage";
 
 // ── Mock listFacilities ──────────────────────────────────────────
@@ -436,7 +437,7 @@ describe("Race condition khi đổi chip nhanh", () => {
         new Promise((resolve, reject) => {
           resolveSlowRequest = () => resolve(makeResponse([FAC_10KM]));
           signal?.addEventListener("abort", () =>
-            reject(Object.assign(new Error("canceled"), { name: "CanceledError" }))
+            reject(new axios.CanceledError())
           );
         })
       )
@@ -471,48 +472,44 @@ describe("Race condition khi đổi chip nhanh", () => {
 //  9. Bản đồ không remount khi fetch lại (mapKey ổn định)
 // ─────────────────────────────────────────────────────────────────
 describe("Bản đồ không remount khi fetch lại", () => {
-  it("mapKey chỉ đổi khi userPos thay đổi, không đổi khi fetch lại", async () => {
+  it("mapKey cố định khi userPos không đổi, đổi đúng 1 lần khi bật nearMe", async () => {
     const { MapContainer } = await import("react-leaflet");
     MapContainer.mockClear();
-    const capturedKeys = [];
-    MapContainer.mockImplementation(({ mapKey: _k, ...props }) => {
-      // key không xuất hiện trong props (React xử lý riêng) — dùng data-testid để phân biệt
-      capturedKeys.push(props["data-key"] ?? null);
-      return <div data-testid="map" />;
-    });
-
-    // Truyền key xuống qua data attribute để kiểm tra được
-    // Thay vào đó: theo dõi số lần MapContainer được gọi với key khác nhau
-    // bằng cách capture toàn bộ calls của mock
-    MapContainer.mockImplementation(() => <div data-testid="map" />);
 
     mockGeoSuccess(10.7769, 106.7009);
     listFacilities
       .mockResolvedValueOnce(makeResponse([FAC_A, FAC_B]))  // mount ban đầu
       .mockResolvedValueOnce(makeResponse([FAC_A, FAC_B]))  // bật nearMe
-      .mockResolvedValueOnce(makeResponse([FAC_A]));        // tìm lại
+      .mockResolvedValueOnce(makeResponse([FAC_A]));        // tìm lại (userPos không đổi)
 
     renderPage();
     await waitFor(() => screen.getByText("Sân A"));
 
-    // Lúc này chỉ có 1 instance map (key="default")
-    expect(screen.getAllByTestId("map")).toHaveLength(1);
+    // key sau mount ban đầu: avg (không có userPos)
+    const keysBeforeNearMe = MapContainer.mock.calls.map((c) => c[0]?.["data-mapkey"] ?? null);
+    expect(keysBeforeNearMe.every((k) => k === null || k?.startsWith("avg:"))).toBe(true);
 
-    // Bật nearMe → key đổi → unmount + mount lại → vẫn 1 instance
+    MapContainer.mockClear();
+
+    // Bật nearMe → key đổi sang "user:..."
     await userEvent.click(screen.getByRole("button", { name: /gần tôi/i }));
     await waitFor(() => screen.getByRole("button", { name: /tắt gần tôi/i }));
-    expect(screen.getAllByTestId("map")).toHaveLength(1);
 
-    // Lấy snapshot số calls của listFacilities sau nearMe
+    const keysAfterNearMe = MapContainer.mock.calls.map((c) => c[0]?.["data-mapkey"] ?? null);
+    expect(keysAfterNearMe.some((k) => k?.startsWith("user:"))).toBe(true);
+
+    MapContainer.mockClear();
+
+    // Tìm lại (userPos không đổi) → key vẫn là "user:..." như cũ, không có key mới khác
     const callsAfterNearMe = listFacilities.mock.calls.length;
-
-    // Tìm lại (fetch lại, userPos không đổi) → map không remount
     const input = screen.getByRole("textbox", { name: /tên cơ sở/i });
     await userEvent.type(input, "A");
     await userEvent.click(screen.getByRole("button", { name: /tìm sân/i }));
     await waitFor(() => expect(listFacilities).toHaveBeenCalledTimes(callsAfterNearMe + 1));
 
-    // Vẫn đúng 1 instance map (không bị remount)
-    expect(screen.getAllByTestId("map")).toHaveLength(1);
+    const keysAfterSearch = MapContainer.mock.calls.map((c) => c[0]?.["data-mapkey"] ?? null);
+    const uniqueKeys = [...new Set(keysAfterSearch.filter(Boolean))];
+    expect(uniqueKeys).toHaveLength(1);
+    expect(uniqueKeys[0]).toMatch(/^user:/);
   });
 });

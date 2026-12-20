@@ -99,6 +99,13 @@ export default function FindCourtsPage() {
 
   useEffect(() => { fetchFacilities(applied, 1, null, null); }, [fetchFacilities]); // eslint-disable-line
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      clearTimeout(geoErrorTimerRef.current);
+    };
+  }, []);
+
   const goToPage = (pg) => {
     setPage(pg);
     fetchFacilities(applied, pg, nearMe ? userPos : null, radiusKm);
@@ -414,19 +421,24 @@ const userIcon = L.divIcon({
 function FacilitiesMap({ facilities, userPos, radiusKm }) {
   const pinned = facilities.filter((f) => f.latitude != null && f.longitude != null);
 
-  // center chỉ dùng làm giá trị khởi tạo cho MapContainer.
-  // Khi userPos thay đổi, key thay đổi → Leaflet remount và dùng center mới.
-  // Khi chỉ danh sách thay đổi (fetch lại), key giữ nguyên → bản đồ không nhảy.
+  // center: vị trí người dùng nếu có, không thì trung bình tọa độ các sân, fallback HCM.
   const center = userPos
     ? [userPos.lat, userPos.lng]
-    : DEFAULT_CENTER;
+    : pinned.length > 0
+      ? [
+          pinned.reduce((s, f) => s + f.latitude,  0) / pinned.length,
+          pinned.reduce((s, f) => s + f.longitude, 0) / pinned.length,
+        ]
+      : DEFAULT_CENTER;
 
-  // key chỉ đổi khi tọa độ người dùng thực sự thay đổi (bật/tắt Gần tôi, lần đầu định vị).
-  // Dùng chuỗi cố định khi không có userPos để tránh remount theo danh sách sân.
-  const mapKey = userPos ? `${userPos.lat},${userPos.lng}` : "default";
+  // mapKey khi có userPos: cố định theo tọa độ người dùng → không remount khi đổi bán kính/phân trang.
+  // mapKey khi không có userPos: theo trung bình làm tròn → remount khi kết quả lọc thay đổi vùng.
+  const mapKey = userPos
+    ? `user:${userPos.lat},${userPos.lng}`
+    : `avg:${center[0].toFixed(2)},${center[1].toFixed(2)}`;
 
   return (
-    <MapContainer center={center} zoom={DEFAULT_ZOOM} key={mapKey}>
+    <MapContainer center={center} zoom={DEFAULT_ZOOM} key={mapKey} data-mapkey={mapKey}>
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
