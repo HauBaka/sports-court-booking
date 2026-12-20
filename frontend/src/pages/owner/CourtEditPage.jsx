@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom
 import { Icon, Select } from "../../components/ui";
 import { getCourt, getCourtSlots, updateCourt, updateSlotPrices } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
+import PhotoUploader from "../../components/PhotoUploader";
 import { formatTime, formatVnd } from "../../utils/format";
 
 const SPORTS = [
@@ -276,6 +277,7 @@ export default function CourtEditPage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState([]);
   const [pricesDirty, setPricesDirty] = useState(false);
 
   // Đóng tab hoặc tải lại khi bảng giá chưa lưu: trình duyệt tự hiện hộp hỏi rời trang.
@@ -308,6 +310,7 @@ export default function CourtEditPage() {
         }
         setCourt(c);
         setFacility(f);
+        setPhotos(c.photos ?? []);
         setForm({
           name: c.name,
           court_type: c.court_type ?? "",
@@ -574,6 +577,16 @@ export default function CourtEditPage() {
             />
           </div>
         </div>
+      </section>
+
+      {/* ── Ảnh sân con ── */}
+      <section className="card" style={{ marginTop: 16 }}>
+        <PhotoUploader
+          kind="court"
+          id={Number(courtId)}
+          photos={photos}
+          onChange={setPhotos}
+        />
       </section>
     </form>
 

@@ -157,7 +157,7 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | **2. Xác thực & Phân quyền (Auth)** | `AUTH_INVALID_CREDENTIALS` | **401** | Email hoặc mật khẩu không chính xác khi đăng nhập. |
 | | `AUTH_LOGIN_TOO_MANY_ATTEMPTS` | **429** | Email đang bị giới hạn đăng nhập sau 5 lần sai trong 15 phút. |
 | | `AUTH_TOKEN_EXPIRED` | **401** | Access token JWT đã hết hạn (`exp`), cần đăng nhập lại. |
-| | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT hoặc chữ ký xác thực HMAC không hợp lệ. |
+| | `AUTH_TOKEN_INVALID` | **401** | Token không đúng định dạng JWT, chữ ký xác thực HMAC không hợp lệ, hoặc token đã bị thu hồi (đăng xuất, đặt lại mật khẩu) hay thiếu `jti`. Cần đăng nhập lại. |
 | | `AUTH_UNAUTHORIZED` | **401** | Request yêu cầu đăng nhập nhưng thiếu Header `Authorization: Bearer <token>`. |
 | | `AUTH_FORBIDDEN` | **403** | Không đủ quyền truy cập (ví dụ khách hàng gọi API admin hoặc chủ sân khác). |
 | | `AUTH_EMAIL_EXISTS` | **409** | Email đã được đăng ký bởi tài khoản khác trong hệ thống. |

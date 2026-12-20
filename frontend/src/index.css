@@ -93,6 +93,17 @@ p { margin: 0; }
 /* ── Avatar & user menu ──────────────────────────────────────── */
 .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 500; border: 0; flex: none; }
 .avatar--lg { width: 64px; height: 64px; font-size: 22px; }
+img.avatar { object-fit: cover; }
+
+/* ── Nút đổi ảnh đại diện trên trang hồ sơ ── */
+.avatar-btn {
+  position: relative; display: grid; place-items: center;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  border-radius: 50%; flex: none;
+}
+.avatar-btn .avatar--lg { transition: filter .2s; }
+.avatar-btn:hover .avatar--lg,
+.avatar-btn[aria-expanded="true"] .avatar--lg { filter: brightness(.7); }
 .menu { position: relative; }
 .menu__btn { display: flex; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer; padding: 4px; border-radius: 999px; }
 .menu__panel { position: absolute; right: 0; top: calc(100% + 10px); width: 280px; background: var(--surface); border: 0; border-radius: var(--r-lg); padding: 8px; box-shadow: var(--shadow-lg); animation: pop .22s var(--ease); transform-origin: top right; }
@@ -1119,6 +1130,36 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* ── PhotoUploader — mỗi ảnh nằm trong ô riêng để gắn nhãn và nút xóa ── */
+.fedit__ph {
+  position: relative;
+  width: 72px; height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.fedit__ph img { display: block; }
+.fedit__ph--pending { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.fedit__ph-name {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  padding: 4px; font-size: 10px; text-align: center; word-break: break-all;
+}
+.fedit__ph-tag {
+  position: absolute; left: 4px; bottom: 4px;
+  padding: 1px 6px; border-radius: 6px;
+  background: var(--surface-2); color: var(--muted);
+  font-size: 10px; line-height: 16px;
+}
+.fedit__ph-tag--new { color: var(--accent); }
+.fedit__ph-del {
+  position: absolute; top: 2px; right: 2px;
+  width: 22px; height: 22px;
+  background: var(--surface-2);
+}
+.photo-up__actions { display: flex; gap: 8px; margin-top: 10px; }
+.photo-up__hint { margin-top: 8px; }
+.photo-up .field__err { margin-top: 8px; }
 @media (max-width: 1023px) { .fedit__info { grid-template-columns: 1fr; } }
 
 /* ── Pricing page ────────────────────────────────────────────── */

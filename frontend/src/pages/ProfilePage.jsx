@@ -4,19 +4,15 @@ import { useUser } from "../context/UserContext";
 import { useRole } from "../context/RoleContext";
 import { getMyWallet, getMyTransactions } from "../services/walletService";
 import { listBookings } from "../services/bookingService";
-import Icon from "../components/ui/Icon";
 import StatusBadge from "../components/ui/StatusBadge";
+import UserAvatar from "../components/UserAvatar";
+import PhotoUploader from "../components/PhotoUploader";
 
 const ROLE_LABEL = {
   customer: "Khách hàng",
   owner:    "Chủ sân",
   admin:    "Quản trị viên",
 };
-
-/** Chữ viết tắt từ tên — "Nguyễn Minh" → "NM" */
-function initials(name = "") {
-  return name.split(" ").filter(Boolean).slice(-2).map((w) => w[0].toUpperCase()).join("");
-}
 
 /** Format "2026-11-25T08:49:00" → "T4 25/11 · 08:49" */
 function fmtDateTime(iso) {
@@ -58,14 +54,15 @@ function fmtSlots(slots = []) {
 }
 
 export default function ProfilePage() {
-  const { user, loading: userLoading } = useUser();
+  const { user, loading: userLoading, patchUser } = useUser();
   const { role } = useRole();
   const isCustomer = role === "customer";
 
-  const [wallet,   setWallet]   = useState(null);
-  const [recentTx, setRecentTx] = useState([]);
-  const [bookings, setBookings] = useState([]);
-  const [totalBk,  setTotalBk]  = useState(null);
+  const [wallet,      setWallet]      = useState(null);
+  const [recentTx,    setRecentTx]    = useState([]);
+  const [bookings,    setBookings]    = useState([]);
+  const [totalBk,     setTotalBk]     = useState(null);
+  const [showUpload,  setShowUpload]  = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -100,7 +97,17 @@ export default function ProfilePage() {
           <section className="card prof__card">
             {/* Avatar + tên + badge */}
             <div className="row" style={{ "--gap": "16px", marginBottom: 20 }}>
-              <span className="avatar avatar--lg">{initials(user.name)}</span>
+              {/* Nhấn vào avatar để mở / đóng khối đổi ảnh */}
+              <button
+                type="button"
+                className="avatar-btn"
+                title="Đổi ảnh đại diện"
+                aria-label="Đổi ảnh đại diện"
+                aria-expanded={showUpload}
+                onClick={() => setShowUpload((v) => !v)}
+              >
+                <UserAvatar user={user} lg />
+              </button>
               <div>
                 <h1 style={{ fontSize: 28, fontWeight: 500 }}>{user.name}</h1>
                 <div className="row" style={{ "--gap": "10px", marginTop: 6 }}>
@@ -129,6 +136,18 @@ export default function ProfilePage() {
             </dl>
 
             <hr className="divider" />
+
+            {showUpload && (
+              <PhotoUploader
+                kind="avatar"
+                id={user.id}
+                photos={user.avatar_url ? [{ id: "avatar", url: user.avatar_url }] : []}
+                onChange={(next) => {
+                  if (next[0]?.url) patchUser({ avatar_url: next[0].url });
+                  setShowUpload(false);
+                }}
+              />
+            )}
 
             <div className="row" style={{ "--gap": "10px" }}>
               <button className="btn" disabled style={{ opacity: 0.5, cursor: "not-allowed" }}>

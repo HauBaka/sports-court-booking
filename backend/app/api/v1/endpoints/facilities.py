@@ -42,6 +42,34 @@ def format_court(court: Court) -> dict:
     }
 
 
+EARTH_RADIUS_KM = 6371.0088
+KM_PER_DEGREE = 111.0
+
+
+def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Khoảng cách đường tròn lớn giữa hai toạ độ, đơn vị km."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = phi2 - phi1
+    d_lambda = math.radians(lng2 - lng1)
+    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(min(1.0, math.sqrt(a)))
+
+
+def bounding_box(lat: float, lng: float, radius_km: float) -> tuple:
+    """Khung chữ nhật bao hình tròn: (lat_min, lat_max, lng_min, lng_max).
+
+    1° vĩ độ ≈ 111 km. 1° kinh độ chỉ dài 111 * cos(vĩ độ) km nên độ lệch kinh độ phải chia thêm cho cos(lat),
+    nếu không khung quá hẹp và cắt nhầm cơ sở nằm sát mép đông/tây của bán kính.
+    Gần cực (cos ~ 0) thì bỏ giới hạn kinh độ (trả None) để không loại nhầm.
+    """
+    d_lat = radius_km / KM_PER_DEGREE
+    cos_lat = math.cos(math.radians(lat))
+    if cos_lat < 1e-6 or radius_km / (KM_PER_DEGREE * cos_lat) >= 180:
+        return lat - d_lat, lat + d_lat, None, None
+    d_lng = radius_km / (KM_PER_DEGREE * cos_lat)
+    return lat - d_lat, lat + d_lat, lng - d_lng, lng + d_lng
+
+
 def format_facility(
     facility: Facility,
     min_price: Optional[int] = 0,
@@ -49,6 +77,7 @@ def format_facility(
     total_courts: int = 0,
     avg_rating: Optional[float] = None,
     review_count: int = 0,
+    distance_km: Optional[float] = None,
 ) -> dict:
     return {
         "id": facility.id,
@@ -67,6 +96,7 @@ def format_facility(
         "total_courts": total_courts,
         "avg_rating": avg_rating,
         "review_count": review_count,
+        "distance_km": distance_km,
     }
 
 
@@ -78,10 +108,28 @@ def list_facilities(
     sport_id: Optional[int] = Query(None, description="Lọc theo ID môn thể thao"),
     city: Optional[str] = Query(None, description="Lọc theo tỉnh/thành phố"),
     search: Optional[str] = Query(None, description="Tìm kiếm theo tên cơ sở hoặc địa chỉ"),
+    lat: Optional[float] = Query(None, ge=-90, le=90, description="Vĩ độ vị trí của khách (cần đủ cả lat, lng, radius_km)"),
+    lng: Optional[float] = Query(None, ge=-180, le=180, description="Kinh độ vị trí của khách (cần đủ cả lat, lng, radius_km)"),
+    # le=20040 (hơn nửa chu vi Trái Đất): chặn inf, nếu không between(-inf, inf) làm MySQL báo lỗi 500, và chặn bán kính vô nghĩa kéo cả bảng vào bộ nhớ
+    radius_km: Optional[float] = Query(None, gt=0, le=20040, description="Bán kính tìm kiếm tính bằng km, tối đa 20040 (cần đủ cả lat, lng, radius_km)"),
     page: int = Query(1, ge=1, description="Trang hiện tại (1-indexed)"),
     limit: int = Query(10, ge=1, le=100, description="Số lượng trên một trang"),
     db: Session = Depends(get_db),
 ):
+    # lat, lng, radius_km đi cùng nhau: đủ cả ba hoặc không có cái nào
+    geo_params = {"lat": lat, "lng": lng, "radius_km": radius_km}
+    missing = [name for name, value in geo_params.items() if value is None]
+    if missing and len(missing) < len(geo_params):
+        raise BusinessException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="VALIDATION_ERROR",
+            message="Dữ liệu gửi lên không hợp lệ.",
+            details=[
+                {"field": name, "issue": "lat, lng và radius_km phải được gửi cùng nhau."}
+                for name in missing
+            ],
+        )
+
     query = db.query(Facility).filter(Facility.is_active == True)
 
     if sport_id is not None:
@@ -103,10 +151,33 @@ def list_facilities(
             )
         )
 
-    total = query.count()
+    distance_map: dict = {}
+    if lat is not None and lng is not None and radius_km is not None:
+        # Lọc thô bằng khung chữ nhật ngay trong SQL. Cơ sở thiếu tọa độ (NULL) tự bị loại vì so sánh với NULL không đúng.
+        lat_min, lat_max, lng_min, lng_max = bounding_box(lat, lng, radius_km)
+        query = query.filter(Facility.latitude.between(lat_min, lat_max))
+        if lng_min is not None:
+            query = query.filter(Facility.longitude.between(lng_min, lng_max))
+
+        # Khoảng cách tính ở Python nên không phân trang bằng SQL được: tính hết các cơ sở trong khung,
+        # loại cơ sở ngoài bán kính, sắp tăng dần theo khoảng cách rồi mới cắt trang.
+        nearby = []
+        for f in query.all():
+            distance = haversine_km(lat, lng, cast(float, to_float(f.latitude)), cast(float, to_float(f.longitude)))
+            if distance <= radius_km:
+                nearby.append((distance, f))
+        nearby.sort(key=lambda item: (item[0], item[1].id))
+
+        total = len(nearby)
+        offset = (page - 1) * limit
+        page_items = nearby[offset:offset + limit]
+        facilities = [f for _, f in page_items]
+        distance_map = {f.id: round(d, 2) for d, f in page_items}
+    else:
+        total = query.count()
+        offset = (page - 1) * limit
+        facilities = query.order_by(Facility.id.asc()).offset(offset).limit(limit).all()
     total_pages = math.ceil(total / limit) if total > 0 else 0
-    offset = (page - 1) * limit
-    facilities = query.order_by(Facility.id.asc()).offset(offset).limit(limit).all()
 
     # Gộp tính giá và số sân của cả trang bằng 2 query GROUP BY thay vì 2 query cho mỗi cơ sở
     facility_ids = [f.id for f in facilities]
@@ -151,6 +222,7 @@ def list_facilities(
                 total_courts=count_map.get(f.id, 0),
                 avg_rating=avg_rating,
                 review_count=review_count,
+                distance_km=distance_map.get(f.id),
             )
         )
 

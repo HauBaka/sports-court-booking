@@ -4,6 +4,7 @@ import { createFacility } from "../../services/facilityService";
 import { EMPTY_FORM, toFacilityPayload, validateFacility } from "../../utils/facilityForm";
 import Icon from "../../components/ui/Icon";
 import Select from "../../components/ui/Select";
+import PhotoUploader from "../../components/PhotoUploader";
 
 const HOURS = Array.from({ length: 24 }, (_, h) =>
   `${String(h).padStart(2, "0")}:00`
@@ -18,6 +19,8 @@ export default function FacilityCreatePage() {
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState(null); // { id, name }
+  const [createdPhotos, setCreatedPhotos] = useState([]);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -47,9 +50,8 @@ export default function FacilityCreatePage() {
     try {
       const payload = { ...toFacilityPayload(form) };
       const res = await createFacility(payload);
-      navigate("/owner/facilities", {
-        state: { created: { id: res.data.id, name: res.data.name } },
-      });
+      setCreated({ id: res.data.id, name: res.data.name });
+      // Không navigate ngay: để chủ sân upload ảnh trước trong cột phải
     } catch (err) {
       showApiError(err);
     } finally {
@@ -64,11 +66,20 @@ export default function FacilityCreatePage() {
       {/* Page head */}
       <div className="page-head">
         <h1>Thêm cơ sở</h1>
-        <button className="btn btn--primary" type="submit" disabled={submitting}>
-          {submitting ? "Đang tạo…" : "Tạo cơ sở"}
-        </button>
+        {!created ? (
+          <button className="btn btn--primary" type="submit" disabled={submitting}>
+            {submitting ? "Đang tạo…" : "Tạo cơ sở"}
+          </button>
+        ) : (
+          <button
+            className="btn btn--primary"
+            type="button"
+            onClick={() => navigate("/owner/facilities", { state: { created } })}
+          >
+            Xong
+          </button>
+        )}
       </div>
-
       {/* Tabs */}
       <div className="seg seg--scroll fedit__tabs" role="tablist" aria-label="Mục">
         {[
@@ -90,14 +101,21 @@ export default function FacilityCreatePage() {
       {tab === "info" && (
         <div className="fedit__info">
 
-          {/* Cột trái: form */}
+          {/* Cột trái: form — khóa sau khi đã tạo */}
           <section className="card">
+            {created && (
+              <div className="notice notice--success" style={{ marginBottom: 16 }}>
+                <Icon name="check" size={16} />
+                Đã tạo cơ sở. Bạn có thể thêm ảnh bên phải; các thông tin khác chỉnh sửa ở trang chi tiết cơ sở.
+              </div>
+            )}
             {apiError && (
               <div className="notice notice--danger" style={{ marginBottom:16 }}>
                 <Icon name="alert" size={16} />{apiError}
               </div>
             )}
 
+            <fieldset disabled={!!created} style={{ border: 0, padding: 0, margin: 0 }}>
             <div className="form-grid">
               {/* Tên cơ sở — full width */}
               <div className="field full">
@@ -169,9 +187,10 @@ export default function FacilityCreatePage() {
                   value={form.description} onChange={set("description")} />
               </div>
             </div>
+            </fieldset>
           </section>
 
-          {/* Cột phải: giờ + tiện ích + ảnh */}
+          {/* Cột phải: giờ + ảnh */}
           <section className="card fedit__aside">
 
             <hr className="divider" />
@@ -184,6 +203,7 @@ export default function FacilityCreatePage() {
                   <label htmlFor="fc-open">Giờ mở cửa</label>
                   <Select id="fc-open" className="select mono"
                     value={form.open_time} onChange={set("open_time")}
+                    disabled={!!created}
                     aria-invalid={!!errors.open_time}>
                     <option value="">-- Chọn giờ --</option>
                     {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
@@ -194,6 +214,7 @@ export default function FacilityCreatePage() {
                   <label htmlFor="fc-close">Giờ đóng cửa</label>
                   <Select id="fc-close" className="select mono"
                     value={form.close_time} onChange={set("close_time")}
+                    disabled={!!created}
                     aria-invalid={!!errors.close_time}>
                     <option value="">-- Chọn giờ --</option>
                     {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
@@ -202,6 +223,24 @@ export default function FacilityCreatePage() {
                 </div>
               </div>
             </div>
+
+            <hr className="divider" />
+
+            {created ? (
+              <PhotoUploader
+                kind="facility"
+                id={created.id}
+                photos={createdPhotos}
+                onChange={setCreatedPhotos}
+              />
+            ) : (
+              <div>
+                <h3>Ảnh cơ sở</h3>
+                <p className="muted small" style={{ marginTop: 6 }}>
+                  Lưu cơ sở trước để thêm ảnh.
+                </p>
+              </div>
+            )}
 
           </section>
         </div>

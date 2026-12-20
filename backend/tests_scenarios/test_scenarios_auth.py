@@ -1,4 +1,4 @@
-"""Kịch bản AUTH-01..06 (docs/test-scenarios.md mục 4). Chạy trên CSDL test đã nạp seed."""
+"""Kịch bản AUTH-01..06, AUTH-15..17 (docs/test-scenarios.md mục 4). Chạy trên CSDL test đã nạp seed."""
 import random
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.database import engine
-from .helpers import API, OTP_CODE, PASSWORD, login, register
+from .helpers import API, CUSTOMER_A, OTP_CODE, PASSWORD, login, register
 
 
 def register_body(email, phone):
@@ -124,3 +124,41 @@ def test_auth_15_concurrent_login_failures_share_one_counter(client):
     finally:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM login_attempts WHERE email = :email"), {"email": email})
+
+
+def test_auth_16_dang_xuat_thu_hoi_token(client):
+    """Đăng xuất xong, token đó gọi /auth/me trả 401 AUTH_TOKEN_INVALID. Token của phiên khác vẫn dùng được."""
+    token = login(client, CUSTOMER_A).json()["data"]["access_token"]
+    other = login(client, CUSTOMER_A).json()["data"]["access_token"]
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+    assert client.post(f"{API}/auth/logout", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+    res = client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 401
+    assert res.json()["error"]["code"] == "AUTH_TOKEN_INVALID"
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {other}"}).status_code == 200
+
+
+def test_auth_17_dat_lai_mat_khau_thu_hoi_token_cu(client):
+    email = f"revoke.{uuid.uuid4().hex[:8]}@scb.vn"
+    phone = "09" + "".join(random.choices("0123456789", k=8))
+    assert request_otp(client, email).status_code == 200
+    assert client.post(f"{API}/auth/register", json=register_body(email, phone)).status_code == 201
+    old_token = login(client, email).json()["data"]["access_token"]
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 200
+
+    # Vừa xin mã đăng ký nên xóa dòng OTP để khỏi chờ 60 giây (giống AUTH-07).
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM email_otps WHERE email = :e"), {"e": email})
+    assert request_otp(client, email, "RESET_PASSWORD").status_code == 200
+    new_password = "MatKhauMoi456#"
+    res = client.post(f"{API}/auth/password/reset",
+                      json={"email": email, "otp_code": OTP_CODE, "new_password": new_password})
+    assert res.status_code == 200
+
+    res = client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {old_token}"})
+    assert res.status_code == 401
+    assert res.json()["error"]["code"] == "AUTH_TOKEN_INVALID"
+    new_token = login(client, email, new_password).json()["data"]["access_token"]
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200

@@ -6,6 +6,9 @@ import FacilityCreatePage from "./FacilityCreatePage";
 import { createFacility } from "../../services/facilityService";
 
 vi.mock("../../services/facilityService", () => ({ createFacility: vi.fn() }));
+vi.mock("../../components/PhotoUploader", () => ({
+  default: () => <div data-testid="photo-uploader" />,
+}));
 
 function ListStub() {
   const created = useLocation().state?.created;
@@ -74,12 +77,19 @@ describe("FacilityCreatePage", () => {
     expect(createFacility).not.toHaveBeenCalled();
   });
 
-  it("gửi đúng body theo API rồi về danh sách kèm thông tin cơ sở vừa tạo", async () => {
+  it("gửi đúng body theo API rồi hiện uploader ảnh ở cột phải, nhấn Xong mới về danh sách", async () => {
     createFacility.mockResolvedValue({ data: { id: 9, name: "Cơ Sở Cầu Lông Tân Bình" } });
     setup();
     await fillValid();
     submit();
-    expect(await screen.findByText("DANH_SACH: Cơ Sở Cầu Lông Tân Bình")).toBeTruthy();
+
+    // Sau khi tạo thành công: vẫn ở tab Thông tin, uploader ảnh xuất hiện ở cột phải
+    expect(await screen.findByTestId("photo-uploader")).toBeTruthy();
+    expect(screen.queryByText("DANH_SACH:")).toBeNull();
+
+    // Nhấn "Xong" mới navigate về danh sách
+    fireEvent.click(screen.getByRole("button", { name: "Xong" }));
+    expect(screen.getByText("DANH_SACH: Cơ Sở Cầu Lông Tân Bình")).toBeTruthy();
     expect(createFacility).toHaveBeenCalledWith({
       name: "Cơ Sở Cầu Lông Tân Bình",
       address: "123 Hoàng Hoa Thám",

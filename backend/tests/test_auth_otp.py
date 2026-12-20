@@ -282,6 +282,28 @@ def test_dat_lai_mat_khau_mat_khau_cu_401_moi_dang_nhap_duoc(client, sent):
     assert login(client, EMAIL, NEW_PASSWORD).status_code == 200
 
 
+def test_dat_lai_mat_khau_thu_hoi_token_cu(client, sent):
+    old_token = login(client, EMAIL, OLD_PASSWORD).json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {old_token}"}
+    assert client.get(f"{API}/auth/me", headers=headers).status_code == 200
+
+    ask_otp(client, EMAIL, "RESET_PASSWORD")
+    assert reset(client).status_code == 200
+
+    res = client.get(f"{API}/auth/me", headers=headers)
+    assert res.status_code == 401
+    assert error_code(res) == "AUTH_TOKEN_INVALID"
+    new_token = login(client, EMAIL, NEW_PASSWORD).json()["data"]["access_token"]
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
+
+
+def test_dat_lai_mat_khau_sai_otp_khong_thu_hoi_token(client, sent):
+    token = login(client, EMAIL, OLD_PASSWORD).json()["data"]["access_token"]
+    ask_otp(client, EMAIL, "RESET_PASSWORD")
+    assert error_code(reset(client, code=WRONG)) == "AUTH_OTP_INVALID"
+    assert client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+
 def test_password_reset_clears_login_lock_only_after_valid_otp(client, sent):
     for _ in range(5):
         assert login(client, EMAIL, "WrongPassword123@").status_code == 401
