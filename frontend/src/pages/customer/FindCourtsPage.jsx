@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { listFacilities } from "../../services/facilityService";
@@ -23,6 +23,12 @@ const SPORTS = [
   { id: 3,   name: "Bóng đá mini" },
 ];
 
+const RADIUS_OPTIONS = [
+  { value: 3,  label: "3 km" },
+  { value: 5,  label: "5 km" },
+  { value: 10, label: "10 km" },
+];
+
 const PAGE_LIMIT = 10;
 
 export default function FindCourtsPage() {
@@ -34,6 +40,13 @@ export default function FindCourtsPage() {
   // ── Params đã áp dụng ──
   const [applied, setApplied] = useState({ search: "", city: "", sportId: "" });
 
+  // ── Gần tôi ──
+  const [nearMe,       setNearMe]       = useState(false);   // chế độ đang bật
+  const [radiusKm,     setRadiusKm]     = useState(5);       // bán kính đang chọn
+  const [userPos,      setUserPos]      = useState(null);    // { lat, lng }
+  const [geoStatus,    setGeoStatus]    = useState("idle");  // idle | locating
+  const [geoError,     setGeoError]     = useState("");
+
   // ── Phân trang ──
   const [page,       setPage]       = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -44,13 +57,18 @@ export default function FindCourtsPage() {
   const [status,   setStatus]   = useState("loading");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const fetchFacilities = useCallback(async (params, pg) => {
+  const fetchFacilities = useCallback(async (params, pg, pos, radius) => {
     setStatus("loading");
     try {
       const query = { page: pg, limit: PAGE_LIMIT };
       if (params.search.trim())  query.search   = params.search.trim();
       if (params.city.trim())    query.city     = params.city.trim();
       if (params.sportId !== "") query.sport_id = params.sportId;
+      if (pos) {
+        query.lat       = pos.lat;
+        query.lng       = pos.lng;
+        query.radius_km = radius;
+      }
       const res = await listFacilities(query);
       setItems(res.data ?? []);
       setTotal(res.meta?.total ?? 0);
@@ -62,11 +80,11 @@ export default function FindCourtsPage() {
     }
   }, []);
 
-  useEffect(() => { fetchFacilities(applied, 1); }, [fetchFacilities]); // eslint-disable-line
+  useEffect(() => { fetchFacilities(applied, 1, null, null); }, [fetchFacilities]); // eslint-disable-line
 
   const goToPage = (pg) => {
     setPage(pg);
-    fetchFacilities(applied, pg);
+    fetchFacilities(applied, pg, nearMe ? userPos : null, radiusKm);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -74,7 +92,59 @@ export default function FindCourtsPage() {
     const params = { search, city, sportId };
     setApplied(params);
     setPage(1);
-    fetchFacilities(params, 1);
+    // Nếu đang bật gần tôi thì vẫn giữ vị trí, chỉ cập nhật bộ lọc văn bản
+    fetchFacilities(params, 1, nearMe ? userPos : null, radiusKm);
+  };
+
+  // ── Xử lý nút "Gần tôi" ──
+  const handleNearMe = () => {
+    if (nearMe) {
+      // Tắt chế độ gần tôi
+      setNearMe(false);
+      setUserPos(null);
+      setGeoStatus("idle");
+      setGeoError("");
+      setPage(1);
+      fetchFacilities(applied, 1, null, null);
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      setGeoError("Trình duyệt của bạn không hỗ trợ định vị.");
+      return;
+    }
+
+    setGeoStatus("locating");
+    setGeoError("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserPos(coords);
+        setNearMe(true);
+        setGeoStatus("idle");
+        setPage(1);
+        fetchFacilities(applied, 1, coords, radiusKm);
+      },
+      (err) => {
+        setGeoStatus("idle");
+        const msg = err.code === err.PERMISSION_DENIED
+          ? "Bạn đã từ chối cấp quyền định vị."
+          : err.code === err.POSITION_UNAVAILABLE
+            ? "Không xác định được vị trí. Vui lòng thử lại."
+            : "Hết thời gian lấy vị trí. Vui lòng thử lại.";
+        setGeoError(msg);
+        setTimeout(() => setGeoError(""), 4000);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  const handleRadiusChange = (newRadius) => {
+    setRadiusKm(newRadius);
+    if (nearMe && userPos) {
+      setPage(1);
+      fetchFacilities(applied, 1, userPos, newRadius);
+    }
   };
 
   return (
@@ -137,6 +207,57 @@ export default function FindCourtsPage() {
           </button>
         </form>
 
+        {/* Thanh Gần tôi */}
+        <div className="nearme-bar">
+          <button
+            type="button"
+            className={`nearme-bar__btn${nearMe ? " nearme-bar__btn--active" : ""}`}
+            onClick={handleNearMe}
+            disabled={geoStatus === "locating"}
+            aria-pressed={nearMe}
+          >
+            {geoStatus === "locating" ? (
+              <>
+                <span className="nearme-bar__spinner" aria-hidden="true" />
+                Đang định vị…
+              </>
+            ) : (
+              <>
+                <Icon name="pin" size={16} />
+                {nearMe ? "Tắt Gần tôi" : "Gần tôi"}
+              </>
+            )}
+          </button>
+
+          {nearMe && (
+            <div className="nearme-bar__radius" role="group" aria-label="Chọn bán kính">
+              {RADIUS_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`nearme-bar__chip${radiusKm === opt.value ? " nearme-bar__chip--active" : ""}`}
+                  onClick={() => handleRadiusChange(opt.value)}
+                  aria-pressed={radiusKm === opt.value}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {geoError && (
+            <span className="nearme-bar__error small" role="alert">
+              <Icon name="alert" size={14} />{geoError}
+            </span>
+          )}
+
+          {nearMe && userPos && (
+            <span className="nearme-bar__info muted small">
+              Hiển thị sân trong vòng {radiusKm} km quanh vị trí của bạn · sắp xếp theo khoảng cách
+            </span>
+          )}
+        </div>
+
         {status === "ready" && (
           <div className="result-bar">
             <span className="muted small">
@@ -159,7 +280,7 @@ export default function FindCourtsPage() {
               <div className="notice notice--danger" role="alert">
                 <Icon name="alert" size={16} />
                 <span>{errorMsg}</span>
-                <button className="btn btn--sm" type="button" onClick={() => fetchFacilities(applied, page)}>
+                <button className="btn btn--sm" type="button" onClick={() => fetchFacilities(applied, page, nearMe ? userPos : null, radiusKm)}>
                   Thử lại
                 </button>
               </div>
@@ -189,7 +310,7 @@ export default function FindCourtsPage() {
           </div>
 
           <div className="map">
-            <FacilitiesMap facilities={items} />
+            <FacilitiesMap facilities={items} userPos={nearMe ? userPos : null} radiusKm={radiusKm} />
           </div>
         </div>
       </div>
@@ -228,6 +349,12 @@ function FacilityCard({ facility }) {
             )}
           </div>
           <div className="fac__foot-right">
+            {facility.distance_km != null && (
+              <span className="badge badge--distance">
+                <Icon name="pin" size={12} />
+                {facility.distance_km.toFixed(2)} km
+              </span>
+            )}
             {facility.total_courts != null && (
               <span className="badge badge--deposited">{facility.total_courts} sân</span>
             )}
@@ -253,14 +380,39 @@ function FacilityCard({ facility }) {
 const DEFAULT_CENTER = [10.7769, 106.7009];
 const DEFAULT_ZOOM   = 12;
 
-function FacilitiesMap({ facilities }) {
+/** Căn giữa bản đồ về vị trí người dùng khi userPos thay đổi */
+function MapRecenter({ center }) {
+  const map = useMap();
+  useEffect(() => { map.setView(center, map.getZoom()); }, [center, map]);
+  return null;
+}
+
+/** Icon marker vị trí người dùng (màu xanh dương) */
+const userIcon = L.divIcon({
+  className: "",
+  html: `<div style="
+    width:16px;height:16px;
+    background:#2563eb;
+    border:3px solid #fff;
+    border-radius:50%;
+    box-shadow:0 0 0 3px rgba(37,99,235,0.35);
+  "></div>`,
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+});
+
+function FacilitiesMap({ facilities, userPos, radiusKm }) {
   const pinned = facilities.filter((f) => f.latitude != null && f.longitude != null);
-  const center = pinned.length > 0
-    ? [
-        pinned.reduce((s, f) => s + f.latitude,  0) / pinned.length,
-        pinned.reduce((s, f) => s + f.longitude, 0) / pinned.length,
-      ]
-    : DEFAULT_CENTER;
+
+  // Nếu có vị trí người dùng, căn giữa vào đó; không thì dùng trung bình các sân
+  const center = userPos
+    ? [userPos.lat, userPos.lng]
+    : pinned.length > 0
+      ? [
+          pinned.reduce((s, f) => s + f.latitude,  0) / pinned.length,
+          pinned.reduce((s, f) => s + f.longitude, 0) / pinned.length,
+        ]
+      : DEFAULT_CENTER;
 
   return (
     <MapContainer center={center} zoom={DEFAULT_ZOOM} key={center.join(",")}>
@@ -268,6 +420,29 @@ function FacilitiesMap({ facilities }) {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
       />
+
+      {/* Căn giữa lại khi vị trí thay đổi mà không re-mount */}
+      {userPos && <MapRecenter center={[userPos.lat, userPos.lng]} />}
+
+      {/* Vị trí người dùng + vòng tròn bán kính */}
+      {userPos && (
+        <>
+          <Circle
+            center={[userPos.lat, userPos.lng]}
+            radius={radiusKm * 1000}
+            pathOptions={{ color: "#2563eb", fillColor: "#2563eb", fillOpacity: 0.07, weight: 1.5 }}
+          />
+          <Marker position={[userPos.lat, userPos.lng]} icon={userIcon}>
+            <Popup>
+              <strong>Vị trí của bạn</strong>
+              <br />
+              <span className="muted small">Bán kính tìm kiếm: {radiusKm} km</span>
+            </Popup>
+          </Marker>
+        </>
+      )}
+
+      {/* Marker các cơ sở */}
       {pinned.map((f) => (
         <Marker key={f.id} position={[f.latitude, f.longitude]}>
           <Popup>
@@ -276,6 +451,9 @@ function FacilitiesMap({ facilities }) {
               <p>{f.address}</p>
               {[f.district, f.city].filter(Boolean).length > 0 && (
                 <p>{[f.district, f.city].filter(Boolean).join(", ")}</p>
+              )}
+              {f.distance_km != null && (
+                <p className="muted small">Cách bạn {f.distance_km.toFixed(2)} km</p>
               )}
               <a className="link" href={`/courts/${f.id}`}>Xem chi tiết →</a>
             </div>
