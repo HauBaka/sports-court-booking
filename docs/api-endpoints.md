@@ -848,9 +848,10 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   | :--- | :--- | :--- | :--- |
   | `lat` | số thực | từ `-90` đến `90` | Vĩ độ vị trí của khách |
   | `lng` | số thực | từ `-180` đến `180` | Kinh độ vị trí của khách |
-  | `radius_km` | số thực | lớn hơn `0` | Bán kính tìm kiếm, đơn vị km |
+  | `radius_km` | số thực | lớn hơn `0`, tối đa `20040` | Bán kính tìm kiếm, đơn vị km |
 
-  Ba tham số phải đi cùng nhau: gửi đủ cả ba hoặc không gửi cái nào. Gửi thiếu trả `422 VALIDATION_ERROR`, `error.details[].field` là tên các tham số còn thiếu. Giá trị ngoài ràng buộc hoặc không phải số cũng trả `422 VALIDATION_ERROR`, `field` là tên tham số sai.
+  Ba tham số phải đi cùng nhau: gửi đủ cả ba hoặc không gửi cái nào. Gửi thiếu trả `422 VALIDATION_ERROR`, `error.details[].field` là tên các tham số còn thiếu. Giá trị ngoài ràng buộc, không phải số hoặc là `inf`, `nan` cũng trả `422 VALIDATION_ERROR`, `field` là tên tham số sai.
+* **Giới hạn đã biết:** Khung chữ nhật không xử lý đường đổi ngày (kinh độ ±180). Ví dụ `lng=179.9&radius_km=50` không thấy cơ sở ở kinh độ `-179.9`. Không ảnh hưởng dữ liệu tại Việt Nam.
 * **Kết hợp bộ lọc:** Dùng được cùng `sport_id`, `city`, `search`, `page`, `limit`. Các bộ lọc này áp dụng trước, rồi mới lọc theo bán kính.
 * **Cách lọc:** Backend lọc thô bằng khung chữ nhật quanh vị trí khách, rồi tính `distance_km` bằng công thức Haversine (bán kính Trái Đất 6.371,0088 km) và loại cơ sở có khoảng cách lớn hơn `radius_km`. Cơ sở cách đúng bằng `radius_km` vẫn được giữ lại. Khung chữ nhật lệch `radius_km / 111` độ theo vĩ độ và `radius_km / (111 × cos(lat))` độ theo kinh độ. Không thêm cột, không cần migration.
 * **Cơ sở không có tọa độ:** Cơ sở có `latitude` hoặc `longitude` là `null` không xuất hiện trong kết quả khi có lọc theo vị trí. Cơ sở ngưng hoạt động vẫn bị ẩn như mục 2.1.

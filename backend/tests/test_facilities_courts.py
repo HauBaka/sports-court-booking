@@ -549,6 +549,13 @@ class TestFacilityNearby:
         assert ids == [GEO_IDS["near_a"], GEO_IDS["near_b"], GEO_IDS["east"]]
         assert nearby(client, radius_km=5, city="Hà Nội").json()["data"] == []
 
+    def test_max_radius_is_accepted(self, client, geo_facilities):
+        """radius_km đúng bằng giới hạn trên 20040 vẫn hợp lệ và trả cơ sở có tọa độ."""
+        res = nearby(client, radius_km=20040)
+        assert res.status_code == 200
+        ids = [f["id"] for f in res.json()["data"]]
+        assert GEO_IDS["near_a"] in ids and GEO_IDS["no_coords"] not in ids
+
     def test_no_facility_in_radius_returns_empty_list(self, client, geo_facilities):
         res = client.get("/api/v1/facilities", params={"lat": 0, "lng": 0, "radius_km": 1})
         assert res.status_code == 200
@@ -585,6 +592,11 @@ class TestFacilityNearby:
             ({"lat": 16, "lng": 181, "radius_km": 5}, "lng"),
             ({"lat": 16, "lng": 108, "radius_km": 0}, "radius_km"),
             ({"lat": 16, "lng": 108, "radius_km": -3}, "radius_km"),
+            ({"lat": 16, "lng": 108, "radius_km": "inf"}, "radius_km"),  # inf qua được gt=0 nên phải có giới hạn trên
+            ({"lat": 16, "lng": 108, "radius_km": "-inf"}, "radius_km"),
+            ({"lat": 16, "lng": 108, "radius_km": "nan"}, "radius_km"),
+            ({"lat": 16, "lng": 108, "radius_km": 20041}, "radius_km"),
+            ({"lat": "inf", "lng": 108, "radius_km": 5}, "lat"),
             ({"lat": "abc", "lng": 108, "radius_km": 5}, "lat"),
         ],
     )

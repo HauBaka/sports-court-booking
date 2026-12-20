@@ -110,7 +110,8 @@ def list_facilities(
     search: Optional[str] = Query(None, description="Tìm kiếm theo tên cơ sở hoặc địa chỉ"),
     lat: Optional[float] = Query(None, ge=-90, le=90, description="Vĩ độ vị trí của khách (cần đủ cả lat, lng, radius_km)"),
     lng: Optional[float] = Query(None, ge=-180, le=180, description="Kinh độ vị trí của khách (cần đủ cả lat, lng, radius_km)"),
-    radius_km: Optional[float] = Query(None, gt=0, description="Bán kính tìm kiếm tính bằng km (cần đủ cả lat, lng, radius_km)"),
+    # le=20040 (hơn nửa chu vi Trái Đất): chặn inf, nếu không between(-inf, inf) làm MySQL báo lỗi 500, và chặn bán kính vô nghĩa kéo cả bảng vào bộ nhớ
+    radius_km: Optional[float] = Query(None, gt=0, le=20040, description="Bán kính tìm kiếm tính bằng km, tối đa 20040 (cần đủ cả lat, lng, radius_km)"),
     page: int = Query(1, ge=1, description="Trang hiện tại (1-indexed)"),
     limit: int = Query(10, ge=1, le=100, description="Số lượng trên một trang"),
     db: Session = Depends(get_db),
