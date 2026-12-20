@@ -1569,6 +1569,111 @@
           }
         },
         {
+          "name": "2.16 Tìm cơ sở lân cận theo khoảng cách",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/facilities?lat=10.7769&lng=106.7009&radius_km=5&page=1&limit=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "facilities"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "10.7769"
+                },
+                {
+                  "key": "lng",
+                  "value": "106.7009"
+                },
+                {
+                  "key": "radius_km",
+                  "value": "5"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"2.16: status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"2.16: mọi cơ sở có distance_km trong bán kính 5 km\", () => body.data.forEach(f => {",
+                  "  pm.expect(f.distance_km).to.be.a(\"number\");",
+                  "  pm.expect(f.distance_km).to.be.at.most(5);",
+                  "}));",
+                  "pm.test(\"2.16: sắp xếp distance_km tăng dần\", () => {",
+                  "  const d = body.data.map(f => f.distance_km);",
+                  "  pm.expect(d).to.eql([...d].sort((a, b) => a - b));",
+                  "});",
+                  "pm.test(\"2.16: meta.total khớp số cơ sở khi chỉ có một trang\", () => {",
+                  "  if (body.meta.total_pages <= 1) pm.expect(body.meta.total).to.eql(body.data.length);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.16 Tìm cơ sở lân cận theo khoảng cách - thiếu tham số",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/facilities?lat=10.7769",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "facilities"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "10.7769"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"2.16: thiếu lng và radius_km trả 422\", () => pm.response.to.have.status(422));",
+                  "const err = pm.response.json().error;",
+                  "pm.test(\"2.16: mã lỗi VALIDATION_ERROR\", () => pm.expect(err.code).to.eql(\"VALIDATION_ERROR\"));",
+                  "pm.test(\"2.16: details nêu đúng lng và radius_km\", () => {",
+                  "  pm.expect(err.details.map(d => d.field).sort()).to.eql([\"lng\", \"radius_km\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Test",
           "item": [
             {
