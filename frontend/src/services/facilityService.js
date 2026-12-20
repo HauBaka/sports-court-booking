@@ -1,6 +1,6 @@
 import api from "./api";
 
-export const listFacilities = (params) => api.get("/facilities", { params });
+export const listFacilities = (params, signal) => api.get("/facilities", { params, signal });
 
 export const createFacility = (payload) => api.post("/facilities", payload);
 
