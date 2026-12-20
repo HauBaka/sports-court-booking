@@ -4,7 +4,7 @@ import base64
 
 import pytest
 
-from .helpers import API, CUSTOMER_A, OWNER, OWNER2, auth, new_user, wait_for
+from .helpers import API, CUSTOMER_A, OWNER, OWNER2, auth, new_user
 
 PUBLIC_URL = "https://cdn.test"
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz7YCAAFxAMXg2FLsAAAAAElFTkSuQmCC")
@@ -57,8 +57,8 @@ class FakeR2:
 
 @pytest.fixture
 def fake_r2(monkeypatch):
-    """shortcut: giả ở boto3.client và biến R2_* của settings; chỉnh theo service thật khi SCB-297 merge (SCB-326)."""
-    boto3 = pytest.importorskip("boto3")
+    """Giả boto3.client và biến R2_* của settings, test không gọi R2 thật."""
+    import boto3  # có trong requirements.txt, thiếu thì lỗi chứ không skip ngầm
     from app.core.config import settings
 
     for key, value in {"R2_ACCESS_KEY_ID": "test", "R2_SECRET_ACCESS_KEY": "test", "R2_ENDPOINT_URL": "https://r2.test",
@@ -86,7 +86,6 @@ def error_code(res):
     return res.json()["error"]["code"]
 
 
-@wait_for("SCB-297", "SCB-298")
 def test_up_01_anh_dai_dien(client, fake_r2):
     email, _ = new_user(client, "up01")
     headers = auth(client, email)
@@ -107,7 +106,6 @@ def test_up_01_anh_dai_dien(client, fake_r2):
     assert not fake_r2.has(url)
 
 
-@wait_for("SCB-297", "SCB-298")
 def test_up_02_them_xoa_anh_co_so_va_san(client, fake_r2):
     # Cơ sở 2 chưa có ảnh nên thứ tự ảnh đầu kiểm được. Cơ sở 1, sân 1 đã có ảnh từ seed S5
     headers = auth(client, OWNER2)
@@ -144,7 +142,6 @@ def test_up_02_them_xoa_anh_co_so_va_san(client, fake_r2):
     assert not fake_r2.has(court_photo["url"])
 
 
-@wait_for("SCB-297", "SCB-298")
 def test_up_03_sai_loai_tep(client, fake_r2):
     owner = auth(client, OWNER)
     count = len(photos(client, "/facilities/1"))
@@ -161,7 +158,6 @@ def test_up_03_sai_loai_tep(client, fake_r2):
     assert fake_r2.objects == {}
 
 
-@wait_for("SCB-297", "SCB-298")
 def test_up_04_qua_dung_luong(client, fake_r2):
     headers = auth(client, OWNER)
     res = upload(client, headers, "/courts/3/photos", "lon.jpg")
@@ -172,7 +168,6 @@ def test_up_04_qua_dung_luong(client, fake_r2):
     assert len(photos(client, "/courts/3")) == 1
 
 
-@wait_for("SCB-297", "SCB-298")
 def test_up_05_qua_so_anh(client, fake_r2):
     headers = auth(client, OWNER2)
     for path, limit in (("/facilities/2", 10), ("/courts/4", 5)):
@@ -184,7 +179,6 @@ def test_up_05_qua_so_anh(client, fake_r2):
         assert len(photos(client, path)) == limit
 
 
-@wait_for("SCB-297", "SCB-298")
 def test_up_06_chu_co_so_khac(client, fake_r2):
     owner1, owner2, customer = auth(client, OWNER), auth(client, OWNER2), auth(client, CUSTOMER_A)
     p1 = upload(client, owner1, "/facilities/1/photos", "anh.png").json()["data"]["id"]
