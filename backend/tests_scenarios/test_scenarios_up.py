@@ -57,8 +57,8 @@ class FakeR2:
 
 @pytest.fixture
 def fake_r2(monkeypatch):
-    """shortcut: giả ở boto3.client và biến R2_* của settings; chỉnh theo service thật khi SCB-297 merge (SCB-326)."""
-    boto3 = pytest.importorskip("boto3")
+    """Giả boto3.client và biến R2_* của settings, test không gọi R2 thật."""
+    import boto3  # có trong requirements.txt, thiếu thì lỗi chứ không skip ngầm
     from app.core.config import settings
 
     for key, value in {"R2_ACCESS_KEY_ID": "test", "R2_SECRET_ACCESS_KEY": "test", "R2_ENDPOINT_URL": "https://r2.test",
