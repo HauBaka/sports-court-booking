@@ -21,6 +21,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    // Request bị hủy chủ động (AbortController) — giữ nguyên để caller tự xử lý
+    if (axios.isCancel(error)) return Promise.reject(error);
+
     const status = error.response?.status;
     const errorData = error.response?.data?.error;
 

@@ -1,9 +1,11 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Circle } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import axios from "axios";
 import { listFacilities } from "../../services/facilityService";
+
 import { formatVnd } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
 import Pager from "../../components/ui/Pager";
@@ -57,7 +59,21 @@ export default function FindCourtsPage() {
   const [status,   setStatus]   = useState("loading");
   const [errorMsg, setErrorMsg] = useState("");
 
+  const geoErrorTimerRef = useRef(null);
+  const abortRef         = useRef(null);
+
+  const showGeoError = (msg) => {
+    clearTimeout(geoErrorTimerRef.current);
+    setGeoError(msg);
+    geoErrorTimerRef.current = setTimeout(() => setGeoError(""), 4000);
+  };
+
   const fetchFacilities = useCallback(async (params, pg, pos, radius) => {
+    // Hủy request đang chạy (nếu có) trước khi gửi request mới
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setStatus("loading");
     try {
       const query = { page: pg, limit: PAGE_LIMIT };
@@ -69,12 +85,13 @@ export default function FindCourtsPage() {
         query.lng       = pos.lng;
         query.radius_km = radius;
       }
-      const res = await listFacilities(query);
+      const res = await listFacilities(query, controller.signal);
       setItems(res.data ?? []);
       setTotal(res.meta?.total ?? 0);
       setTotalPages(res.meta?.total_pages ?? 1);
       setStatus("ready");
-    } catch {
+    } catch (err) {
+      if (axios.isCancel(err)) return; // request bị hủy chủ động — bỏ qua
       setErrorMsg("Không tải được danh sách sân. Vui lòng thử lại.");
       setStatus("error");
     }
@@ -103,6 +120,7 @@ export default function FindCourtsPage() {
       setNearMe(false);
       setUserPos(null);
       setGeoStatus("idle");
+      clearTimeout(geoErrorTimerRef.current);
       setGeoError("");
       setPage(1);
       fetchFacilities(applied, 1, null, null);
@@ -110,7 +128,7 @@ export default function FindCourtsPage() {
     }
 
     if (!navigator.geolocation) {
-      setGeoError("Trình duyệt của bạn không hỗ trợ định vị.");
+      showGeoError("Trình duyệt của bạn không hỗ trợ định vị.");
       return;
     }
 
@@ -132,8 +150,7 @@ export default function FindCourtsPage() {
           : err.code === err.POSITION_UNAVAILABLE
             ? "Không xác định được vị trí. Vui lòng thử lại."
             : "Hết thời gian lấy vị trí. Vui lòng thử lại.";
-        setGeoError(msg);
-        setTimeout(() => setGeoError(""), 4000);
+        showGeoError(msg);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
@@ -352,7 +369,7 @@ function FacilityCard({ facility }) {
             {facility.distance_km != null && (
               <span className="badge badge--distance">
                 <Icon name="pin" size={12} />
-                {facility.distance_km.toFixed(2)} km
+                {facility.distance_km.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} km
               </span>
             )}
             {facility.total_courts != null && (
@@ -380,13 +397,6 @@ function FacilityCard({ facility }) {
 const DEFAULT_CENTER = [10.7769, 106.7009];
 const DEFAULT_ZOOM   = 12;
 
-/** Căn giữa bản đồ về vị trí người dùng khi userPos thay đổi */
-function MapRecenter({ center }) {
-  const map = useMap();
-  useEffect(() => { map.setView(center, map.getZoom()); }, [center, map]);
-  return null;
-}
-
 /** Icon marker vị trí người dùng (màu xanh dương) */
 const userIcon = L.divIcon({
   className: "",
@@ -404,25 +414,23 @@ const userIcon = L.divIcon({
 function FacilitiesMap({ facilities, userPos, radiusKm }) {
   const pinned = facilities.filter((f) => f.latitude != null && f.longitude != null);
 
-  // Nếu có vị trí người dùng, căn giữa vào đó; không thì dùng trung bình các sân
+  // center chỉ dùng làm giá trị khởi tạo cho MapContainer.
+  // Khi userPos thay đổi, key thay đổi → Leaflet remount và dùng center mới.
+  // Khi chỉ danh sách thay đổi (fetch lại), key giữ nguyên → bản đồ không nhảy.
   const center = userPos
     ? [userPos.lat, userPos.lng]
-    : pinned.length > 0
-      ? [
-          pinned.reduce((s, f) => s + f.latitude,  0) / pinned.length,
-          pinned.reduce((s, f) => s + f.longitude, 0) / pinned.length,
-        ]
-      : DEFAULT_CENTER;
+    : DEFAULT_CENTER;
+
+  // key chỉ đổi khi tọa độ người dùng thực sự thay đổi (bật/tắt Gần tôi, lần đầu định vị).
+  // Dùng chuỗi cố định khi không có userPos để tránh remount theo danh sách sân.
+  const mapKey = userPos ? `${userPos.lat},${userPos.lng}` : "default";
 
   return (
-    <MapContainer center={center} zoom={DEFAULT_ZOOM} key={center.join(",")}>
+    <MapContainer center={center} zoom={DEFAULT_ZOOM} key={mapKey}>
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
       />
-
-      {/* Căn giữa lại khi vị trí thay đổi mà không re-mount */}
-      {userPos && <MapRecenter center={[userPos.lat, userPos.lng]} />}
 
       {/* Vị trí người dùng + vòng tròn bán kính */}
       {userPos && (
@@ -453,7 +461,7 @@ function FacilitiesMap({ facilities, userPos, radiusKm }) {
                 <p>{[f.district, f.city].filter(Boolean).join(", ")}</p>
               )}
               {f.distance_km != null && (
-                <p className="muted small">Cách bạn {f.distance_km.toFixed(2)} km</p>
+                <p className="muted small">Cách bạn {f.distance_km.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} km</p>
               )}
               <a className="link" href={`/courts/${f.id}`}>Xem chi tiết →</a>
             </div>

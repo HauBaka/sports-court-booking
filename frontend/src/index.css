@@ -1382,6 +1382,7 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
   padding: 2px 8px;
   border-radius: var(--r-full);
 }
+.badge--distance::before { display: none; }
 
 /* ── Admin transactions page ─────────────────────────────────── */
 .txf { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 12px; align-items: start; margin-bottom: 16px; }

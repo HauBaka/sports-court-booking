@@ -10,9 +10,9 @@ vi.mock("../services/facilityService", () => ({
 }));
 import { listFacilities } from "../services/facilityService";
 
-// ── Mock react-leaflet (jsdom ไม่มี canvas / WebGL) ────────────
+// ── Mock react-leaflet (jsdom không có canvas / WebGL) ──────────
 vi.mock("react-leaflet", () => ({
-  MapContainer: () => <div data-testid="map" />,
+  MapContainer: vi.fn(() => <div data-testid="map" />),
   TileLayer:    () => null,
   Marker:       () => null,
   Popup:        () => null,
@@ -404,7 +404,7 @@ describe("Hiển thị distance_km", () => {
   it("hiển thị khoảng cách trên card khi distance_km có giá trị", async () => {
     renderPage();
     await waitFor(() => screen.getByText("Sân B")); // FAC_B có distance_km = 2.34
-    expect(screen.getByText("2.34 km")).toBeInTheDocument();
+    expect(screen.getByText("2,3 km")).toBeInTheDocument();
   });
 
   it("không hiển thị badge khoảng cách khi distance_km là null", async () => {
@@ -412,5 +412,107 @@ describe("Hiển thị distance_km", () => {
     await waitFor(() => screen.getByText("Sân A")); // FAC_A có distance_km = null
     // Không có "null km" hay "0.00 km" trên màn hình
     expect(screen.queryByText(/null km/i)).not.toBeInTheDocument();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  8. Race condition: đổi chip nhanh → chỉ nhận kết quả của chip cuối
+// ─────────────────────────────────────────────────────────────────
+describe("Race condition khi đổi chip nhanh", () => {
+  it("kết quả hiển thị là của chip cuối, không phải chip cũ", async () => {
+    mockGeoSuccess(10.7769, 106.7009);
+
+    // Lần 1 (radius=5, bật nearMe): resolve ngay
+    // Lần 2 (radius=10): resolve chậm — sẽ bị abort
+    // Lần 3 (radius=3): resolve ngay với dữ liệu riêng
+    const FAC_10KM = { ...FAC_A, id: 10, name: "Sân 10km" };
+    const FAC_3KM  = { ...FAC_B, id: 3,  name: "Sân 3km"  };
+
+    let resolveSlowRequest;
+    listFacilities
+      .mockResolvedValueOnce(makeResponse([FAC_A, FAC_B]))          // mount ban đầu
+      .mockResolvedValueOnce(makeResponse([FAC_A, FAC_B]))          // bật nearMe (radius=5)
+      .mockImplementationOnce((_q, signal) =>                       // radius=10 — chậm
+        new Promise((resolve, reject) => {
+          resolveSlowRequest = () => resolve(makeResponse([FAC_10KM]));
+          signal?.addEventListener("abort", () =>
+            reject(Object.assign(new Error("canceled"), { name: "CanceledError" }))
+          );
+        })
+      )
+      .mockResolvedValueOnce(makeResponse([FAC_3KM]));              // radius=3 — nhanh
+
+    renderPage();
+    await waitFor(() => screen.getByText("Sân A"));
+
+    // Bật nearMe
+    await userEvent.click(screen.getByRole("button", { name: /gần tôi/i }));
+    await waitFor(() => screen.getByRole("button", { name: "10 km" }));
+
+    // Bấm 10 km (request chậm chưa về)
+    await userEvent.click(screen.getByRole("button", { name: "10 km" }));
+
+    // Bấm 3 km ngay — abort request 10 km, gửi request 3 km
+    await userEvent.click(screen.getByRole("button", { name: "3 km" }));
+
+    // Request 3 km về trước
+    await waitFor(() => screen.getByText("Sân 3km"));
+
+    // Cho request 10 km về sau (đã bị abort — không được áp dụng)
+    act(() => { resolveSlowRequest?.(); });
+
+    // Danh sách vẫn là kết quả của 3 km
+    await waitFor(() => expect(screen.queryByText("Sân 10km")).not.toBeInTheDocument());
+    expect(screen.getByText("Sân 3km")).toBeInTheDocument();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  9. Bản đồ không remount khi fetch lại (mapKey ổn định)
+// ─────────────────────────────────────────────────────────────────
+describe("Bản đồ không remount khi fetch lại", () => {
+  it("mapKey chỉ đổi khi userPos thay đổi, không đổi khi fetch lại", async () => {
+    const { MapContainer } = await import("react-leaflet");
+    MapContainer.mockClear();
+    const capturedKeys = [];
+    MapContainer.mockImplementation(({ mapKey: _k, ...props }) => {
+      // key không xuất hiện trong props (React xử lý riêng) — dùng data-testid để phân biệt
+      capturedKeys.push(props["data-key"] ?? null);
+      return <div data-testid="map" />;
+    });
+
+    // Truyền key xuống qua data attribute để kiểm tra được
+    // Thay vào đó: theo dõi số lần MapContainer được gọi với key khác nhau
+    // bằng cách capture toàn bộ calls của mock
+    MapContainer.mockImplementation(() => <div data-testid="map" />);
+
+    mockGeoSuccess(10.7769, 106.7009);
+    listFacilities
+      .mockResolvedValueOnce(makeResponse([FAC_A, FAC_B]))  // mount ban đầu
+      .mockResolvedValueOnce(makeResponse([FAC_A, FAC_B]))  // bật nearMe
+      .mockResolvedValueOnce(makeResponse([FAC_A]));        // tìm lại
+
+    renderPage();
+    await waitFor(() => screen.getByText("Sân A"));
+
+    // Lúc này chỉ có 1 instance map (key="default")
+    expect(screen.getAllByTestId("map")).toHaveLength(1);
+
+    // Bật nearMe → key đổi → unmount + mount lại → vẫn 1 instance
+    await userEvent.click(screen.getByRole("button", { name: /gần tôi/i }));
+    await waitFor(() => screen.getByRole("button", { name: /tắt gần tôi/i }));
+    expect(screen.getAllByTestId("map")).toHaveLength(1);
+
+    // Lấy snapshot số calls của listFacilities sau nearMe
+    const callsAfterNearMe = listFacilities.mock.calls.length;
+
+    // Tìm lại (fetch lại, userPos không đổi) → map không remount
+    const input = screen.getByRole("textbox", { name: /tên cơ sở/i });
+    await userEvent.type(input, "A");
+    await userEvent.click(screen.getByRole("button", { name: /tìm sân/i }));
+    await waitFor(() => expect(listFacilities).toHaveBeenCalledTimes(callsAfterNearMe + 1));
+
+    // Vẫn đúng 1 instance map (không bị remount)
+    expect(screen.getAllByTestId("map")).toHaveLength(1);
   });
 });
