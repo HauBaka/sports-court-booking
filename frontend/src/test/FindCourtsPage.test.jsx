@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -511,5 +511,27 @@ describe("Bản đồ không remount khi fetch lại", () => {
     const uniqueKeys = [...new Set(keysAfterSearch.filter(Boolean))];
     expect(uniqueKeys).toHaveLength(1);
     expect(uniqueKeys[0]).toMatch(/^user:/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+describe("Ảnh bìa trên thẻ cơ sở", () => {
+  it("có ảnh, không ảnh và ảnh lỗi", async () => {
+    listFacilities.mockResolvedValue(
+      makeResponse([{ ...FAC_A, cover_photo: "https://r2/a.jpg" }, { ...FAC_B, cover_photo: null }])
+    );
+    renderPage();
+    const cardA = (await screen.findByText("Sân A")).closest("a");
+    const cardB = screen.getByText("Sân B").closest("a");
+
+    const img = cardA.querySelector("img");
+    expect(img).toHaveAttribute("src", "https://r2/a.jpg");
+    expect(img).toHaveAttribute("loading", "lazy");
+    expect(cardB.querySelector("img")).toBeNull();
+    expect(cardB.querySelector(".cover__ph")).toBeInTheDocument();
+
+    fireEvent.error(img);
+    expect(cardA.querySelector("img")).toBeNull();
+    expect(cardA.querySelector(".cover__ph")).toBeInTheDocument();
   });
 });

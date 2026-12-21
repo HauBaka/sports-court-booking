@@ -11,6 +11,8 @@ import { formatTime, formatVnd } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
 import DayStrip from "../../components/DayStrip";
 import SlotGrid, { SlotLegend } from "../../components/SlotGrid";
+import PhotoGallery from "../../components/PhotoGallery";
+import CourtPhotos from "../../components/CourtPhotos";
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -385,6 +387,8 @@ export default function CourtDetailPage() {
           <Link to="/courts">← Quay lại tìm sân</Link>
         </div>
 
+        <PhotoGallery key={facility.id} photos={facility.photos} name={facility.name} />
+
         {/* Header cơ sở + bản đồ */}
         <header className="fhead" style={{ marginBottom: 20 }}>
           <div className="fhead__text">
@@ -474,6 +478,16 @@ export default function CourtDetailPage() {
                   </button>
                 ))}
               </div>
+
+              {selectedCourt && (
+                <CourtPhotos
+                  key={selectedCourt}
+                  courtId={selectedCourt}
+                  courtName={courts.find((c) => c.id === selectedCourt)?.name ?? "Sân"}
+                  facilityPhotos={facility.photos}
+                  facilityName={facility.name}
+                />
+              )}
 
               <div className="fboard__top">
                 <DayStrip dates={dates} value={selectedDate} onChange={handleDateChange} />

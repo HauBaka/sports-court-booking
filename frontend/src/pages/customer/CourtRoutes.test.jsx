@@ -36,6 +36,7 @@ vi.mock("../../services/facilityService", () => ({
 }));
 vi.mock("../../services/courtService", () => ({
   getCourtSlots: vi.fn(),
+  getCourt:      vi.fn(() => Promise.resolve({ data: { photos: [] } })),
 }));
 vi.mock("../../services/bookingService", () => ({
   calculatePrice: vi.fn(),
@@ -108,7 +109,7 @@ vi.mock("../../pages/HomePage",           () => ({ default: () => <p>STUB_HOME</
 import * as ReactRouterDom from "react-router-dom";
 import { getMe } from "../../services/authService";
 import { getFacility, getFacilityServices } from "../../services/facilityService";
-import { getCourtSlots } from "../../services/courtService";
+import { getCourt, getCourtSlots } from "../../services/courtService";
 import { calculatePrice } from "../../services/bookingService";
 
 // ── Dữ liệu mock cho trang chi tiết sân (bản thật) ──
@@ -185,6 +186,13 @@ describe("App routing — courts public", () => {
     // Trang chi tiết sân THẬT load facility qua service mock
     expect(await screen.findByText("Sân Test")).toBeTruthy();
     expect(screen.queryByText(/LOGIN:/)).toBeNull();
+  });
+
+  it("API ảnh sân con lỗi thì lưới khung giờ vẫn dùng được", async () => {
+    getCourt.mockRejectedValueOnce(new Error("500"));
+    renderAt("/courts/42");
+    expect(await screen.findByText("slot-11")).toBeTruthy();
+    expect(getCourt).toHaveBeenCalledWith(101);
   });
 
   it("/courts hiện cho người đã đăng nhập", async () => {

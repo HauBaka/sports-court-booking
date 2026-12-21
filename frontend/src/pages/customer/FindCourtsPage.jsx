@@ -5,7 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import axios from "axios";
 import { listFacilities } from "../../services/facilityService";
-
+import CoverImage from "../../components/ui/CoverImage";
 import { formatVnd } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
 import Pager from "../../components/ui/Pager";
@@ -351,7 +351,10 @@ function FacilityCard({ facility }) {
   const hasRating = facility.avg_rating != null;
 
   return (
-    <Link className="card fac fac--noimg" to={`/courts/${facility.id}`}>
+    <Link className="card fac" to={`/courts/${facility.id}`}>
+      <div className="fac__img">
+        <CoverImage src={facility.cover_photo} />
+      </div>
       <div className="fac__body">
         <h3>{facility.name}</h3>
         <div className="fac__addr small ink2">
