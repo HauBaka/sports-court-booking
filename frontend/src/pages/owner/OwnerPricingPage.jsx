@@ -123,13 +123,15 @@ export default function OwnerPricingPage() {
       .finally(() => setLoading(false));
   }, [facId]);
 
-  const upd = (key, field, val) =>
-    setRules((prev) => prev.map((r) => r._key === key ? { ...r, [field]: val } : r));
-
-  /* Cập nhật field và xóa hết lỗi của dòng đó */
+  /* Cập nhật field và xóa hết lỗi của dòng đó.
+     Đổi loại hoặc đổi thứ thì đặt name: "" để handleSave sinh lại tên phù hợp. */
   const updField = (key, field, val) => {
-    upd(key, field, val);
+    const resetName = field === "rule_type" || field === "day_of_week";
+    setRules((prev) => prev.map((r) =>
+      r._key === key ? { ...r, [field]: val, ...(resetName ? { name: "" } : {}) } : r
+    ));
     setRuleErrs(({ [key]: _, ...rest }) => rest);
+    setApiErr("");
   };
 
   const adjMult = (key, delta) =>
@@ -144,7 +146,7 @@ export default function OwnerPricingPage() {
     rules.forEach((r) => {
       const e = {};
       if (r.rule_type === "WEEKEND" && !r.day_of_week)
-        e.day_of_week = "Vui lòng chọn thứ áp dụng (Thứ Bảy hoặc Chủ Nhật).";
+        e.day_of_week = "Vui lòng chọn thứ áp dụng.";
       if (r.rule_type === "HOLIDAY" && !r.holiday_id)
         e.holiday_id = "Vui lòng chọn ngày lễ áp dụng.";
       if (r.rule_type === "PEAK_HOUR" && r.start_time >= r.end_time)
@@ -235,7 +237,7 @@ export default function OwnerPricingPage() {
                     {r.rule_type === "PEAK_HOUR" && (
                       <>
                         <Select className="select select--sm mono" style={{ width:88 }}
-                          aria-invalid={!!err.start_time || !!err.end_time}
+                          aria-invalid={!!err.end_time}
                           value={r.start_time}
                           onChange={(e) => updField(r._key, "start_time", e.target.value)}>
                           {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}

@@ -1,16 +1,11 @@
 /**
- * OwnerPricingPage — kiểm tra ba lỗi đã sửa:
+ * OwnerPricingPage — test suite
  *
- * 1. Lỗi giờ còn hiện sau khi sửa giờ kết thúc
- *    - Lưu PEAK_HOUR với 20:00–17:00 → hiện "Giờ kết thúc phải sau giờ bắt đầu."
- *    - Sửa giờ kết thúc thành 22:00 → lỗi biến mất, không gọi savePricingRules lần đầu.
- *
- * 2. Lỗi WEEKEND còn hiện sau khi đổi loại sang Giờ cao điểm
- *    - Lưu WEEKEND chưa chọn thứ → hiện "Vui lòng chọn thứ áp dụng".
- *    - Đổi loại quy tắc sang Giờ cao điểm → lỗi biến mất.
- *
- * 3. Payload day_of_week gửi đúng số, không phải 0
- *    - Thêm rule WEEKEND, chọn Thứ Bảy (6) → savePricingRules được gọi với day_of_week: 6.
+ * 1. Lỗi giờ: lưu PEAK_HOUR 20:00–17:00 → hiện lỗi; sửa giờ kết thúc → lỗi biến mất.
+ * 2. Lỗi WEEKEND: lưu chưa chọn thứ → hiện lỗi; đổi loại → lỗi biến mất.
+ * 3. Payload: day_of_week và holiday_id gửi đúng số nguyên, không phải 0.
+ * 4. apiErrorMessage: parse details 422 từ backend thành câu lỗi rõ ràng.
+ * 5. updField: chỉ xóa lỗi của dòng vừa sửa, không xóa lỗi dòng khác.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -228,5 +223,198 @@ describe("Payload — day_of_week gửi đúng số nguyên", () => {
     const wr = rulesArr.find((r) => r.rule_type === "WEEKEND");
     expect(wr.day_of_week).not.toBe(0);
     expect(typeof wr.day_of_week).toBe("number");
+  });
+});
+
+/* ── Test 4: nạp WEEKEND day_of_week: 7 từ API rồi lưu ─────────
+   Phủ đồng thời:
+   - rulesFromApi giữ đúng số 7 (không bị rỗng)
+   - payload gửi lên day_of_week: 7 (không phải 0)
+   - Chủ Nhật (7) được xử lý đúng như Thứ Bảy (6)
+─────────────────────────────────────────────────────────────── */
+describe("Payload — nạp WEEKEND từ API rồi lưu thẳng", () => {
+  it("nạp day_of_week: 7 rồi lưu, gửi đúng day_of_week: 7", async () => {
+    const sundayRule = {
+      name: "Cuối tuần — Chủ Nhật", rule_type: "WEEKEND", multiplier: 1.40,
+      start_time: null, end_time: null,
+      day_of_week: 7, holiday_id: null,
+    };
+    mockBase([sundayRule]);
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    const wr = rulesArr.find((r) => r.rule_type === "WEEKEND");
+    expect(wr).toBeDefined();
+    expect(wr.day_of_week).toBe(7);
+    expect(typeof wr.day_of_week).toBe("number");
+  });
+
+  it("nạp day_of_week: 7, day_of_week không phải 0", async () => {
+    const sundayRule = {
+      name: "Chủ Nhật", rule_type: "WEEKEND", multiplier: 1.40,
+      start_time: null, end_time: null,
+      day_of_week: 7, holiday_id: null,
+    };
+    mockBase([sundayRule]);
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    expect(rulesArr[0].day_of_week).not.toBe(0);
+  });
+});
+
+/* ── Test 5: quy tắc ngày lễ ────────────────────────────────────
+   Phủ holiday_id: nạp từ API rồi lưu phải gửi đúng số, không phải 0.
+─────────────────────────────────────────────────────────────── */
+describe("Payload — quy tắc ngày lễ (HOLIDAY)", () => {
+  it("nạp holiday_id: 1 từ API rồi lưu, gửi đúng holiday_id: 1", async () => {
+    const holidayRule = {
+      name: "Tết Dương Lịch", rule_type: "HOLIDAY", multiplier: 1.50,
+      start_time: null, end_time: null,
+      day_of_week: null, holiday_id: 1,
+    };
+    listMyFacilities.mockResolvedValue([FACILITY]);
+    getHolidays.mockResolvedValue({ data: [{ id: 1, name: "Tết Dương Lịch", holiday_date: "2026-01-01" }] });
+    getPricingRules.mockResolvedValue({ data: { rules: [holidayRule] } });
+    savePricingRules.mockResolvedValue({ data: {} });
+
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    const hr = rulesArr.find((r) => r.rule_type === "HOLIDAY");
+    expect(hr).toBeDefined();
+    expect(hr.holiday_id).toBe(1);
+    expect(typeof hr.holiday_id).toBe("number");
+  });
+
+  it("holiday_id không phải 0", async () => {
+    const holidayRule = {
+      name: "Tết", rule_type: "HOLIDAY", multiplier: 1.50,
+      start_time: null, end_time: null,
+      day_of_week: null, holiday_id: 2,
+    };
+    listMyFacilities.mockResolvedValue([FACILITY]);
+    getHolidays.mockResolvedValue({ data: [{ id: 2, name: "Tết Âm Lịch", holiday_date: "2026-01-29" }] });
+    getPricingRules.mockResolvedValue({ data: { rules: [holidayRule] } });
+    savePricingRules.mockResolvedValue({ data: {} });
+
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    expect(rulesArr[0].holiday_id).not.toBe(0);
+  });
+});
+
+/* ── Test 6: apiErrorMessage ─────────────────────────────────────
+   Phủ hàm parse lỗi 422 từ backend.
+─────────────────────────────────────────────────────────────── */
+describe("apiErrorMessage — hiện chi tiết lỗi 422 từ backend", () => {
+  it("hiện câu lỗi kèm tên quy tắc và trường khi backend trả details", async () => {
+    mockBase([{
+      name: "Cuối tuần", rule_type: "WEEKEND", multiplier: 1.40,
+      start_time: null, end_time: null,
+      day_of_week: 6, holiday_id: null,
+    }]);
+    savePricingRules.mockRejectedValue({
+      message: "Dữ liệu gửi lên không hợp lệ.",
+      details: [{ field: "rules.0.day_of_week", issue: "Value error, WEEKEND cần day_of_week" }],
+    });
+
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    /* Phải hiện "Quy tắc 1 (thứ áp dụng): WEEKEND cần day_of_week" */
+    expect(await screen.findByText(/Quy tắc 1/)).toBeTruthy();
+    expect(screen.getByText(/thứ áp dụng/)).toBeTruthy();
+    expect(screen.getByText(/WEEKEND cần day_of_week/)).toBeTruthy();
+  });
+
+  it("prefix 'Value error,' bị strip khỏi câu lỗi", async () => {
+    mockBase([{
+      name: "Cuối tuần", rule_type: "WEEKEND", multiplier: 1.40,
+      start_time: null, end_time: null,
+      day_of_week: 6, holiday_id: null,
+    }]);
+    savePricingRules.mockRejectedValue({
+      message: "Dữ liệu gửi lên không hợp lệ.",
+      details: [{ field: "rules.0.day_of_week", issue: "Value error, WEEKEND cần day_of_week" }],
+    });
+
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await screen.findByText(/Quy tắc 1/);
+    expect(screen.queryByText(/Value error,/)).toBeNull();
+  });
+
+  it("hiện err.message khi details rỗng", async () => {
+    mockBase([peakRule]);
+    savePricingRules.mockRejectedValue({
+      message: "Lỗi máy chủ.",
+      details: [],
+    });
+
+    setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    expect(await screen.findByText("Lỗi máy chủ.")).toBeTruthy();
+  });
+});
+
+/* ── Test 7: chỉ xóa lỗi của dòng vừa sửa ──────────────────────
+   Hai dòng cùng có lỗi; sửa dòng 1 không được xóa lỗi dòng 2.
+─────────────────────────────────────────────────────────────── */
+describe("updField — chỉ xóa lỗi của dòng vừa sửa", () => {
+  it("lỗi dòng 2 còn nguyên sau khi sửa dòng 1", async () => {
+    /* Hai rule WEEKEND đều chưa chọn thứ */
+    mockBase([weekendNoDay, { ...weekendNoDay }]);
+    const { container } = setup();
+    await waitForLoad();
+
+    /* Trigger validate — cả hai dòng đều lỗi */
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+    const errMsgs = await screen.findAllByText(/Vui lòng chọn thứ áp dụng/);
+    expect(errMsgs).toHaveLength(2);
+
+    /* Sửa dòng 1: chọn Thứ Bảy cho Select đầu tiên hiện "-- Chọn thứ --" */
+    const firstChonThu = Array.from(container.querySelectorAll("button.sel")).find(
+      (b) => b.textContent.trim() === "-- Chọn thứ --"
+    );
+    fireEvent.click(firstChonThu);
+    const thuBayOpt = Array.from(document.querySelectorAll("[role='option']")).find(
+      (el) => el.textContent.trim() === "Thứ Bảy"
+    );
+    fireEvent.mouseDown(thuBayOpt);
+
+    /* Dòng 2 vẫn còn lỗi */
+    await waitFor(() => {
+      expect(screen.getAllByText(/Vui lòng chọn thứ áp dụng/)).toHaveLength(1);
+    });
   });
 });
