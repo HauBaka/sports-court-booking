@@ -106,7 +106,11 @@ describe("Lỗi 1 — lỗi giờ biến mất khi sửa giờ kết thúc", () 
 
     fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
 
-    expect(await screen.findByText("Giờ kết thúc phải sau giờ bắt đầu.")).toBeTruthy();
+    /* Lỗi hiện ở span.field__err trong dòng (không dùng findByText vì banner cùng text) */
+    await waitFor(() => {
+      const spans = container.querySelectorAll("span.field__err");
+      expect(Array.from(spans).some((s) => s.textContent.includes("Giờ kết thúc phải sau giờ bắt đầu."))).toBe(true);
+    });
     expect(savePricingRules).not.toHaveBeenCalled();
   });
 
@@ -115,15 +119,16 @@ describe("Lỗi 1 — lỗi giờ biến mất khi sửa giờ kết thúc", () 
     const { container } = setup();
     await waitForLoad();
 
-    /* Trigger validate để lỗi hiện */
     fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
-    await screen.findByText("Giờ kết thúc phải sau giờ bắt đầu.");
+    await waitFor(() => {
+      const spans = container.querySelectorAll("span.field__err");
+      expect(Array.from(spans).some((s) => s.textContent.includes("Giờ kết thúc phải sau giờ bắt đầu."))).toBe(true);
+    });
 
-    /* Sửa giờ kết thúc → "17:00" đang hiển thị (end_time từ API bị slice thành "17:00") */
     selectOption(container, "17:00", "22:00");
 
     await waitFor(() => {
-      expect(screen.queryByText("Giờ kết thúc phải sau giờ bắt đầu.")).toBeNull();
+      expect(container.querySelectorAll("span.field__err").length).toBe(0);
     });
   });
 });
@@ -137,7 +142,10 @@ describe("Lỗi 2 — lỗi WEEKEND biến mất khi đổi loại sang Giờ ca
 
     fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
 
-    expect(await screen.findByText(/Vui lòng chọn thứ áp dụng/)).toBeTruthy();
+    await waitFor(() => {
+      const spans = container.querySelectorAll("span.field__err");
+      expect(Array.from(spans).some((s) => /Vui lòng chọn thứ áp dụng/.test(s.textContent))).toBe(true);
+    });
     expect(savePricingRules).not.toHaveBeenCalled();
   });
 
@@ -146,15 +154,16 @@ describe("Lỗi 2 — lỗi WEEKEND biến mất khi đổi loại sang Giờ ca
     const { container } = setup();
     await waitForLoad();
 
-    /* Trigger validate */
     fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
-    await screen.findByText(/Vui lòng chọn thứ áp dụng/);
+    await waitFor(() => {
+      const spans = container.querySelectorAll("span.field__err");
+      expect(Array.from(spans).some((s) => /Vui lòng chọn thứ áp dụng/.test(s.textContent))).toBe(true);
+    });
 
-    /* Đổi loại từ "Cuối tuần" sang "Giờ cao điểm" */
     selectOption(container, "Cuối tuần", "Giờ cao điểm");
 
     await waitFor(() => {
-      expect(screen.queryByText(/Vui lòng chọn thứ áp dụng/)).toBeNull();
+      expect(container.querySelectorAll("span.field__err").length).toBe(0);
     });
   });
 });
@@ -399,8 +408,9 @@ describe("updField — chỉ xóa lỗi của dòng vừa sửa", () => {
 
     /* Trigger validate — cả hai dòng đều lỗi */
     fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
-    const errMsgs = await screen.findAllByText(/Vui lòng chọn thứ áp dụng/);
-    expect(errMsgs).toHaveLength(2);
+    await waitFor(() => {
+      expect(container.querySelectorAll("span.field__err")).toHaveLength(2);
+    });
 
     /* Sửa dòng 1: chọn Thứ Bảy cho Select đầu tiên hiện "-- Chọn thứ --" */
     const firstChonThu = Array.from(container.querySelectorAll("button.sel")).find(
@@ -414,7 +424,7 @@ describe("updField — chỉ xóa lỗi của dòng vừa sửa", () => {
 
     /* Dòng 2 vẫn còn lỗi */
     await waitFor(() => {
-      expect(screen.getAllByText(/Vui lòng chọn thứ áp dụng/)).toHaveLength(1);
+      expect(container.querySelectorAll("span.field__err")).toHaveLength(1);
     });
   });
 });
