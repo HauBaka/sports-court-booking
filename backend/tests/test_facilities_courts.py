@@ -317,7 +317,7 @@ class TestSubtask1Facilities:
             event.remove(test_engine, "before_cursor_execute", count)
         assert res.status_code == 200
         assert len(res.json()["data"]) >= 2
-        assert len(statements) <= 5
+        assert len(statements) <= 6
 
     def test_2_1_inactive_facilities_hidden(self, client, setup_db):
         """YÊU CẦU: Cơ sở is_active = false không hiện trong danh sách công khai."""
@@ -622,7 +622,7 @@ class TestFacilityNearby:
             event.remove(test_engine, "before_cursor_execute", count)
         assert res.status_code == 200
         assert len(res.json()["data"]) == 5  # near_a, near_b, east, corner, far
-        assert len(statements) <= 5
+        assert len(statements) <= 6
 
 
 # ==============================================================================

@@ -12,7 +12,7 @@ from app.models.user import User
 from app.schemas.court import CourtCreate
 from app.schemas.facility import FacilityCreate
 from app.services.image_storage import R2Storage, get_image_storage, read_image, single_file
-from app.services.photo_service import FACILITY_PHOTOS, add_photo, delete_photo, list_photos
+from app.services.photo_service import FACILITY_PHOTOS, add_photo, delete_photo, get_cover_photo_urls, list_photos
 from app.services.review_service import EMPTY_STATS, get_review_stats
 
 router = APIRouter()
@@ -78,6 +78,7 @@ def format_facility(
     avg_rating: Optional[float] = None,
     review_count: int = 0,
     distance_km: Optional[float] = None,
+    cover_photo: Optional[str] = None,
 ) -> dict:
     return {
         "id": facility.id,
@@ -97,6 +98,7 @@ def format_facility(
         "avg_rating": avg_rating,
         "review_count": review_count,
         "distance_km": distance_km,
+        "cover_photo": cover_photo,
     }
 
 
@@ -184,6 +186,7 @@ def list_facilities(
     price_map = {}
     count_map = {}
     review_map = get_review_stats(db, facility_ids)
+    cover_map = get_cover_photo_urls(db, FACILITY_PHOTOS, facility_ids)
     if facility_ids:
         price_rows = (
             db.query(
@@ -223,6 +226,7 @@ def list_facilities(
                 avg_rating=avg_rating,
                 review_count=review_count,
                 distance_km=distance_map.get(f.id),
+                cover_photo=cover_map.get(f.id),
             )
         )
 
