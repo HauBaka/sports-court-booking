@@ -643,3 +643,55 @@ class TestDeleteCourtPhoto:
         assert res.status_code == 503
         assert error_code(res) == "IMAGE_STORAGE_UNAVAILABLE"
         assert len(photo_rows(CourtPhoto, "court_id", COURT_A_ID)) == 1
+
+
+# ==============================================================================
+# 2.1 cover_photo trong danh sách cơ sở
+# ==============================================================================
+def listed_covers(client) -> dict:
+    res = client.get("/api/v1/facilities")
+    assert res.status_code == 200
+    return {f["id"]: f["cover_photo"] for f in res.json()["data"]}
+
+
+def add_cover_rows(facility_id: int, rows: list):
+    """rows: danh sách (url, is_primary, sort_order)."""
+    db = TestingSessionLocal()
+    db.add_all(
+        [FacilityPhoto(facility_id=facility_id, url=u, is_primary=p, sort_order=o) for u, p, o in rows]
+    )
+    db.commit()
+    db.close()
+
+
+def test_list_cover_photo_with_and_without_photo(client, storage):
+    add_cover_rows(FACILITY_A_ID, [("https://img.test/a.jpg", True, 0)])
+
+    assert listed_covers(client) == {FACILITY_A_ID: "https://img.test/a.jpg", FACILITY_B_ID: None}
+
+
+def test_list_cover_photo_picks_primary_among_many(client, storage):
+    # Ảnh chính không đứng đầu theo sort_order, và mỗi cơ sở phải nhận đúng ảnh của mình
+    add_cover_rows(
+        FACILITY_A_ID,
+        [
+            ("https://img.test/a0.jpg", False, 0),
+            ("https://img.test/a1.jpg", True, 1),
+            ("https://img.test/a2.jpg", False, 2),
+        ],
+    )
+    add_cover_rows(FACILITY_B_ID, [("https://img.test/b0.jpg", True, 0)])
+
+    assert listed_covers(client) == {
+        FACILITY_A_ID: "https://img.test/a1.jpg",
+        FACILITY_B_ID: "https://img.test/b0.jpg",
+    }
+
+
+def test_list_cover_photo_falls_back_to_first_photo_without_primary(client, storage):
+    add_cover_rows(
+        FACILITY_A_ID,
+        [("https://img.test/sau.jpg", False, 1), ("https://img.test/dau.jpg", False, 0)],
+    )
+
+    assert listed_covers(client)[FACILITY_A_ID] == "https://img.test/dau.jpg"
