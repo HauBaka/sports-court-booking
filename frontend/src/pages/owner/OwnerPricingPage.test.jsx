@@ -418,3 +418,32 @@ describe("updField — chỉ xóa lỗi của dòng vừa sửa", () => {
     });
   });
 });
+
+/* ── Test 8: resetName — đổi thứ thì tên được sinh lại ─────────
+   Nạp WEEKEND day_of_week: 7 có tên cũ, đổi sang Thứ Sáu (5),
+   lưu → day_of_week: 5 và name không còn là tên cũ.
+─────────────────────────────────────────────────────────────── */
+describe("resetName — đổi thứ sinh lại tên", () => {
+  it("đổi day_of_week: 7 sang Thứ Sáu, payload gửi day_of_week: 5 và tên mới", async () => {
+    const sundayRule = {
+      name: "Cuối tuần — Chủ Nhật CS1", rule_type: "WEEKEND", multiplier: 1.40,
+      start_time: null, end_time: null,
+      day_of_week: 7, holiday_id: null,
+    };
+    mockBase([sundayRule]);
+    const { container } = setup();
+    await waitForLoad();
+
+    /* Đổi thứ từ "Chủ Nhật" sang "Thứ Sáu" */
+    selectOption(container, "Chủ Nhật", "Thứ Sáu");
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    const wr = rulesArr[0];
+    expect(wr.day_of_week).toBe(5);
+    expect(wr.name).not.toBe("Cuối tuần — Chủ Nhật CS1");
+  });
+});

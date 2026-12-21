@@ -11,9 +11,8 @@ const RULE_TYPES = [
   { value: "WEEKEND",   label: "Cuối tuần" },
   { value: "HOLIDAY",   label: "Ngày lễ" },
 ];
-/* Một quy tắc WEEKEND áp cho đúng một thứ (backend: day_of_week 1–7,
-   seed dùng 6 = Thứ Bảy và 7 = Chủ Nhật thành hai rule riêng). */
-/* isoweekday: 1=Thứ Hai … 6=Thứ Bảy, 7=Chủ Nhật — khớp với Python isoweekday() */
+/* isoweekday: 1=Thứ Hai … 6=Thứ Bảy, 7=Chủ Nhật — khớp với Python isoweekday().
+   Mỗi rule WEEKEND áp cho đúng một thứ; seed dùng 6 và 7 thành hai rule riêng. */
 const DAY_OPTIONS = [
   { value: 1, label: "Thứ Hai" },
   { value: 2, label: "Thứ Ba" },
@@ -126,12 +125,15 @@ export default function OwnerPricingPage() {
   /* Cập nhật field và xóa hết lỗi của dòng đó.
      Đổi loại hoặc đổi thứ thì đặt name: "" để handleSave sinh lại tên phù hợp. */
   const updField = (key, field, val) => {
-    const resetName = field === "rule_type" || field === "day_of_week";
+    const resetName = field === "rule_type" || field === "day_of_week" || field === "holiday_id";
     setRules((prev) => prev.map((r) =>
       r._key === key ? { ...r, [field]: val, ...(resetName ? { name: "" } : {}) } : r
     ));
-    setRuleErrs(({ [key]: _, ...rest }) => rest);
-    setApiErr("");
+    setRuleErrs((prev) => {
+      const { [key]: _, ...rest } = prev;
+      if (Object.keys(rest).length === 0) setApiErr("");
+      return rest;
+    });
   };
 
   const adjMult = (key, delta) =>
@@ -163,7 +165,8 @@ export default function OwnerPricingPage() {
     const errs = validateRules();
     if (Object.keys(errs).length) {
       setRuleErrs(errs);
-      setApiErr("Còn quy tắc chưa chọn đủ thông tin. Hãy sửa các mục được tô đỏ bên dưới.");
+      const messages = Object.values(errs).flatMap((e) => Object.values(e));
+      setApiErr(messages.join(" "));
       setSaving(false);
       return;
     }
@@ -290,7 +293,14 @@ export default function OwnerPricingPage() {
                   </span>
 
                   <button type="button" className="icon-btn"
-                    onClick={() => setRules((p) => p.filter((x) => x._key !== r._key))}
+                    onClick={() => {
+                      setRules((p) => p.filter((x) => x._key !== r._key));
+                      setRuleErrs((prev) => {
+                        const { [r._key]: _, ...rest } = prev;
+                        if (Object.keys(rest).length === 0) setApiErr("");
+                        return rest;
+                      });
+                    }}
                     aria-label="Xóa quy tắc">
                     <Icon name="trash" size={16} />
                   </button>
