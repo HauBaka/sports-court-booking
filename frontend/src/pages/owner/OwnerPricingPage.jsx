@@ -13,7 +13,13 @@ const RULE_TYPES = [
 ];
 /* Một quy tắc WEEKEND áp cho đúng một thứ (backend: day_of_week 1–7,
    seed dùng 6 = Thứ Bảy và 7 = Chủ Nhật thành hai rule riêng). */
+/* isoweekday: 1=Thứ Hai … 6=Thứ Bảy, 7=Chủ Nhật — khớp với Python isoweekday() */
 const DAY_OPTIONS = [
+  { value: 1, label: "Thứ Hai" },
+  { value: 2, label: "Thứ Ba" },
+  { value: 3, label: "Thứ Tư" },
+  { value: 4, label: "Thứ Năm" },
+  { value: 5, label: "Thứ Sáu" },
   { value: 6, label: "Thứ Bảy" },
   { value: 7, label: "Chủ Nhật" },
 ];
@@ -91,7 +97,7 @@ export default function OwnerPricingPage() {
   const [saving,      setSaving]      = useState(false);
   const [savedMsg,    setSavedMsg]    = useState("");
   const [apiErr,      setApiErr]      = useState("");
-  /* Lỗi theo từng dòng: { [_key]: { day_of_week: "...", holiday_id: "...", time: "..." } } */
+  /* Lỗi theo từng dòng: { [_key]: { day_of_week: "...", holiday_id: "...", end_time: "..." } } */
   const [ruleErrs,    setRuleErrs]    = useState({});
 
   /* Load danh sách cơ sở */
@@ -120,15 +126,10 @@ export default function OwnerPricingPage() {
   const upd = (key, field, val) =>
     setRules((prev) => prev.map((r) => r._key === key ? { ...r, [field]: val } : r));
 
-  /* Chọn lại là bỏ lỗi dòng đó */
+  /* Cập nhật field và xóa hết lỗi của dòng đó */
   const updField = (key, field, val) => {
     upd(key, field, val);
-    setRuleErrs((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev[key] };
-      delete next[field];
-      return { ...prev, [key]: next };
-    });
+    setRuleErrs(({ [key]: _, ...rest }) => rest);
   };
 
   const adjMult = (key, delta) =>
@@ -147,7 +148,7 @@ export default function OwnerPricingPage() {
       if (r.rule_type === "HOLIDAY" && !r.holiday_id)
         e.holiday_id = "Vui lòng chọn ngày lễ áp dụng.";
       if (r.rule_type === "PEAK_HOUR" && r.start_time >= r.end_time)
-        e.start_time = "Giờ kết thúc phải sau giờ bắt đầu.";
+        e.end_time = "Giờ kết thúc phải sau giờ bắt đầu.";
       if (Object.keys(e).length) errs[r._key] = e;
     });
     return errs;
@@ -226,7 +227,7 @@ export default function OwnerPricingPage() {
               return (
                 <li key={r._key} className="rule">
                   <Select className="select select--sm" value={r.rule_type}
-                    onChange={(e) => upd(r._key, "rule_type", e.target.value)}>
+                    onChange={(e) => updField(r._key, "rule_type", e.target.value)}>
                     {RULE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </Select>
 
@@ -234,12 +235,14 @@ export default function OwnerPricingPage() {
                     {r.rule_type === "PEAK_HOUR" && (
                       <>
                         <Select className="select select--sm mono" style={{ width:88 }}
+                          aria-invalid={!!err.start_time || !!err.end_time}
                           value={r.start_time}
                           onChange={(e) => updField(r._key, "start_time", e.target.value)}>
                           {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
                         </Select>
                         <span className="muted">–</span>
                         <Select className="select select--sm mono" style={{ width:88 }}
+                          aria-invalid={!!err.end_time}
                           value={r.end_time}
                           onChange={(e) => updField(r._key, "end_time", e.target.value)}>
                           {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
@@ -266,9 +269,9 @@ export default function OwnerPricingPage() {
                         ))}
                       </Select>
                     )}
-                    {(err.day_of_week || err.holiday_id || err.start_time) && (
+                    {(err.day_of_week || err.holiday_id || err.end_time) && (
                       <span className="field__err" role="alert" style={{ flexBasis:"100%" }}>
-                        {err.day_of_week || err.holiday_id || err.start_time}
+                        {err.day_of_week || err.holiday_id || err.end_time}
                       </span>
                     )}
                   </div>
