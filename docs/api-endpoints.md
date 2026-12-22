@@ -260,6 +260,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Query Params:** `sport_id`, `city`, `search`, `lat`, `lng`, `radius_km`, `page=1`, `limit=10`. Ba tham số `lat`, `lng`, `radius_km` dùng để tìm cơ sở lân cận, xem mục 2.16.
 * **Khoảng cách:** Mỗi cơ sở trả thêm `distance_km`. Giá trị là `null` khi request không gửi `lat`, `lng`, `radius_km`.
 * **Điểm đánh giá:** Mỗi cơ sở trả `avg_rating` và `review_count` tính trên toàn bộ đánh giá của cơ sở theo mục 2.14.
+* **Ảnh bìa:** Mỗi cơ sở trả thêm `cover_photo` là URL ảnh có `is_primary = true` của cơ sở, hoặc `null` khi cơ sở chưa có ảnh. Bộ ảnh cũ chưa có ảnh chính thì lấy ảnh đầu theo `sort_order ASC, id ASC` (quy tắc Epic 7).
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List):**
 ```json
@@ -284,7 +285,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
       "total_courts": 6,
       "avg_rating": 4.3,
       "review_count": 3,
-      "distance_km": null
+      "distance_km": null,
+      "cover_photo": "https://media.example.com/facilities/5bbf4d41-3b61-4ad0-a950-77cb8be2b831.jpg"
     }
   ],
   "meta": {
@@ -883,7 +885,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
         "total_courts": 6,
         "avg_rating": 4.3,
         "review_count": 3,
-        "distance_km": 3.31
+        "distance_km": 3.31,
+        "cover_photo": null
       }
     ],
     "meta": {"page": 1, "limit": 10, "total": 1, "total_pages": 1}

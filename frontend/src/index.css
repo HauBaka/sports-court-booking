@@ -1214,6 +1214,7 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .rule__when {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   flex: 1;
   min-width: 160px;

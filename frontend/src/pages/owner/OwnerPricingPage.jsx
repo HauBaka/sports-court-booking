@@ -11,6 +11,25 @@ const RULE_TYPES = [
   { value: "WEEKEND",   label: "Cuối tuần" },
   { value: "HOLIDAY",   label: "Ngày lễ" },
 ];
+/* isoweekday: 1=Thứ Hai … 6=Thứ Bảy, 7=Chủ Nhật — khớp với Python isoweekday().
+   Mỗi rule WEEKEND áp cho đúng một thứ; seed dùng 6 và 7 thành hai rule riêng. */
+const DAY_OPTIONS = [
+  { value: 1, label: "Thứ Hai" },
+  { value: 2, label: "Thứ Ba" },
+  { value: 3, label: "Thứ Tư" },
+  { value: 4, label: "Thứ Năm" },
+  { value: 5, label: "Thứ Sáu" },
+  { value: 6, label: "Thứ Bảy" },
+  { value: 7, label: "Chủ Nhật" },
+];
+const FIELD_LABELS = {
+  name:        "tên quy tắc",
+  multiplier:  "hệ số",
+  start_time:  "giờ bắt đầu",
+  end_time:    "giờ kết thúc",
+  day_of_week: "thứ áp dụng",
+  holiday_id:  "ngày lễ áp dụng",
+};
 const MULT_MIN  = 1.20;
 const MULT_MAX  = 1.50;
 const MULT_STEP = 0.05;
@@ -46,6 +65,23 @@ function fmtPct(m) {
   return `+${Math.round((m-1)*100)}%`;
 }
 
+/* Đổi lỗi 422 từ backend (err.details có field dạng "rules.0.day_of_week")
+   thành câu chỉ ra quy tắc nào sai trường gì, để chủ sân biết cách sửa. */
+function apiErrorMessage(err) {
+  const base = err?.message || "Không lưu được.";
+  const details = err?.details;
+  if (!Array.isArray(details) || details.length === 0) return base;
+  const lines = details.map((d) => {
+    const m = /^rules\.(\d+)(?:\.(\w+))?$/.exec(d.field ?? "");
+    if (!m) return `${d.field ?? "dữ liệu"}: ${d.issue}`;
+    const ruleNo = Number(m[1]) + 1;
+    const field  = m[2] ? FIELD_LABELS[m[2]] ?? m[2] : "nội dung quy tắc";
+    const issue  = String(d.issue ?? "").replace(/^Value error,\s*/i, "");
+    return `Quy tắc ${ruleNo} (${field}): ${issue}`;
+  });
+  return `${base} ${lines.join(" ")}`;
+}
+
 export default function OwnerPricingPage() {
   const { user } = useOutletContext();
 
@@ -60,6 +96,14 @@ export default function OwnerPricingPage() {
   const [saving,      setSaving]      = useState(false);
   const [savedMsg,    setSavedMsg]    = useState("");
   const [apiErr,      setApiErr]      = useState("");
+  /* Lỗi theo từng dòng: { [_key]: { day_of_week: "...", holiday_id: "...", end_time: "..." } } */
+  const [ruleErrs,    setRuleErrs]    = useState({});
+
+  /* Banner validate: derive trực tiếp từ ruleErrs, không cần state riêng */
+  const ruleErrCount = Object.keys(ruleErrs).length;
+  const validateBanner = ruleErrCount > 0
+    ? `Còn ${ruleErrCount} quy tắc chưa hợp lệ. Hãy sửa các mục được tô đỏ bên dưới.`
+    : "";
 
   /* Load danh sách cơ sở */
   useEffect(() => {
@@ -72,9 +116,10 @@ export default function OwnerPricingPage() {
     getHolidays().then((r) => setHolidays(r.data ?? [])).catch(() => {});
   }, [user.id]);
 
-  /* Load courts + rules khi đổi cơ sở */
+  /* Load rules khi đổi cơ sở */
   useEffect(() => {
     if (!facId) return;
+    setRuleErrs({}); setApiErr(""); setSavedMsg("");
     setLoading(true);
     getPricingRules(facId)
       .then((rRes) => {
@@ -84,8 +129,15 @@ export default function OwnerPricingPage() {
       .finally(() => setLoading(false));
   }, [facId]);
 
-  const upd = (key, field, val) =>
-    setRules((prev) => prev.map((r) => r._key === key ? { ...r, [field]: val } : r));
+  /* Cập nhật field và xóa hết lỗi của dòng đó.
+     Đổi loại hoặc đổi thứ thì đặt name: "" để handleSave sinh lại tên phù hợp. */
+  const updField = (key, field, val) => {
+    const resetName = ["rule_type", "day_of_week", "holiday_id", "start_time", "end_time"].includes(field);
+    setRules((prev) => prev.map((r) =>
+      r._key === key ? { ...r, [field]: val, ...(resetName ? { name: "" } : {}) } : r
+    ));
+    setRuleErrs(({ [key]: _, ...rest }) => rest);
+  };
 
   const adjMult = (key, delta) =>
     setRules((prev) => prev.map((r) => {
@@ -94,9 +146,33 @@ export default function OwnerPricingPage() {
       return { ...r, multiplier: Math.min(MULT_MAX, Math.max(MULT_MIN, v)) };
     }));
 
+  const validateRules = () => {
+    const errs = {};
+    rules.forEach((r) => {
+      const e = {};
+      if (r.rule_type === "WEEKEND" && !r.day_of_week)
+        e.day_of_week = "Vui lòng chọn thứ áp dụng.";
+      if (r.rule_type === "HOLIDAY" && !r.holiday_id)
+        e.holiday_id = "Vui lòng chọn ngày lễ áp dụng.";
+      if (r.rule_type === "PEAK_HOUR" && r.start_time >= r.end_time)
+        e.end_time = "Giờ kết thúc phải sau giờ bắt đầu.";
+      if (Object.keys(e).length) errs[r._key] = e;
+    });
+    return errs;
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true); setApiErr(""); setSavedMsg("");
+
+    const errs = validateRules();
+    if (Object.keys(errs).length) {
+      setRuleErrs(errs);
+      setSaving(false);
+      return;
+    }
+    setRuleErrs({});
+
     try {
       const payload = rules.map((r) => ({
         name:        r.name.trim() || (RULE_TYPES.find((t) => t.value===r.rule_type)?.label ?? r.rule_type),
@@ -110,7 +186,7 @@ export default function OwnerPricingPage() {
       await savePricingRules(facId, payload);
       setSavedMsg("Đã lưu bảng giá.");
     } catch (err) {
-      setApiErr(err.message || "Không lưu được.");
+      setApiErr(apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -133,7 +209,7 @@ export default function OwnerPricingPage() {
       </div>
 
       {savedMsg && <div className="notice notice--ok" style={{ marginBottom:16, flex:"none" }}><Icon name="check" size={16} />{savedMsg}</div>}
-      {apiErr   && <div className="notice notice--danger" style={{ marginBottom:16, flex:"none" }}><Icon name="alert" size={16} />{apiErr}</div>}
+      {(validateBanner || apiErr) && <div className="notice notice--danger" style={{ marginBottom:16, flex:"none" }}><Icon name="alert" size={16} />{validateBanner || apiErr}</div>}
 
       {loading ? (
         <div className="skel" style={{ height:200, borderRadius:16 }} />
@@ -152,55 +228,82 @@ export default function OwnerPricingPage() {
           )}
 
           <ul className="rules">
-            {rules.map((r) => (
-              <li key={r._key} className="rule">
-                <Select className="select select--sm" value={r.rule_type}
-                  onChange={(e) => upd(r._key, "rule_type", e.target.value)}>
-                  {RULE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </Select>
+            {rules.map((r) => {
+              const err = ruleErrs[r._key] ?? {};
+              return (
+                <li key={r._key} className="rule">
+                  <Select className="select select--sm" value={r.rule_type}
+                    onChange={(e) => updField(r._key, "rule_type", e.target.value)}>
+                    {RULE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </Select>
 
-                <div className="rule__when">
-                  {r.rule_type === "PEAK_HOUR" && (
-                    <>
-                      <Select className="select select--sm mono" style={{ width:88 }}
-                        value={r.start_time}
-                        onChange={(e) => upd(r._key, "start_time", e.target.value)}>
-                        {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+                  <div className="rule__when">
+                    {r.rule_type === "PEAK_HOUR" && (
+                      <>
+                        <Select className="select select--sm mono" style={{ width:88 }}
+                          aria-invalid={!!err.end_time}
+                          value={r.start_time}
+                          onChange={(e) => updField(r._key, "start_time", e.target.value)}>
+                          {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </Select>
+                        <span className="muted">–</span>
+                        <Select className="select select--sm mono" style={{ width:88 }}
+                          aria-invalid={!!err.end_time}
+                          value={r.end_time}
+                          onChange={(e) => updField(r._key, "end_time", e.target.value)}>
+                          {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </Select>
+                      </>
+                    )}
+                    {r.rule_type === "WEEKEND" && (
+                      <Select className="select select--sm" style={{ width:150 }}
+                        aria-invalid={!!err.day_of_week}
+                        value={r.day_of_week}
+                        onChange={(e) => updField(r._key, "day_of_week", e.target.value)}>
+                        <option value="">-- Chọn thứ --</option>
+                        {DAY_OPTIONS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
                       </Select>
-                      <span className="muted">–</span>
-                      <Select className="select select--sm mono" style={{ width:88 }}
-                        value={r.end_time}
-                        onChange={(e) => upd(r._key, "end_time", e.target.value)}>
-                        {TIME_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+                    )}
+                    {r.rule_type === "HOLIDAY" && (
+                      <Select className="select select--sm" style={{ width:220 }}
+                        aria-invalid={!!err.holiday_id}
+                        value={r.holiday_id}
+                        onChange={(e) => updField(r._key, "holiday_id", e.target.value)}>
+                        <option value="">-- Chọn ngày lễ --</option>
+                        {holidays.map((h) => (
+                          <option key={h.id} value={h.id}>{h.name} ({h.holiday_date})</option>
+                        ))}
                       </Select>
-                    </>
-                  )}
-                  {r.rule_type === "WEEKEND" && (
-                    <span className="small ink2">Thứ Bảy và Chủ nhật</span>
-                  )}
-                  {r.rule_type === "HOLIDAY" && (
-                    <span className="small ink2">{holidays.length} ngày lễ trong danh mục</span>
-                  )}
-                </div>
+                    )}
+                    {(err.day_of_week || err.holiday_id || err.end_time) && (
+                      <span className="field__err" role="alert" style={{ flexBasis:"100%" }}>
+                        {err.day_of_week || err.holiday_id || err.end_time}
+                      </span>
+                    )}
+                  </div>
 
-                <span className="mstep" role="group" aria-label="Hệ số">
-                  <button type="button" disabled={Number(r.multiplier) <= MULT_MIN}
-                    onClick={() => adjMult(r._key, -MULT_STEP)} aria-label="Giảm hệ số">−</button>
-                  <output className="mono">
-                    {fmtMult(Number(r.multiplier))}
-                    <small>{fmtPct(Number(r.multiplier))}</small>
-                  </output>
-                  <button type="button" disabled={Number(r.multiplier) >= MULT_MAX}
-                    onClick={() => adjMult(r._key, +MULT_STEP)} aria-label="Tăng hệ số">+</button>
-                </span>
+                  <span className="mstep" role="group" aria-label="Hệ số">
+                    <button type="button" disabled={Number(r.multiplier) <= MULT_MIN}
+                      onClick={() => adjMult(r._key, -MULT_STEP)} aria-label="Giảm hệ số">−</button>
+                    <output className="mono">
+                      {fmtMult(Number(r.multiplier))}
+                      <small>{fmtPct(Number(r.multiplier))}</small>
+                    </output>
+                    <button type="button" disabled={Number(r.multiplier) >= MULT_MAX}
+                      onClick={() => adjMult(r._key, +MULT_STEP)} aria-label="Tăng hệ số">+</button>
+                  </span>
 
-                <button type="button" className="icon-btn"
-                  onClick={() => setRules((p) => p.filter((x) => x._key !== r._key))}
-                  aria-label="Xóa quy tắc">
-                  <Icon name="trash" size={16} />
-                </button>
-              </li>
-            ))}
+                  <button type="button" className="icon-btn"
+                    onClick={() => {
+                      setRules((p) => p.filter((x) => x._key !== r._key));
+                      setRuleErrs(({ [r._key]: _, ...rest }) => rest);
+                    }}
+                    aria-label="Xóa quy tắc">
+                    <Icon name="trash" size={16} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

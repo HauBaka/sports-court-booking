@@ -1230,8 +1230,24 @@
             },
             "auth": {
               "type": "noauth"
+            },
+            "description": "Mỗi cơ sở có cover_photo: URL ảnh chính (is_primary), null nếu chưa có ảnh."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"2.1: status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"2.1: mọi cơ sở có cover_photo là URL hoặc null\", () => pm.response.json().data.forEach(f => {",
+                  "  pm.expect(f).to.have.property(\"cover_photo\");",
+                  "  if (f.cover_photo !== null) pm.expect(f.cover_photo).to.match(/^https?:\\/\\//);",
+                  "}));"
+                ]
+              }
             }
-          }
+          ]
         },
         {
           "name": "2.2 Xem chi tiết cơ sở thể thao và danh sách sân con",

@@ -11,7 +11,7 @@ Xóa ảnh: xóa object trên R2 trước (lỗi thì 503, CSDL giữ nguyên đ
 xóa bản ghi và chuyển ảnh chính sang ảnh đứng đầu còn lại. Object đã vắng mặt được xem là đã xóa.
 """
 # pyright: reportGeneralTypeIssues=false, reportAttributeAccessIssue=false
-from typing import Any, Type
+from typing import Any, Dict, Iterable, Type
 
 from fastapi import status
 from sqlalchemy import func
@@ -78,6 +78,31 @@ def list_photos(db: Session, photo_set: _PhotoSet, parent_id: int) -> list:
         .all()
     )
     return [format_photo(p) for p in photos]
+
+
+def get_cover_photo_urls(db: Session, photo_set: _PhotoSet, parent_ids: Iterable[int]) -> Dict[int, str]:
+    """
+    URL ảnh bìa của nhiều cơ sở/sân bằng một truy vấn (tránh N+1).
+    Ảnh bìa là ảnh is_primary. Bộ ảnh cũ chưa có ảnh chính thì lấy ảnh đầu theo sort_order, id (quy tắc Epic 7).
+    Nơi chưa có ảnh không có trong kết quả.
+    """
+    ids = list(set(parent_ids))
+    if not ids:
+        return {}
+    rows = (
+        db.query(photo_set.fk(), photo_set.model.url)
+        .filter(photo_set.fk().in_(ids))
+        .order_by(
+            photo_set.model.is_primary.desc(),
+            photo_set.model.sort_order.asc(),
+            photo_set.model.id.asc(),
+        )
+        .all()
+    )
+    covers: Dict[int, str] = {}
+    for parent_id, url in rows:
+        covers.setdefault(parent_id, url)
+    return covers
 
 
 def add_photo(
