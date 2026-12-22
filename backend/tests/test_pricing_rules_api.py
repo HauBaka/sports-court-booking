@@ -201,8 +201,14 @@ class TestRejectWholeSetKeepsOldRules:
     def test_holiday_id_khong_ton_tai_bi_tu_choi(self, client):
         set_rules(FACILITY_A_ID, self.OLD)
         bad = {"name": "Lễ ma", "rule_type": "HOLIDAY", "multiplier": 1.50, "holiday_id": 9999}
-        res = client.post(url(FACILITY_A_ID), json={"rules": [PEAK, bad]}, headers=auth_header(OWNER_A_ID))
+        rules = [PEAK, bad, {**bad, "name": "Lễ trùng ID"}, {**bad, "name": "Lễ khác", "holiday_id": 9998}]
+        res = client.post(url(FACILITY_A_ID), json={"rules": rules}, headers=auth_header(OWNER_A_ID))
         self.assert_rejected_and_old_intact(res)
+        assert res.json()["error"]["details"] == [
+            {"field": "rules.1.holiday_id", "issue": "holiday_id 9999 không tồn tại."},
+            {"field": "rules.2.holiday_id", "issue": "holiday_id 9999 không tồn tại."},
+            {"field": "rules.3.holiday_id", "issue": "holiday_id 9998 không tồn tại."},
+        ]
 
     def test_thieu_truong_rules_bi_tu_choi(self, client):
         set_rules(FACILITY_A_ID, self.OLD)
