@@ -71,13 +71,17 @@ def replace_pricing_rules(
     holiday_ids = {r.holiday_id for r in body.rules if r.holiday_id is not None}
     if holiday_ids:
         found = {row[0] for row in db.query(Holiday.id).filter(Holiday.id.in_(holiday_ids)).all()}
-        missing = sorted(holiday_ids - found)
+        missing = holiday_ids - found
         if missing:
             raise BusinessException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 code="VALIDATION_ERROR",
                 message="Có quy tắc trỏ tới ngày lễ không tồn tại.",
-                details=[{"field": "rules", "issue": f"holiday_id {missing} không tồn tại."}],
+                details=[
+                    {"field": f"rules.{index}.holiday_id", "issue": f"holiday_id {rule.holiday_id} không tồn tại."}
+                    for index, rule in enumerate(body.rules)
+                    if rule.holiday_id in missing
+                ],
             )
 
     try:
