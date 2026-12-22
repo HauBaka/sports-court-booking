@@ -113,6 +113,7 @@ export default function OwnerPricingPage() {
   /* Load rules khi đổi cơ sở */
   useEffect(() => {
     if (!facId) return;
+    setRuleErrs({}); setApiErr(""); setSavedMsg("");
     setLoading(true);
     getPricingRules(facId)
       .then((rRes) => {
@@ -125,15 +126,12 @@ export default function OwnerPricingPage() {
   /* Cập nhật field và xóa hết lỗi của dòng đó.
      Đổi loại hoặc đổi thứ thì đặt name: "" để handleSave sinh lại tên phù hợp. */
   const updField = (key, field, val) => {
-    const resetName = field === "rule_type" || field === "day_of_week" || field === "holiday_id";
+    const resetName = ["rule_type", "day_of_week", "holiday_id", "start_time", "end_time"].includes(field);
     setRules((prev) => prev.map((r) =>
       r._key === key ? { ...r, [field]: val, ...(resetName ? { name: "" } : {}) } : r
     ));
-    setRuleErrs((prev) => {
-      const { [key]: _, ...rest } = prev;
-      if (Object.keys(rest).length === 0) setApiErr("");
-      return rest;
-    });
+    setRuleErrs(({ [key]: _, ...rest }) => rest);
+    setApiErr("");
   };
 
   const adjMult = (key, delta) =>
@@ -165,8 +163,6 @@ export default function OwnerPricingPage() {
     const errs = validateRules();
     if (Object.keys(errs).length) {
       setRuleErrs(errs);
-      const messages = Object.values(errs).flatMap((e) => Object.values(e));
-      setApiErr(messages.join(" "));
       setSaving(false);
       return;
     }
@@ -174,7 +170,7 @@ export default function OwnerPricingPage() {
 
     try {
       const payload = rules.map((r) => ({
-        name:        r.name.trim() || (RULE_TYPES.find((t) => t.value===r.rule_type)?.label ?? r.rule_type),
+        name:        r.name.trim() || autoName(r, holidays),
         rule_type:   r.rule_type,
         multiplier:  Number(r.multiplier),
         start_time:  r.rule_type==="PEAK_HOUR" ? `${r.start_time}:00` : null,
@@ -295,11 +291,7 @@ export default function OwnerPricingPage() {
                   <button type="button" className="icon-btn"
                     onClick={() => {
                       setRules((p) => p.filter((x) => x._key !== r._key));
-                      setRuleErrs((prev) => {
-                        const { [r._key]: _, ...rest } = prev;
-                        if (Object.keys(rest).length === 0) setApiErr("");
-                        return rest;
-                      });
+                      setRuleErrs(({ [r._key]: _, ...rest }) => rest);
                     }}
                     aria-label="Xóa quy tắc">
                     <Icon name="trash" size={16} />
