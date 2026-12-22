@@ -99,6 +99,12 @@ export default function OwnerPricingPage() {
   /* Lỗi theo từng dòng: { [_key]: { day_of_week: "...", holiday_id: "...", end_time: "..." } } */
   const [ruleErrs,    setRuleErrs]    = useState({});
 
+  /* Banner validate: derive trực tiếp từ ruleErrs, không cần state riêng */
+  const ruleErrCount = Object.keys(ruleErrs).length;
+  const validateBanner = ruleErrCount > 0
+    ? `Còn ${ruleErrCount} quy tắc chưa hợp lệ. Hãy sửa các mục được tô đỏ bên dưới.`
+    : "";
+
   /* Load danh sách cơ sở */
   useEffect(() => {
     listMyFacilities(user.id)
@@ -131,7 +137,6 @@ export default function OwnerPricingPage() {
       r._key === key ? { ...r, [field]: val, ...(resetName ? { name: "" } : {}) } : r
     ));
     setRuleErrs(({ [key]: _, ...rest }) => rest);
-    setApiErr("");
   };
 
   const adjMult = (key, delta) =>
@@ -170,7 +175,7 @@ export default function OwnerPricingPage() {
 
     try {
       const payload = rules.map((r) => ({
-        name:        r.name.trim() || autoName(r, holidays),
+        name:        r.name.trim() || (RULE_TYPES.find((t) => t.value===r.rule_type)?.label ?? r.rule_type),
         rule_type:   r.rule_type,
         multiplier:  Number(r.multiplier),
         start_time:  r.rule_type==="PEAK_HOUR" ? `${r.start_time}:00` : null,
@@ -204,7 +209,7 @@ export default function OwnerPricingPage() {
       </div>
 
       {savedMsg && <div className="notice notice--ok" style={{ marginBottom:16, flex:"none" }}><Icon name="check" size={16} />{savedMsg}</div>}
-      {apiErr   && <div className="notice notice--danger" style={{ marginBottom:16, flex:"none" }}><Icon name="alert" size={16} />{apiErr}</div>}
+      {(validateBanner || apiErr) && <div className="notice notice--danger" style={{ marginBottom:16, flex:"none" }}><Icon name="alert" size={16} />{validateBanner || apiErr}</div>}
 
       {loading ? (
         <div className="skel" style={{ height:200, borderRadius:16 }} />

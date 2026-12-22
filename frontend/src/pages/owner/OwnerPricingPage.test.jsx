@@ -203,36 +203,6 @@ describe("Payload — day_of_week gửi đúng số nguyên", () => {
     expect(weekendRule).toBeDefined();
     expect(weekendRule.day_of_week).toBe(6);
   });
-
-  it("day_of_week không phải 0 khi chọn Thứ Bảy", async () => {
-    mockBase([]);
-    const { container } = setup();
-    await waitForLoad();
-
-    fireEvent.click(screen.getByRole("button", { name: /Thêm quy tắc/ }));
-
-    /* Đổi loại sang Cuối tuần */
-    const ruleTypeBtn = Array.from(container.querySelectorAll("button.sel")).reverse().find(
-      (b) => b.textContent.trim() === "Giờ cao điểm"
-    );
-    fireEvent.click(ruleTypeBtn);
-    const opt = Array.from(document.querySelectorAll("[role='option']")).find(
-      (el) => el.textContent.trim() === "Cuối tuần"
-    );
-    fireEvent.mouseDown(opt);
-
-    /* Chọn Thứ Bảy */
-    selectOption(container, "-- Chọn thứ --", "Thứ Bảy");
-
-    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
-
-    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
-
-    const [, rulesArr] = savePricingRules.mock.calls[0];
-    const wr = rulesArr.find((r) => r.rule_type === "WEEKEND");
-    expect(wr.day_of_week).not.toBe(0);
-    expect(typeof wr.day_of_week).toBe("number");
-  });
 });
 
 /* ── Test 4: nạp WEEKEND day_of_week: 7 từ API rồi lưu ─────────
@@ -261,24 +231,6 @@ describe("Payload — nạp WEEKEND từ API rồi lưu thẳng", () => {
     expect(wr).toBeDefined();
     expect(wr.day_of_week).toBe(7);
     expect(typeof wr.day_of_week).toBe("number");
-  });
-
-  it("nạp day_of_week: 7, day_of_week không phải 0", async () => {
-    const sundayRule = {
-      name: "Chủ Nhật", rule_type: "WEEKEND", multiplier: 1.40,
-      start_time: null, end_time: null,
-      day_of_week: 7, holiday_id: null,
-    };
-    mockBase([sundayRule]);
-    setup();
-    await waitForLoad();
-
-    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
-
-    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
-
-    const [, rulesArr] = savePricingRules.mock.calls[0];
-    expect(rulesArr[0].day_of_week).not.toBe(0);
   });
 });
 
@@ -309,28 +261,6 @@ describe("Payload — quy tắc ngày lễ (HOLIDAY)", () => {
     expect(hr).toBeDefined();
     expect(hr.holiday_id).toBe(1);
     expect(typeof hr.holiday_id).toBe("number");
-  });
-
-  it("holiday_id không phải 0", async () => {
-    const holidayRule = {
-      name: "Tết", rule_type: "HOLIDAY", multiplier: 1.50,
-      start_time: null, end_time: null,
-      day_of_week: null, holiday_id: 2,
-    };
-    listMyFacilities.mockResolvedValue([FACILITY]);
-    getHolidays.mockResolvedValue({ data: [{ id: 2, name: "Tết Âm Lịch", holiday_date: "2026-01-29" }] });
-    getPricingRules.mockResolvedValue({ data: { rules: [holidayRule] } });
-    savePricingRules.mockResolvedValue({ data: {} });
-
-    setup();
-    await waitForLoad();
-
-    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
-
-    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
-
-    const [, rulesArr] = savePricingRules.mock.calls[0];
-    expect(rulesArr[0].holiday_id).not.toBe(0);
   });
 });
 
@@ -455,5 +385,87 @@ describe("resetName — đổi thứ sinh lại tên", () => {
     const wr = rulesArr[0];
     expect(wr.day_of_week).toBe(5);
     expect(wr.name).not.toBe("Cuối tuần — Chủ Nhật CS1");
+  });
+});
+
+/* ── Test 9: resetName — đổi giờ hoặc đổi ngày lễ thì tên được sinh lại ── */
+describe("resetName — đổi giờ, đổi ngày lễ sinh lại tên", () => {
+  it("đổi giờ kết thúc 21:00 sang 22:00, tên cũ có khung giờ không còn", async () => {
+    mockBase([{ ...peakRule, name: "Giờ vàng (17h–21h)" }]);
+    const { container } = setup();
+    await waitForLoad();
+
+    selectOption(container, "21:00", "22:00");
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    expect(rulesArr[0].end_time).toBe("22:00:00");
+    expect(rulesArr[0].name).not.toBe("Giờ vàng (17h–21h)");
+  });
+
+  it("đổi ngày lễ, tên ngày lễ cũ không còn", async () => {
+    mockBase([{
+      name: "Ngày lễ Tết Dương Lịch", rule_type: "HOLIDAY", multiplier: 1.50,
+      start_time: null, end_time: null, day_of_week: null, holiday_id: 1,
+    }]);
+    getHolidays.mockResolvedValue({ data: [
+      { id: 1, name: "Tết Dương Lịch",    holiday_date: "2027-01-01" },
+      { id: 2, name: "Giỗ Tổ Hùng Vương", holiday_date: "2027-04-06" },
+    ] });
+
+    const { container } = setup();
+    await waitForLoad();
+
+    selectOption(container, "Tết Dương Lịch (2027-01-01)", "Giỗ Tổ Hùng Vương (2027-04-06)");
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalled());
+
+    const [, rulesArr] = savePricingRules.mock.calls[0];
+    expect(rulesArr[0].holiday_id).toBe(2);
+    expect(rulesArr[0].name).not.toBe("Ngày lễ Tết Dương Lịch");
+  });
+});
+
+/* ── Test 10: banner lỗi đếm theo số dòng còn lỗi ── */
+describe("banner — đếm số quy tắc còn lỗi", () => {
+  it("2 dòng lỗi rồi sửa 1 dòng, banner giảm từ 2 còn 1", async () => {
+    mockBase([weekendNoDay, { ...weekendNoDay }]);
+    const { container } = setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    expect(await screen.findByText(/Còn 2 quy tắc chưa hợp lệ/)).toBeTruthy();
+
+    selectOption(container, "-- Chọn thứ --", "Thứ Bảy");
+
+    expect(await screen.findByText(/Còn 1 quy tắc chưa hợp lệ/)).toBeTruthy();
+  });
+});
+
+/* ── Test 11: đổi cơ sở thì xóa lỗi của cơ sở trước ── */
+describe("đổi cơ sở — xóa lỗi cũ", () => {
+  it("lỗi ở Sân A không còn sau khi chuyển sang Sân B", async () => {
+    mockBase([weekendNoDay]);
+    listMyFacilities.mockResolvedValue([FACILITY, { id: 2, name: "Sân B" }]);
+
+    const { container } = setup();
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: /Lưu bảng giá/ }));
+
+    await waitFor(() => expect(container.querySelector(".notice--danger")).not.toBeNull());
+
+    getPricingRules.mockResolvedValue({ data: { rules: [peakRule] } });
+
+    selectOption(container, "Sân A", "Sân B");
+
+    await waitFor(() => expect(getPricingRules).toHaveBeenCalledWith(2));
+    await waitFor(() => expect(container.querySelector(".notice--danger")).toBeNull());
   });
 });
