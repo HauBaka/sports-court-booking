@@ -692,15 +692,17 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
   gap: 14px;
   align-content: start;
 }
+/* Ảnh 4:3 nằm trên chữ; riêng 640–1279px (1 cột thẻ, thẻ rộng) thì ảnh nằm bên trái */
 .fac-grid .fac {
-  grid-template-columns: 116px minmax(0, 1fr);
-  min-height: 118px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   border-radius: 20px;
 }
-.fac-grid .fac__img { min-height: 0; }
+.fac-grid .fac__img { width: 100%; aspect-ratio: 4 / 3; align-self: stretch; min-height: 0; }
 .fac-grid .fac__body { padding: 11px 16px; gap: 3px; }
 .fac-grid .fac h3 {
   font-size: 17px;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -708,10 +710,18 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .fac-grid .fac__foot { align-items: center; padding-top: 6px; }
 .fac-grid .price { font-size: 18px; }
 @media (max-width: 1279px) { .fac-grid { grid-template-columns: 1fr; } }
-@media (max-width: 639px) {
-  .fac-grid .fac { grid-template-columns: 1fr; }
-  .fac-grid .fac__img { min-height: 160px; }
+@media (min-width: 640px) and (max-width: 1279px) {
+  .fac-grid .fac { grid-template-columns: 160px minmax(0, 1fr); grid-template-rows: auto; }
 }
+
+/* Skeleton thẻ: cùng khung với thẻ thật, phần chữ giữ đúng chiều cao 3 dòng của thẻ */
+.fac--skel .fac__img { border-radius: 0; }
+.fac--skel .fac__body > .skel { border-radius: 6px; }
+.fac--skel .fac__line1 { height: 24px; width: 70%; }
+.fac--skel .fac__line2 { height: 20px; width: 50%; }
+.fac--skel .fac__line3 { height: 41px; margin-top: auto; }
+/* Ảnh nằm trên chữ thì cột chữ hẹp, dòng giá xuống 2 dòng */
+@media (max-width: 639px), (min-width: 1280px) { .fac--skel .fac__line3 { height: 63px; } }
 
 /* ── Facility address row ────────────────────────────────────── */
 .fac__addr {
@@ -1419,13 +1429,6 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .cover__ph { position: absolute; inset: 0; display: grid; place-items: center; background: var(--accent-soft); }
 .cover__ph svg { color: var(--accent); opacity: .4; }
 
-.fac-grid .fac { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-.fac-grid .fac__img { width: 100%; aspect-ratio: 4 / 3; align-self: stretch; min-height: 0; }
-.fac-grid .fac h3 { line-height: 1.4; }
-@media (min-width: 640px) and (max-width: 1279px) {
-  .fac-grid .fac { grid-template-columns: 160px minmax(0, 1fr); grid-template-rows: auto; }
-}
-
 .gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 20px; }
 .gallery__main { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 420px; padding: 0; border: 0; border-radius: var(--r-lg); overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
 .gallery__empty { position: relative; height: 120px; border-radius: var(--r-lg); overflow: hidden; }
@@ -1435,10 +1438,13 @@ button.sel { text-align: left; cursor: pointer; min-width: 0; }
 .gallery--compact { max-width: 320px; margin-bottom: 0; }
 .gallery--compact .gallery__main { aspect-ratio: 4 / 3; }
 .gallery--compact .gallery__thumb { width: 56px; }
+/* Cao cố định (thumbnail 42px + viền 3px x 2), có hay không có thumbnail đều giữ chỗ */
+.gallery--compact .gallery__thumbs { height: 48px; }
+.gallery__note { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(10, 10, 10, .62); color: #fff; font-size: 12px; line-height: 1.4; pointer-events: none; }
 
 .lightbox { position: fixed; inset: 0; z-index: 60; background: rgba(10, 10, 10, .88); outline: 0; touch-action: pan-y pinch-zoom; }
 .lightbox__stage { position: absolute; inset: 64px 16px; pointer-events: none; }
-.lightbox .cover__img { object-fit: contain; }
+.lightbox .cover__img { object-fit: contain; pointer-events: auto; }
 .lightbox .cover__skel, .lightbox .cover__ph { background: transparent; }
 .lightbox__btn { position: absolute; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .92); color: var(--ink); cursor: pointer; }
 .lightbox__btn--close { top: 10px; right: 16px; }

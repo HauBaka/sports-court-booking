@@ -86,4 +86,50 @@ describe("PhotoLightbox", () => {
     await user.click(screen.getByRole("button", { name: "Đóng" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("mở đúng ảnh đang chọn ở dải thumbnail", async () => {
+    const user = userEvent.setup();
+    render(<PhotoGallery photos={PHOTOS} name="Sân A" />);
+    await user.click(screen.getByRole("button", { name: "Ảnh 3" }));
+    await user.click(mainBtn());
+    expect(srcIn(screen.getByRole("dialog"))).toBe("u3");
+    expect(screen.getByText("3/3")).toBeInTheDocument();
+  });
+
+  it("khóa cuộn trang khi mở, trả lại khi đóng", async () => {
+    document.body.style.overflow = "auto";
+    const { user } = await openLightbox();
+    expect(document.body.style.overflow).toBe("hidden");
+    await user.keyboard("{Escape}");
+    expect(document.body.style.overflow).toBe("auto");
+    document.body.style.overflow = "";
+  });
+
+  it("bấm nền tối thì đóng", async () => {
+    const { user, dialog } = await openLightbox();
+    await user.click(dialog);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("bấm vào ảnh thì không đóng, bấm dải trống quanh ảnh thì đóng", async () => {
+    const { dialog } = await openLightbox();
+    const img = dialog.querySelector("img");
+    // Khung 1000x600 chứa ảnh 800x600: ảnh hiện ở x 100–900, hai bên là dải trống
+    Object.defineProperty(img, "naturalWidth", { value: 800 });
+    Object.defineProperty(img, "naturalHeight", { value: 600 });
+    img.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 600 });
+
+    fireEvent.click(img, { clientX: 500, clientY: 300 });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(img, { clientX: 50, clientY: 300 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("PhotoGallery bản gọn", () => {
+  it("nhãn note đè lên ảnh và có trong tên nút", () => {
+    render(<PhotoGallery compact photos={[PHOTOS[0]]} name="Cơ sở A" note="Ảnh cơ sở" />);
+    expect(screen.getByRole("button", { name: "Xem lớn ảnh Cơ sở A (Ảnh cơ sở)" })).toBeInTheDocument();
+    expect(screen.getByText("Ảnh cơ sở")).toBeInTheDocument();
+  });
 });

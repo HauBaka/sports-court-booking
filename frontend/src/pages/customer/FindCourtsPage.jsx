@@ -296,7 +296,17 @@ export default function FindCourtsPage() {
           <div className="results">
             {status === "loading" && (
               <div className="fac-grid" aria-busy="true" aria-label="Đang tải danh sách sân">
-                {[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 150 }} />)}
+                {/* Cùng khung với FacilityCard để thẻ thật hiện ra không đẩy trang */}
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="card fac fac--skel" aria-hidden="true">
+                    <div className="fac__img skel" />
+                    <div className="fac__body">
+                      <div className="skel fac__line1" />
+                      <div className="skel fac__line2" />
+                      <div className="skel fac__line3" />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 

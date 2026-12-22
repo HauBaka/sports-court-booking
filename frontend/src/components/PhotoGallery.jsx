@@ -3,7 +3,8 @@ import CoverImage from "./ui/CoverImage";
 import PhotoLightbox from "./PhotoLightbox";
 import { sortPhotos } from "../utils/photos";
 
-export default function PhotoGallery({ photos, name, compact = false }) {
+// note: nhãn nhỏ đè lên góc ảnh chính, không làm khối ảnh cao thêm.
+export default function PhotoGallery({ photos, name, compact = false, note }) {
   const list = useMemo(() => sortPhotos(photos), [photos]);
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
@@ -19,9 +20,13 @@ export default function PhotoGallery({ photos, name, compact = false }) {
 
   return (
     <div className={cls}>
-      <button type="button" className="gallery__main" aria-label={`Xem lớn ảnh ${name}`} onClick={() => setOpen(true)}>
+      <button type="button" className="gallery__main" aria-label={`Xem lớn ảnh ${name}${note ? ` (${note})` : ""}`}
+        onClick={() => setOpen(true)}>
         <CoverImage src={list[index].url} loading="eager" alt={`${name} – ảnh ${index + 1}`} />
+        {note && <span className="gallery__note" aria-hidden="true">{note}</span>}
       </button>
+      {/* Bản gọn luôn giữ chỗ hàng thumbnail để các sân có số ảnh khác nhau vẫn cao bằng nhau */}
+      {list.length <= 1 && compact && <div className="gallery__thumbs" aria-hidden="true" />}
       {list.length > 1 && (
         <div className="gallery__thumbs" role="group" aria-label={`Các ảnh của ${name}`}>
           {list.map((p, i) => (

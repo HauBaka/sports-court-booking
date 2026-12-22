@@ -5,6 +5,21 @@ import Icon from "./ui/Icon";
 
 const SWIPE_MIN = 50;
 
+// Ảnh dùng object-fit: contain nên thẻ img phủ cả khung, gồm cả hai dải trống quanh ảnh.
+// Chỉ coi là bấm trúng ảnh khi điểm bấm nằm trong phần ảnh thật sự hiện ra.
+function hitsPicture(e) {
+  const img = e.target;
+  if (img.tagName !== "IMG") return true; // nút bấm, bộ đếm…: không đóng
+  if (!img.naturalWidth || !img.naturalHeight) return true; // chưa tải xong
+  const box = img.getBoundingClientRect();
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const w = img.naturalWidth * scale;
+  const h = img.naturalHeight * scale;
+  const x = e.clientX - box.left - (box.width - w) / 2;
+  const y = e.clientY - box.top - (box.height - h) / 2;
+  return x >= 0 && y >= 0 && x <= w && y <= h;
+}
+
 export default function PhotoLightbox({ photos, index, name, onIndex, onClose }) {
   const boxRef = useRef(null);
   const touch = useRef(null);
@@ -52,7 +67,7 @@ export default function PhotoLightbox({ photos, index, name, onIndex, onClose })
   return createPortal(
     <div className="lightbox" role="dialog" aria-modal="true" aria-label={`Ảnh ${name}`}
       tabIndex={-1} ref={boxRef} onKeyDown={onKeyDown}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => (e.target === e.currentTarget || !hitsPicture(e)) && onClose()}
       onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="lightbox__stage">
         <CoverImage src={photos[index].url} loading="eager"
