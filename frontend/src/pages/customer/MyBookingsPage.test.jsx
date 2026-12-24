@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import MyBookingsPage from "./MyBookingsPage";
 import { listBookings } from "../../services/bookingService";
@@ -132,5 +133,27 @@ describe("MyBookingsPage — owner", () => {
     expect((await screen.findAllByText("Sân trang 2")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Sân trang 1")).toBeNull();
     expect(listBookings).toHaveBeenCalledTimes(2);
+  });
+
+  it("getMe đang chạy thì chưa báo lỗi", () => {
+    localStorage.setItem("access_token", fakeToken("owner"));
+    getMe.mockReturnValue(new Promise(() => {}));
+
+    setup();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("getMe lỗi, bấm Thử lại thì tải được danh sách", async () => {
+    localStorage.setItem("access_token", fakeToken("owner"));
+    getMe
+      .mockRejectedValueOnce({ code: "NETWORK_ERROR" })
+      .mockResolvedValue({ data: { id: 2, name: "Owner", role: "owner", wallet: { balance: 0 } } });
+    listBookings.mockResolvedValue(page([bk({ id: 10, user_id: 2, facility_name: "Sân Owner Khác" })]));
+
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+    expect((await screen.findAllByText("Sân Owner Khác")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(listBookings).toHaveBeenCalledTimes(1);
   });
 });
