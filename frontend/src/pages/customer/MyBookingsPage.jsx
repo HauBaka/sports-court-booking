@@ -260,7 +260,7 @@ function QuickStats({ allBookingsMeta }) {
 // ─── Trang chính ─────────────────────────────────────────────
 export default function MyBookingsPage() {
   const { role } = useRole();
-  const { user } = useUser();
+  const { user, loading: userLoading, fetchUser } = useUser();
   const isOwner = role === "owner";
   const userId = user?.id;
   const [ownBookings, setOwnBookings] = useState(null); // chỉ dùng khi isOwner
@@ -271,6 +271,9 @@ export default function MyBookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [meta, setMeta]   = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
+  // Đã có user thì luôn là "ready", kể cả khi fetchUser chạy lại, để không tải lại danh sách
+  const userState = userId != null ? "ready" : userLoading ? "loading" : "error";
+  const isUserError = isOwner && userState === "error";
 
   // Thống kê toàn bộ — fetch 1 lần khi mount, không phụ thuộc tab/page
   const [allBookingsMeta, setAllBookingsMeta] = useState(null);
@@ -308,7 +311,16 @@ export default function MyBookingsPage() {
 
   // Owner: tải một lần toàn bộ đơn của mình, tab và phân trang xử lý ở client
   useEffect(() => {
-    if (!isOwner || userId == null) return;
+    if (!isOwner) return;
+    if (userState === "loading") {
+      setStatus("loading");
+      return;
+    }
+    if (userState === "error") {
+      setErrorMsg("Không tải được thông tin tài khoản. Vui lòng thử lại.");
+      setStatus("error");
+      return;
+    }
     let cancelled = false;
     setStatus("loading");
     fetchOwnBookings(userId)
@@ -323,7 +335,7 @@ export default function MyBookingsPage() {
         setStatus("error");
       });
     return () => { cancelled = true; };
-  }, [isOwner, userId, reloadKey]);
+  }, [isOwner, userId, userState, reloadKey]);
 
   const ownerView = isOwner && ownBookings ? buildOwnerView(ownBookings, tab, page) : null;
   const shownBookings = ownerView ? ownerView.bookings : bookings;
@@ -418,7 +430,7 @@ export default function MyBookingsPage() {
                 <button
                   className="btn btn--sm"
                   type="button"
-                  onClick={() => setReloadKey((k) => k + 1)}
+                  onClick={() => isUserError ? fetchUser() : setReloadKey((k) => k + 1)}
                 >
                   Thử lại
                 </button>
