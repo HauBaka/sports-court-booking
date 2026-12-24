@@ -5,7 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import axios from "axios";
 import { listFacilities } from "../../services/facilityService";
-
+import CoverImage from "../../components/ui/CoverImage";
 import { formatVnd } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
 import Pager from "../../components/ui/Pager";
@@ -296,7 +296,17 @@ export default function FindCourtsPage() {
           <div className="results">
             {status === "loading" && (
               <div className="fac-grid" aria-busy="true" aria-label="Đang tải danh sách sân">
-                {[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 150 }} />)}
+                {/* Cùng khung với FacilityCard để thẻ thật hiện ra không đẩy trang */}
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="card fac fac--skel" aria-hidden="true">
+                    <div className="fac__img skel" />
+                    <div className="fac__body">
+                      <div className="skel fac__line1" />
+                      <div className="skel fac__line2" />
+                      <div className="skel fac__line3" />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -351,7 +361,10 @@ function FacilityCard({ facility }) {
   const hasRating = facility.avg_rating != null;
 
   return (
-    <Link className="card fac fac--noimg" to={`/courts/${facility.id}`}>
+    <Link className="card fac" to={`/courts/${facility.id}`}>
+      <div className="fac__img">
+        <CoverImage src={facility.cover_photo} />
+      </div>
       <div className="fac__body">
         <h3>{facility.name}</h3>
         <div className="fac__addr small ink2">

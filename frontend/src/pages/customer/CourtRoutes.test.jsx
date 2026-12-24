@@ -9,7 +9,7 @@
  *  - Mock getMe trả về null (không đăng nhập) hoặc user thật.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import App from "../../App";
 
@@ -36,6 +36,7 @@ vi.mock("../../services/facilityService", () => ({
 }));
 vi.mock("../../services/courtService", () => ({
   getCourtSlots: vi.fn(),
+  getCourt:      vi.fn(() => Promise.resolve({ data: { photos: [] } })),
 }));
 vi.mock("../../services/bookingService", () => ({
   calculatePrice: vi.fn(),
@@ -108,7 +109,7 @@ vi.mock("../../pages/HomePage",           () => ({ default: () => <p>STUB_HOME</
 import * as ReactRouterDom from "react-router-dom";
 import { getMe } from "../../services/authService";
 import { getFacility, getFacilityServices } from "../../services/facilityService";
-import { getCourtSlots } from "../../services/courtService";
+import { getCourt, getCourtSlots } from "../../services/courtService";
 import { calculatePrice } from "../../services/bookingService";
 
 // ── Dữ liệu mock cho trang chi tiết sân (bản thật) ──
@@ -131,6 +132,7 @@ function mockCourtData() {
       ],
     },
   });
+  getCourt.mockResolvedValue({ data: { photos: [] } });
   getFacilityServices.mockResolvedValue({
     data: [{ id: 7, name: "Nước suối", unit_price: 10000, unit: "chai" }],
   });
@@ -185,6 +187,62 @@ describe("App routing — courts public", () => {
     // Trang chi tiết sân THẬT load facility qua service mock
     expect(await screen.findByText("Sân Test")).toBeTruthy();
     expect(screen.queryByText(/LOGIN:/)).toBeNull();
+  });
+
+  it("API ảnh sân con lỗi thì lưới khung giờ vẫn dùng được", async () => {
+    getCourt.mockRejectedValueOnce(new Error("500"));
+    renderAt("/courts/42");
+    expect(await screen.findByText("slot-11")).toBeTruthy();
+    expect(getCourt).toHaveBeenCalledWith(101);
+  });
+
+  it("chọn sân con thì hiện ảnh của đúng sân đó, sân chưa có ảnh thì dùng ảnh cơ sở", async () => {
+    const photo = (id, url) => ({ id, url, is_primary: true, sort_order: 0 });
+    getFacility.mockResolvedValue({
+      data: {
+        id: 3, name: "Sân Test", address: "Địa chỉ mẫu", open_time: "06:00:00", close_time: "22:00:00",
+        latitude: null, longitude: null,
+        photos: [photo(1, "anh-co-so.jpg")],
+        courts: [
+          { id: 101, name: "Sân 1", court_type: "Cầu lông", is_active: true },
+          { id: 102, name: "Sân 2", court_type: "Cầu lông", is_active: true },
+          { id: 103, name: "Sân 3", court_type: "Cầu lông", is_active: true },
+        ],
+      },
+    });
+    let resolve102;
+    getCourt.mockImplementation((id) => {
+      if (id === 101) return Promise.resolve({ data: { photos: [photo(11, "anh-san-1.jpg")] } });
+      if (id === 102) return new Promise((ok) => { resolve102 = ok; });
+      return Promise.resolve({ data: { photos: [] } });
+    });
+
+    renderAt("/courts/42");
+    const board = await screen.findByRole("region", { name: "Chọn sân và khung giờ" });
+    const courtImg = () => board.querySelector(".gallery__main img")?.getAttribute("src") ?? null;
+
+    // Gallery cơ sở ở đầu trang, ngoài khối chọn sân
+    const facilityMain = screen.getByRole("button", { name: "Xem lớn ảnh Sân Test" });
+    expect(board.contains(facilityMain)).toBe(false);
+    expect(facilityMain.querySelector("img")).toHaveAttribute("src", "anh-co-so.jpg");
+
+    await waitFor(() => expect(courtImg()).toBe("anh-san-1.jpg"));
+
+    // Sân 2 đang tải: không được còn ảnh của sân 1
+    fireEvent.click(within(board).getByRole("button", { name: /^Sân 2/ }));
+    expect(getCourt).toHaveBeenLastCalledWith(102);
+    expect(courtImg()).toBeNull();
+    await act(async () => resolve102({ data: { photos: [photo(21, "anh-san-2.jpg")] } }));
+    expect(courtImg()).toBe("anh-san-2.jpg");
+
+    // Sân 3 chưa có ảnh: dùng ảnh cơ sở và ghi rõ
+    fireEvent.click(within(board).getByRole("button", { name: /^Sân 3/ }));
+    await waitFor(() => expect(courtImg()).toBe("anh-co-so.jpg"));
+    expect(within(board).getByText("Ảnh cơ sở · sân chưa có ảnh riêng")).toBeInTheDocument();
+
+    // Quay lại sân 1 thì lại đúng ảnh sân 1
+    fireEvent.click(within(board).getByRole("button", { name: /^Sân 1/ }));
+    await waitFor(() => expect(courtImg()).toBe("anh-san-1.jpg"));
   });
 
   it("/courts hiện cho người đã đăng nhập", async () => {
