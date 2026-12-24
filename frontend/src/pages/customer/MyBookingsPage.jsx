@@ -271,7 +271,9 @@ export default function MyBookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [meta, setMeta]   = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
-  const [isUserError, setIsUserError] = useState(false);
+  // Đã có user thì luôn là "ready", kể cả khi fetchUser chạy lại, để không tải lại danh sách
+  const userState = userId != null ? "ready" : userLoading ? "loading" : "error";
+  const isUserError = isOwner && userState === "error";
 
   // Thống kê toàn bộ — fetch 1 lần khi mount, không phụ thuộc tab/page
   const [allBookingsMeta, setAllBookingsMeta] = useState(null);
@@ -310,12 +312,13 @@ export default function MyBookingsPage() {
   // Owner: tải một lần toàn bộ đơn của mình, tab và phân trang xử lý ở client
   useEffect(() => {
     if (!isOwner) return;
-    if (userId == null) {
-      if (!userLoading) {
-        setErrorMsg("Không xác định được tài khoản. Vui lòng đăng nhập lại.");
-        setIsUserError(true);
-        setStatus("error");
-      }
+    if (userState === "loading") {
+      setStatus("loading");
+      return;
+    }
+    if (userState === "error") {
+      setErrorMsg("Không tải được thông tin tài khoản. Vui lòng thử lại.");
+      setStatus("error");
       return;
     }
     let cancelled = false;
@@ -324,7 +327,6 @@ export default function MyBookingsPage() {
       .then((list) => {
         if (cancelled) return;
         setOwnBookings(list);
-        setIsUserError(false);
         setStatus("ready");
       })
       .catch((err) => {
@@ -333,7 +335,7 @@ export default function MyBookingsPage() {
         setStatus("error");
       });
     return () => { cancelled = true; };
-  }, [isOwner, userId, userLoading, reloadKey]);
+  }, [isOwner, userId, userState, reloadKey]);
 
   const ownerView = isOwner && ownBookings ? buildOwnerView(ownBookings, tab, page) : null;
   const shownBookings = ownerView ? ownerView.bookings : bookings;
