@@ -481,7 +481,6 @@ export default function CourtDetailPage() {
 
               {selectedCourt && (
                 <CourtPhotos
-                  key={selectedCourt}
                   courtId={selectedCourt}
                   courtName={courts.find((c) => c.id === selectedCourt)?.name ?? "Sân"}
                   facilityPhotos={facility.photos}

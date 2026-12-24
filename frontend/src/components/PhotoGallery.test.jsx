@@ -69,6 +69,25 @@ describe("PhotoLightbox", () => {
     expect(srcIn(dialog)).toBe("u1");
   });
 
+  it("đang phóng to thì kéo ngang không đổi ảnh", async () => {
+    const original = window.visualViewport;
+    Object.defineProperty(window, "visualViewport", { value: { scale: 2.41 }, configurable: true });
+    try {
+      const { dialog } = await openLightbox();
+      fireEvent.touchStart(dialog, { touches: [{ clientX: 200, clientY: 200 }] });
+      fireEvent.touchEnd(dialog, { changedTouches: [{ clientX: 300, clientY: 200 }] });
+      expect(srcIn(dialog)).toBe("u2");
+    } finally {
+      Object.defineProperty(window, "visualViewport", { value: original, configurable: true });
+    }
+  });
+
+  it("bấm vào bộ đếm thì không đóng", async () => {
+    const { user } = await openLightbox();
+    await user.click(screen.getByText("1/3"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("Tab chỉ chạy trong hộp, Esc đóng và trả focus về ảnh chính", async () => {
     const { user } = await openLightbox();
     await user.tab();

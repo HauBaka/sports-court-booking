@@ -12,9 +12,9 @@ const response = (...urls) => ({
 const mainImg = () => screen.getByRole("button", { name: /Xem lớn/ }).querySelector("img");
 const reservedThumbRow = (container) => container.querySelector(".gallery__thumbs");
 
-// key={id} giống cách CourtDetailPage dùng
+// Không truyền key, giống cách CourtDetailPage dùng
 const view = (id, facilityPhotos = FACILITY_PHOTOS) => (
-  <CourtPhotos key={id} courtId={id} courtName={`Sân ${id}`}
+  <CourtPhotos courtId={id} courtName={`Sân ${id}`}
     facilityPhotos={facilityPhotos} facilityName="Cơ sở A" />
 );
 
@@ -69,6 +69,20 @@ describe("CourtPhotos", () => {
     const { container } = render(view(1, []));
     expect(container).toBeEmptyDOMElement();
     await act(async () => resolve({ data: { photos: [] } }));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("cơ sở không có ảnh, sân trước có ảnh: đổi sân vẫn giữ chỗ bằng skeleton", async () => {
+    const resolve = {};
+    getCourt.mockImplementation((id) => new Promise((ok) => { resolve[id] = ok; }));
+    const { container, rerender } = render(view(1, []));
+    await act(async () => resolve[1](response("san-1")));
+    expect(mainImg()).toHaveAttribute("src", "san-1");
+
+    rerender(view(2, []));
+    expect(screen.getByLabelText("Đang tải ảnh sân")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
+    await act(async () => resolve[2]({ data: { photos: [] } }));
     expect(container).toBeEmptyDOMElement();
   });
 

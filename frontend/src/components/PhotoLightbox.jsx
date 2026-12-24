@@ -54,7 +54,9 @@ export default function PhotoLightbox({ photos, index, name, onIndex, onClose })
 
   const onTouchStart = (e) => {
     const t = e.touches[0];
-    touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+    // Đang phóng to thì kéo ngang là để xem chỗ khác của ảnh, không phải đổi ảnh
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1;
+    touch.current = e.touches.length === 1 && !zoomed ? { x: t.clientX, y: t.clientY } : null;
   };
   const onTouchEnd = (e) => {
     if (!touch.current) return;
