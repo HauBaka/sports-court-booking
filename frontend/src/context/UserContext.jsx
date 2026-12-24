@@ -5,7 +5,7 @@ const UserContext = createContext(null);
 
 export function UserProvider({ children }) {
   const [user, setUser] = useState(null);   // { id, name, email, phone, role, wallet }
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!!localStorage.getItem("access_token"));
 
   const fetchUser = useCallback(async () => {
     const token = localStorage.getItem("access_token");
