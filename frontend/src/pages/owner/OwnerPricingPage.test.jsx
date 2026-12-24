@@ -8,7 +8,7 @@
  * 5. updField: chỉ xóa lỗi của dòng vừa sửa, không xóa lỗi dòng khác.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, Outlet } from "react-router-dom";
 import OwnerPricingPage from "./OwnerPricingPage";
 import { listMyFacilities } from "../../services/facilityService";
@@ -96,7 +96,23 @@ function mockBase(rules = []) {
 async function waitForLoad() {
   await screen.findByText("Quy tắc hệ số");
 }
+const FACILITY_B = { id: 2, name: "Sân B" };
 
+/* Rule WEEKEND hợp lệ của Sân B */
+const weekendSat = {
+  name: "Thứ Bảy", rule_type: "WEEKEND", multiplier: 1.40,
+  start_time: null, end_time: null, day_of_week: 6, holiday_id: null,
+};
+
+/* Promise tự resolve/reject bằng tay để giả lập request chậm */
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+const saveBtn = () => screen.getByRole("button", { name: /Lưu bảng giá/ });
+const submitForm = (container) => fireEvent.submit(container.querySelector("form"));
 /* ── Test 1: lỗi giờ xóa khi sửa giờ kết thúc ──────────────── */
 describe("Lỗi 1 — lỗi giờ biến mất khi sửa giờ kết thúc", () => {
   it("hiện lỗi giờ khi lưu 20:00–17:00", async () => {
@@ -467,5 +483,108 @@ describe("đổi cơ sở — xóa lỗi cũ", () => {
 
     await waitFor(() => expect(getPricingRules).toHaveBeenCalledWith(2));
     await waitFor(() => expect(container.querySelector(".notice--danger")).toBeNull());
+  });
+});
+describe("SCB-357 — tải quy tắc lỗi", () => {
+  it("tải lần đầu lỗi: hiện thông báo, không hiện 'Chưa có quy tắc', khóa Lưu", async () => {
+    mockBase();
+    getPricingRules.mockRejectedValue(new Error("network"));
+    const { container } = setup();
+
+    expect(await screen.findByText(/Không tải được bảng giá/)).toBeTruthy();
+    expect(screen.queryByText(/Chưa có quy tắc/)).toBeNull();
+    expect(saveBtn().disabled).toBe(true);
+
+    submitForm(container);
+    expect(savePricingRules).not.toHaveBeenCalled();
+  });
+
+  it("đổi Sân A sang Sân B, Sân B tải lỗi: không giữ quy tắc Sân A, khóa Lưu", async () => {
+    mockBase();
+    listMyFacilities.mockResolvedValue([FACILITY, FACILITY_B]);
+    getPricingRules.mockImplementation((id) =>
+      id === 1 ? Promise.resolve({ data: { rules: [peakRule] } })
+               : Promise.reject(new Error("network")));
+    const { container } = setup();
+    await waitForLoad();
+    expect(container.querySelectorAll("li.rule").length).toBe(1);
+
+    selectOption(container, "Sân A", "Sân B");
+
+    expect(await screen.findByText(/Không tải được bảng giá/)).toBeTruthy();
+    expect(container.querySelectorAll("li.rule").length).toBe(0);
+    expect(saveBtn().disabled).toBe(true);
+
+    submitForm(container);
+    expect(savePricingRules).not.toHaveBeenCalled();
+  });
+
+  it("bấm Thử lại thì tải lại và mở khóa Lưu", async () => {
+    mockBase();
+    getPricingRules
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ data: { rules: [peakRule] } });
+    setup();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+
+    await waitForLoad();
+    expect(saveBtn().disabled).toBe(false);
+  });
+
+  it("tải ngày lễ lỗi thì hiện thông báo", async () => {
+    mockBase();
+    getHolidays.mockRejectedValue(new Error("network"));
+    setup();
+
+    expect(await screen.findByText(/Không tải được danh sách ngày lễ/)).toBeTruthy();
+  });
+});
+
+describe("SCB-357 — tải quy tắc chậm", () => {
+  it("đổi sang Sân B khi đang tải: khóa Lưu, không ghi đè Sân B", async () => {
+    mockBase();
+    listMyFacilities.mockResolvedValue([FACILITY, FACILITY_B]);
+    const d2 = deferred();
+    getPricingRules.mockImplementation((id) =>
+      id === 1 ? Promise.resolve({ data: { rules: [peakRule] } }) : d2.promise);
+    const { container } = setup();
+    await waitForLoad();
+
+    selectOption(container, "Sân A", "Sân B");
+    await waitFor(() => expect(getPricingRules).toHaveBeenCalledWith(2));
+
+    expect(saveBtn().disabled).toBe(true);
+    submitForm(container);
+    expect(savePricingRules).not.toHaveBeenCalled();
+
+    await act(async () => { d2.resolve({ data: { rules: [weekendSat] } }); });
+  });
+
+  it("chọn Sân B rồi quay lại Sân A ngay, phản hồi Sân B về sau: vẫn hiện và lưu quy tắc Sân A", async () => {
+    mockBase();
+    listMyFacilities.mockResolvedValue([FACILITY, FACILITY_B]);
+    const d2 = deferred();
+    getPricingRules.mockImplementation((id) =>
+      id === 1 ? Promise.resolve({ data: { rules: [peakRule] } }) : d2.promise);
+    const { container } = setup();
+    await waitForLoad();
+
+    selectOption(container, "Sân A", "Sân B");
+    await waitFor(() => expect(getPricingRules).toHaveBeenCalledWith(2));
+    selectOption(container, "Sân B", "Sân A");
+    await waitFor(() => expect(getPricingRules).toHaveBeenCalledTimes(3));
+    await waitForLoad();
+
+    /* Phản hồi Sân B về muộn: phải bị bỏ qua */
+    await act(async () => { d2.resolve({ data: { rules: [weekendSat] } }); });
+
+    fireEvent.click(saveBtn());
+
+    await waitFor(() => expect(savePricingRules).toHaveBeenCalledTimes(1));
+    const [facId, payload] = savePricingRules.mock.calls[0];
+    expect(facId).toBe(1);
+    expect(payload).toHaveLength(1);
+    expect(payload[0].rule_type).toBe("PEAK_HOUR");
   });
 });
