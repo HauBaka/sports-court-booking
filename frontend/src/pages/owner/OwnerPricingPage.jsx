@@ -98,7 +98,13 @@ export default function OwnerPricingPage() {
   const [apiErr,      setApiErr]      = useState("");
   /* Lỗi theo từng dòng: { [_key]: { day_of_week: "...", holiday_id: "...", end_time: "..." } } */
   const [ruleErrs,    setRuleErrs]    = useState({});
+  const [loadErr,     setLoadErr]     = useState("");
+  const [loadedFacId, setLoadedFacId] = useState(null); // rules hiện tại thuộc cơ sở nào
+  const [reloadKey,   setReloadKey]   = useState(0);    // tăng lên để bấm "Thử lại"
+  const [holidayErr,  setHolidayErr]  = useState("");
 
+  /* Chỉ cho lưu khi rules đã tải xong và đúng là của cơ sở đang chọn */
+  const canSave = !loading && !loadErr && loadedFacId === facId;
   /* Banner validate: derive trực tiếp từ ruleErrs, không cần state riêng */
   const ruleErrCount = Object.keys(ruleErrs).length;
   const validateBanner = ruleErrCount > 0
@@ -113,21 +119,35 @@ export default function OwnerPricingPage() {
         if (items.length) setFacId(items[0].id);
       })
       .catch(() => {});
-    getHolidays().then((r) => setHolidays(r.data ?? [])).catch(() => {});
+    getHolidays()
+      .then((r) => setHolidays(r.data ?? []))
+      .catch(() => setHolidayErr("Không tải được danh sách ngày lễ. Quy tắc ngày lễ có thể chưa chọn được, vui lòng tải lại trang."));   
   }, [user.id]);
 
   /* Load rules khi đổi cơ sở */
   useEffect(() => {
     if (!facId) return;
-    setRuleErrs({}); setApiErr(""); setSavedMsg("");
+    let ignore = false;
+
+    setRuleErrs({}); setApiErr(""); setSavedMsg(""); setLoadErr("");
+    setRules([]); setLoadedFacId(null);
     setLoading(true);
+
     getPricingRules(facId)
       .then((rRes) => {
+        if (ignore) return;
         setRules(rulesFromApi(rRes.data?.rules));
+        setLoadedFacId(facId);
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [facId]);
+      .catch(() => {
+        if (!ignore) setLoadErr("Không tải được bảng giá của cơ sở này. Vui lòng thử lại.");
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
+    return () => { ignore = true; };
+  }, [facId, reloadKey]);
 
   /* Cập nhật field và xóa hết lỗi của dòng đó.
      Đổi loại hoặc đổi thứ thì đặt name: "" để handleSave sinh lại tên phù hợp. */
@@ -163,6 +183,7 @@ export default function OwnerPricingPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (!canSave) return;
     setSaving(true); setApiErr(""); setSavedMsg("");
 
     const errs = validateRules();
@@ -202,7 +223,7 @@ export default function OwnerPricingPage() {
             value={facId ?? ""} onChange={(e) => setFacId(Number(e.target.value))}>
             {facilities.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </Select>
-          <button className="btn btn--primary" type="submit" disabled={saving}>
+          <button className="btn btn--primary" type="submit" disabled={saving || !canSave}>
             {saving ? "Đang lưu…" : "Lưu bảng giá"}
           </button>
         </div>
@@ -210,9 +231,18 @@ export default function OwnerPricingPage() {
 
       {savedMsg && <div className="notice notice--ok" style={{ marginBottom:16, flex:"none" }}><Icon name="check" size={16} />{savedMsg}</div>}
       {(validateBanner || apiErr) && <div className="notice notice--danger" style={{ marginBottom:16, flex:"none" }}><Icon name="alert" size={16} />{validateBanner || apiErr}</div>}
+      {holidayErr && <div className="notice notice--warn" style={{ marginBottom:16, flex:"none" }}><Icon name="alert" size={16} />{holidayErr}</div>}
 
       {loading ? (
         <div className="skel" style={{ height:200, borderRadius:16 }} />
+      ) : loadErr ? (
+        <div className="notice notice--danger" role="alert" style={{ maxWidth:640, flex:"none" }}>
+          <Icon name="alert" size={16} />{loadErr}
+          <button type="button" className="btn btn--sm" style={{ marginLeft:"auto" }}
+            onClick={() => setReloadKey((k) => k + 1)}>
+            Thử lại
+          </button>
+        </div>
       ) : (
         <section className="card" style={{ maxWidth: 640 }}>
           <div className="card__head">
