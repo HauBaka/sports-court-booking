@@ -237,17 +237,22 @@ export default function CourtDetailPage() {
   }, [id]);
 
   // ── Load slots ──
+  const slotsReqId = useRef(0);
+
   const loadSlots = useCallback(async (courtId, date) => {
     if (!courtId) return;
+    const myReq = ++slotsReqId.current;
     setSlotsStatus("loading");
     setSlotsError("");
     setSelectedSlots([]);
     setPriceData(null);
     try {
       const res = await getCourtSlots(courtId, date);
+      if (myReq !== slotsReqId.current) return;
       setSlots(res.data?.slots ?? []);
       setSlotsStatus("ready");
     } catch (err) {
+      if (myReq !== slotsReqId.current) return;
       setSlotsError(err.message || "Không tải được lịch khung giờ.");
       setSlotsStatus("error");
       setSlots([]);
