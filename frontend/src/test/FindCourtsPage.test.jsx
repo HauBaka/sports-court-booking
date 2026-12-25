@@ -535,3 +535,89 @@ describe("Ảnh bìa trên thẻ cơ sở", () => {
     expect(cardA.querySelector(".cover__ph")).toBeInTheDocument();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────
+//  10. Stale closure: applied và radiusKm phải là giá trị mới nhất
+//      khi callback getCurrentPosition chạy
+// ─────────────────────────────────────────────────────────────────
+describe("Stale closure – applied và radiusKm trong callback định vị", () => {
+  it("dùng applied mới nhất khi người dùng sửa bộ lọc trước khi định vị xong", async () => {
+    // getCurrentPosition KHÔNG gọi success ngay — ta kiểm soát thủ công
+    let resolveGeo;
+    vi.spyOn(navigator.geolocation, "getCurrentPosition").mockImplementation(
+      (success) => { resolveGeo = () => success({ coords: { latitude: 10.7769, longitude: 106.7009 } }); }
+    );
+
+    renderPage();
+    await waitFor(() => screen.getByText("Sân A"));
+
+    // 1. Nhấn "Gần tôi" — geolocation chưa phản hồi
+    await userEvent.click(screen.getByRole("button", { name: /gần tôi/i }));
+    expect(resolveGeo).toBeDefined(); // đảm bảo mock đã được gọi
+
+    // 2. Trong khi chờ định vị, người dùng gõ vào ô tìm kiếm và nhấn "Tìm sân"
+    //    → applied.search thay đổi thành "Sân A"
+    const input = screen.getByRole("textbox", { name: /tên cơ sở/i });
+    await userEvent.type(input, "Sân A");
+    await userEvent.click(screen.getByRole("button", { name: /tìm sân/i }));
+
+    listFacilities.mockClear();
+
+    // 3. Bây giờ định vị mới hoàn thành
+    act(() => { resolveGeo(); });
+
+    // 4. fetch phải dùng applied mới (search="Sân A"), không phải applied cũ (search="")
+    await waitFor(() => expect(listFacilities).toHaveBeenCalledTimes(1));
+    const [query] = listFacilities.mock.calls[0];
+    expect(query.search).toBe("Sân A");
+    expect(query.lat).toBeCloseTo(10.7769);
+    expect(query.radius_km).toBe(5);
+  });
+
+  it("dùng radiusKm mới nhất khi người dùng đổi bán kính qua chip trước khi định vị xong", async () => {
+    // Ta cần chip hiển thị trước khi geo resolve, nên mô phỏng: bật nearMe thành công một lần,
+    // tắt, rồi bật lại với geo chậm — radiusKm đã được đổi sang 10 km bởi chip trong lần đầu.
+    let resolveGeo;
+
+    // Lần bật đầu tiên: resolve ngay để chip xuất hiện
+    vi.spyOn(navigator.geolocation, "getCurrentPosition")
+      .mockImplementationOnce((success) =>
+        success({ coords: { latitude: 10.7769, longitude: 106.7009 } })
+      )
+      // Lần bật thứ hai: delay
+      .mockImplementationOnce((success) => {
+        resolveGeo = () => success({ coords: { latitude: 10.7769, longitude: 106.7009 } });
+      });
+
+    renderPage();
+    await waitFor(() => screen.getByText("Sân A"));
+
+    // Bật nearMe lần 1 để chip hiện ra
+    await userEvent.click(screen.getByRole("button", { name: /gần tôi/i }));
+    await waitFor(() => screen.getByRole("button", { name: "10 km" }));
+
+    // Đổi radius sang 10 km
+    await userEvent.click(screen.getByRole("button", { name: "10 km" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "10 km" })).toHaveAttribute("aria-pressed", "true")
+    );
+
+    // Tắt nearMe
+    await userEvent.click(screen.getByRole("button", { name: /tắt gần tôi/i }));
+    await waitFor(() => screen.getByRole("button", { name: /^gần tôi$/i }));
+
+    // Bật lại — geo sẽ chậm
+    await userEvent.click(screen.getByRole("button", { name: /gần tôi/i }));
+    expect(resolveGeo).toBeDefined();
+
+    listFacilities.mockClear();
+
+    // Geo hoàn thành — phải dùng radiusKm = 10, không phải 5 (mặc định ban đầu)
+    act(() => { resolveGeo(); });
+
+    await waitFor(() => expect(listFacilities).toHaveBeenCalledTimes(1));
+    const [query] = listFacilities.mock.calls[0];
+    expect(query.radius_km).toBe(10);
+    expect(query.lat).toBeCloseTo(10.7769);
+  });
+});

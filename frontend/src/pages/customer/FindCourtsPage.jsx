@@ -61,6 +61,11 @@ export default function FindCourtsPage() {
 
   const geoErrorTimerRef = useRef(null);
   const abortRef         = useRef(null);
+  const appliedRef       = useRef(applied);
+  const radiusKmRef      = useRef(radiusKm);
+
+  useEffect(() => { appliedRef.current  = applied;  }, [applied]);
+  useEffect(() => { radiusKmRef.current = radiusKm; }, [radiusKm]);
 
   const showGeoError = (msg) => {
     clearTimeout(geoErrorTimerRef.current);
@@ -148,7 +153,7 @@ export default function FindCourtsPage() {
         setNearMe(true);
         setGeoStatus("idle");
         setPage(1);
-        fetchFacilities(applied, 1, coords, radiusKm);
+        fetchFacilities(appliedRef.current, 1, coords, radiusKmRef.current);
       },
       (err) => {
         setGeoStatus("idle");
