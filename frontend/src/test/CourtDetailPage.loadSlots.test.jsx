@@ -66,12 +66,12 @@ const FACILITY = {
   photos: [],
 };
 
-function makeSlots(courtId) {
+function makeSlots(courtId, start = "08:00", end = "09:00") {
   return [
     {
       time_slot_id: courtId * 100 + 1,
-      start_time: "08:00:00",
-      end_time:   "09:00:00",
+      start_time: `${start}:00`,
+      end_time:   `${end}:00`,
       base_price: 100000,
       status: "AVAILABLE",
     },
@@ -112,7 +112,7 @@ describe("loadSlots — race condition khi đổi sân", () => {
     const promiseSlots1 = new Promise((res) => { resolveSlots1 = res; });
     getCourtSlots
       .mockReturnValueOnce(promiseSlots1)
-      .mockResolvedValueOnce({ data: { slots: makeSlots(2) } });
+      .mockResolvedValueOnce({ data: { slots: makeSlots(2, "15:00", "16:00") } });
 
     renderPage();
 
@@ -130,8 +130,8 @@ describe("loadSlots — race condition khi đổi sân", () => {
       resolveSlots1({ data: { slots: makeSlots(1) } });
     });
 
-    // Trạng thái lỗi không xuất hiện
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /^15:00/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^08:00/ })).toBeNull();
 
     // Lần gọi thứ hai đúng là với court_id = 2
     expect(getCourtSlots).toHaveBeenNthCalledWith(2, 2, expect.any(String));
@@ -152,7 +152,7 @@ describe("loadSlots — race condition khi đổi ngày", () => {
     const promiseDay1 = new Promise((res) => { resolveDay1 = res; });
     getCourtSlots
       .mockReturnValueOnce(promiseDay1)
-      .mockResolvedValueOnce({ data: { slots: makeSlots(1) } });
+      .mockResolvedValueOnce({ data: { slots: makeSlots(1, "15:00", "16:00") } });
 
     renderPage();
 
@@ -175,8 +175,8 @@ describe("loadSlots — race condition khi đổi ngày", () => {
       resolveDay1({ data: { slots: makeSlots(1) } });
     });
 
-    // Không có alert lỗi
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /^15:00/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^08:00/ })).toBeNull();
 
     // Lần gọi thứ hai dùng date khác (ngày mai)
     const [, secondDate] = getCourtSlots.mock.calls[1];
