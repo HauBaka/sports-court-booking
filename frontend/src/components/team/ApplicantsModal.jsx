@@ -23,9 +23,9 @@ export default function ApplicantsModal({ post, onClose, onChanged }) {
   );
   useEffect(() => { load(); }, [load]);
 
+  const isFull = accepted >= post.players_needed;
   // Đủ người, bài đã đóng hoặc đã tới giờ thì ẩn nút duyệt
-  const canReview =
-    post.status === "OPEN" && accepted < post.players_needed && !hasStarted(post.start_at);
+  const canReview = post.status === "OPEN" && !isFull && !hasStarted(post.start_at);
 
   const decide = async (appId, status) => {
     // Nhận người cuối thì BE đóng bài và tự từ chối các đơn còn lại
@@ -48,9 +48,14 @@ export default function ApplicantsModal({ post, onClose, onChanged }) {
     <Modal title="Người đăng ký" onClose={onClose}
       footer={<button className="btn btn--ghost" onClick={onClose}>Đóng</button>}>
       <p className="muted small">{accepted}/{post.players_needed} người đã nhận</p>
-      {(accepted >= post.players_needed || post.status === "CLOSED") && (
+      {isFull ? (
         <p className="notice notice--ok" role="status">
           Bài đã đủ người và tự đóng, các đơn còn lại đã bị từ chối.
+        </p>
+      ) : post.status === "CLOSED" && (
+        // BE tự đóng bài khi tới giờ chơi dù chưa đủ người
+        <p className="notice notice--warn" role="status">
+          Đã tới giờ chơi nên bài đã đóng, các đơn còn chờ đã bị từ chối.
         </p>
       )}
       {error && <p className="notice notice--danger" role="alert">{error}</p>}
