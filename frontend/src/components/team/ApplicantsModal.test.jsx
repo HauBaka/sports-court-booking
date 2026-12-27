@@ -48,9 +48,16 @@ describe("ApplicantsModal", () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it("mở bài đã đóng thì báo đã đủ người", async () => {
+  it("bài đóng vì đủ người thì báo đã đủ người", async () => {
     await setup(1, 1, "CLOSED");
     expect(screen.getByRole("status").textContent).toMatch(/Bài đã đủ người và tự đóng/);
+  });
+
+  it("bài đóng khi chưa đủ người thì báo đã tới giờ chơi", async () => {
+    await setup(1, 3, "CLOSED");
+    expect(screen.getByText("1/3 người đã nhận")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(/Đã tới giờ chơi nên bài đã đóng/);
+    expect(screen.queryByText(/Bài đã đủ người/)).toBeNull();
   });
 
   it("còn chỗ thì hiện nút duyệt", async () => {
