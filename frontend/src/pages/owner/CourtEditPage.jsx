@@ -43,7 +43,7 @@ const MAX_BASE_PRICE = 10_000_000;
 const MSG_NEGATIVE = "Giá không được âm.";
 const MSG_TOO_HIGH = `Giá tối đa ${formatVnd(MAX_BASE_PRICE)}.`;
 
-// Hỏi trước khi rời trang (Lưu sân, Hủy, ← cơ sở) khi bảng giá còn giá chưa lưu.
+// Hỏi trước khi rời trang (Lưu sân hoặc bấm bất kỳ link nào) khi bảng giá còn giá chưa lưu.
 const CONFIRM_LEAVE_PRICES =
   "Bảng giá theo khung giờ còn thay đổi chưa lưu. Rời trang sẽ bỏ các giá này. Tiếp tục?";
 
@@ -89,7 +89,7 @@ function mapPriceErrors(err, sent) {
 
 // ── Bảng giá theo khung giờ (SCB-346) ──
 // onDirtyChange(true/false): báo cho trang cha khi bảng còn giá nhập mà chưa lưu.
-function SlotPriceSection({ courtId, onDirtyChange }) {
+function SlotPriceSection({ courtId, active = true, onDirtyChange }) {
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState("loading");
   const [errors, setErrors] = useState({});
@@ -103,7 +103,14 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
   }, [dirty, onDirtyChange]);
 
   useEffect(() => {
+    // Sân tạm ngưng thì BE không trả khung giờ, gọi API chỉ ra lỗi 404.
+    if (!active) {
+      setRows([]);
+      setStatus("inactive");
+      return;
+    }
     let cancelled = false;
+    setStatus("loading");
     getCourtSlots(courtId, todayVN())
       .then((res) => {
         if (cancelled) return;
@@ -122,7 +129,7 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
         if (!cancelled) setStatus("error");
       });
     return () => { cancelled = true; };
-  }, [courtId]);
+  }, [courtId, active]);
 
   const setInput = (id, value) => {
     setRows((rs) => rs.map((r) => (r.time_slot_id === id ? { ...r, input: value } : r)));
@@ -210,6 +217,11 @@ function SlotPriceSection({ courtId, onDirtyChange }) {
         )}
 
         {status === "loading" && <div className="skel" style={{ height: 120 }} aria-busy="true" />}
+        {status === "inactive" && (
+          <div className="notice notice--warn" role="status">
+            <Icon name="info" size={16} />Bật lại sân để sửa giá.
+          </div>
+        )}
         {status === "error" && (
           <div className="notice notice--danger" role="alert">
             <Icon name="alert" size={16} />Không tải được bảng giá theo khung giờ.
@@ -290,7 +302,24 @@ export default function CourtEditPage() {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [pricesDirty]);
-
+    // Bấm link bất kỳ (sidebar, menu trên, menu tài khoản, Hủy, ← cơ sở) khi bảng giá chưa lưu thì hỏi trước.
+  // App dùng BrowserRouter nên không có useBlocker: bắt click ở document, pha capture.
+  useEffect(() => {
+    if (!pricesDirty) return;
+    const onClick = (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a || e.defaultPrevented) return;
+      // Mở tab mới hoặc tải file thì trang này vẫn còn, giá không mất, không cần hỏi.
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (a.target === "_blank" || a.hasAttribute("download")) return;
+      if (!window.confirm(CONFIRM_LEAVE_PRICES)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [pricesDirty]);
   // ── Load ──
   useEffect(() => {
     let cancelled = false;
@@ -441,11 +470,7 @@ export default function CourtEditPage() {
 
   const backTo = `/owner/facilities/${facility.id}`;
   // Rời trang bằng link "Hủy" hoặc "← cơ sở" khi bảng giá chưa lưu thì hỏi trước.
-  const confirmLeave = (e) => {
-    if (pricesDirty && !window.confirm(CONFIRM_LEAVE_PRICES)) {
-      e.preventDefault();
-    }
-  };
+
 
   return (
     <>
@@ -453,11 +478,11 @@ export default function CourtEditPage() {
       {/* ── Header ── */}
       <div className="page-head">
         <div>
-          <Link className="small muted" to={backTo} onClick={confirmLeave}>← {facility.name}</Link>
+          <Link className="small muted" to={backTo}>← {facility.name}</Link>
           <h1>Sửa {court.name}</h1>
         </div>
         <div className="row">
-          <Link className="btn btn--ghost" to={backTo} onClick={confirmLeave}>Hủy</Link>
+          <Link className="btn btn--ghost" to={backTo}>Hủy</Link>
           <button className="btn btn--primary" type="submit" disabled={saving}>
             {saving ? "Đang lưu…" : "Lưu sân"}
           </button>
@@ -591,7 +616,7 @@ export default function CourtEditPage() {
     </form>
 
     {/* Form riêng: lưu giá không chuyển trang như nút "Lưu sân" */}
-    <SlotPriceSection courtId={court.id} onDirtyChange={setPricesDirty} />
+    <SlotPriceSection courtId={court.id} active={court.is_active} onDirtyChange={setPricesDirty} />
     </>
   );
 }

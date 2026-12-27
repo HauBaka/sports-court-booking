@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import CourtEditPage from "./CourtEditPage";
 import { getCourt, getCourtSlots, updateCourt, updateSlotPrices } from "../../services/courtService";
 import { getFacility } from "../../services/facilityService";
@@ -35,15 +35,24 @@ function setup() {
   render(
     <MemoryRouter initialEntries={["/owner/courts/5/edit"]}>
       <Routes>
-        <Route element={<Outlet context={{ user: { id: 1 } }} />}>
+        <Route
+          element={
+            <>
+              {/* Giả lập sidebar của layout chủ sân: link nằm ngoài CourtEditPage */}
+              <nav><Link to="/owner/bookings">Lịch đặt theo ngày</Link></nav>
+              <Outlet context={{ user: { id: 1 } }} />
+            </>
+          }
+        >
           <Route path="/owner/courts/:courtId/edit" element={<CourtEditPage />} />
+          <Route path="/owner/bookings" element={<p>TRANG_LICH</p>} />
         </Route>
         <Route path="/owner/facilities/:id" element={<p>TRANG_CO_SO</p>} />
       </Routes>
     </MemoryRouter>
   );
 }
-
+const sidebarLink = () => screen.getByRole("link", { name: "Lịch đặt theo ngày" });
 const priceInput = (range) => screen.getByLabelText(`Giá mới ${range}`);
 const typePrice = (range, value) => fireEvent.change(priceInput(range), { target: { value } });
 const savePrices = () => fireEvent.click(screen.getByRole("button", { name: "Lưu bảng giá" }));
@@ -432,5 +441,90 @@ describe("CourtEditPage – Lưu sân khi bảng giá chưa lưu", () => {
 
     expect(await screen.findByText("TRANG_CO_SO")).toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+describe("CourtEditPage – rời trang bằng link ngoài trang khi giá chưa lưu", () => {
+  beforeEach(() => {
+    getCourt.mockResolvedValue({ data: COURT });
+    getFacility.mockResolvedValue({ data: FACILITY });
+    getCourtSlots.mockResolvedValue({ data: { court_id: 5, date: "2026-12-17", slots: SLOTS } });
+    updateSlotPrices.mockResolvedValue({ data: { court_id: 5, slots: [{ time_slot_id: 1, base_price: 123000 }] } });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  it("link sidebar: chọn ở lại thì giữ giá, chỉ hỏi một lần", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("06:00–07:00", "123000");
+    fireEvent.click(sidebarLink());
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("TRANG_LICH")).not.toBeInTheDocument();
+    expect(priceInput("06:00–07:00")).toHaveValue("123000");
+  });
+
+  it("link sidebar: đồng ý thì rời trang", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("06:00–07:00", "123000");
+    fireEvent.click(sidebarLink());
+
+    expect(await screen.findByText("TRANG_LICH")).toBeInTheDocument();
+  });
+
+  it("link sidebar: không có giá chưa lưu thì rời luôn, không hỏi", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    fireEvent.click(sidebarLink());
+
+    expect(await screen.findByText("TRANG_LICH")).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("đã lưu bảng giá thì bấm link không hỏi nữa", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("06:00–07:00", "123000");
+    savePrices();
+    await screen.findByText("Đã lưu giá mới cho 1 khung giờ.");
+    fireEvent.click(sidebarLink());
+
+    expect(await screen.findByText("TRANG_LICH")).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("nút Hủy: đồng ý thì chỉ hỏi một lần rồi rời trang", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    setup();
+    await screen.findByText("06:00–07:00");
+
+    typePrice("06:00–07:00", "123000");
+    fireEvent.click(screen.getByRole("link", { name: "Hủy" }));
+
+    expect(await screen.findByText("TRANG_CO_SO")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("sân tạm ngưng: hiện 'Bật lại sân để sửa giá', không gọi API lấy khung giờ", async () => {
+    getCourt.mockResolvedValue({ data: { ...COURT, is_active: false } });
+    setup();
+
+    expect(await screen.findByText("Bật lại sân để sửa giá.")).toBeInTheDocument();
+    expect(screen.queryByText("Không tải được bảng giá theo khung giờ.")).not.toBeInTheDocument();
+    expect(getCourtSlots).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Lưu bảng giá" })).toBeDisabled();
   });
 });
