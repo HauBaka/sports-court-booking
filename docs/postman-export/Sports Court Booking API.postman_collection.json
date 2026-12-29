@@ -2054,6 +2054,68 @@
               ]
             },
             {
+              "name": "2.6 Xem sân tạm ngưng của chủ cơ sở - SCB-361",
+              "request": {
+                "description": "Dùng token chủ cơ sở và ID sân đã tạm ngưng. Kiểm tra quyền xem ở 2.2, 2.4, 2.6 và quyền truy cập của khách vãng lai.",
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/courts/{{scb_361_court_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["courts", "{{scb_361_court_id}}"]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const required = ['scb_361_court_id', 'access_token'];",
+                      "if (required.some(key => !pm.variables.get(key))) pm.execution.skipRequest();"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('SCB-361 (2.6): chủ cơ sở thấy sân tạm ngưng', () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(pm.response.json().data.is_active).to.eql(false);",
+                      "});",
+                      "const baseUrl = pm.variables.get('base_url');",
+                      "const courtId = Number(pm.variables.get('scb_361_court_id'));",
+                      "pm.sendRequest(baseUrl + '/courts/' + courtId, (err, response) => {",
+                      "  pm.test('SCB-361 (2.6): khách vãng lai nhận COURT_NOT_FOUND', () => {",
+                      "    pm.expect(err).to.not.exist;",
+                      "    pm.expect(response.code).to.eql(404);",
+                      "    pm.expect(response.json().error.code).to.eql('COURT_NOT_FOUND');",
+                      "  });",
+                      "});",
+                      "if (pm.response.code === 200) {",
+                      "  const facilityUrl = baseUrl + '/facilities/' + pm.response.json().data.facility_id;",
+                      "  const headers = { Authorization: 'Bearer ' + pm.variables.get('access_token') };",
+                      "  for (const suffix of ['', '/courts']) {",
+                      "    pm.sendRequest({ url: facilityUrl + suffix, method: 'GET', header: headers }, (err, response) => {",
+                      "      pm.test('SCB-361 (' + (suffix ? '2.4' : '2.2') + '): danh sách của chủ cơ sở có sân tạm ngưng', () => {",
+                      "        pm.expect(err).to.not.exist;",
+                      "        pm.expect(response.code).to.eql(200);",
+                      "        const data = response.json().data;",
+                      "        const courts = suffix ? data : data.courts;",
+                      "        const court = courts.find(item => item.id === courtId);",
+                      "        pm.expect(court).to.have.property('is_active', false);",
+                      "      });",
+                      "    });",
+                      "  }",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "2.7 Kiểm tra giờ hủy khi tạm ngưng sân - SAN-09",
               "request": {
                 "description": "Dùng sân và đơn thử theo docs/postman.md. Sau khi tạm ngưng sân, đọc chi tiết đơn để đối chiếu cancelled_at với thời điểm PATCH.",

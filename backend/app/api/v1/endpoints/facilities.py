@@ -1,11 +1,18 @@
 import math
 from datetime import time
 from typing import Any, List, Optional, cast
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db, get_facility_for_owner, require_role
+from app.api.deps import (
+    can_view_inactive_courts,
+    get_current_user,
+    get_db,
+    get_facility_for_owner,
+    get_optional_current_user,
+    require_role,
+)
 from app.core.exceptions import BusinessException
 from app.models.facility import Court, CourtSlot, Facility, Sport, TimeSlot
 from app.models.user import User
@@ -246,10 +253,16 @@ def list_facilities(
 # ==============================================================================
 # 2.2 Xem chi tiết cơ sở thể thao và danh sách sân con (Public)
 # ==============================================================================
-@router.get("/facilities/{id}", summary="Xem chi tiết cơ sở thể thao và danh sách sân con")
+@router.get(
+    "/facilities/{id}",
+    summary="Xem chi tiết cơ sở thể thao và danh sách sân con",
+    openapi_extra={"security": [{}]},
+)
 def get_facility_detail(
     id: int,
+    response: Response,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_current_user),
 ):
     facility = db.query(Facility).filter(Facility.id == id, Facility.is_active == True).first()
     if not facility:
@@ -259,13 +272,8 @@ def get_facility_detail(
             message=f"Cơ sở thể thao với ID {id} không tồn tại hoặc đã ngưng hoạt động.",
         )
 
-    # Lấy danh sách sân con đang hoạt động
-    courts = (
-        db.query(Court)
-        .filter(Court.facility_id == facility.id, Court.is_active == True)
-        .order_by(Court.id.asc())
-        .all()
-    )
+    response.headers["Vary"] = "Authorization"
+    courts = _visible_facility_courts(db, facility, current_user)
     avg_rating, review_count = get_review_stats(db, [facility.id]).get(facility.id, EMPTY_STATS)
 
     data = {
@@ -346,10 +354,16 @@ def create_facility(
 # ==============================================================================
 # 2.4 Lấy danh sách sân con của một cơ sở (Public)
 # ==============================================================================
-@router.get("/facilities/{id}/courts", summary="Lấy danh sách sân con của một cơ sở")
+@router.get(
+    "/facilities/{id}/courts",
+    summary="Lấy danh sách sân con của một cơ sở",
+    openapi_extra={"security": [{}]},
+)
 def list_facility_courts(
     id: int,
+    response: Response,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_current_user),
 ):
     facility = db.query(Facility).filter(Facility.id == id, Facility.is_active == True).first()
     if not facility:
@@ -359,18 +373,23 @@ def list_facility_courts(
             message=f"Cơ sở thể thao với ID {id} không tồn tại hoặc đã ngưng hoạt động.",
         )
 
-    courts = (
-        db.query(Court)
-        .filter(Court.facility_id == id, Court.is_active == True)
-        .order_by(Court.id.asc())
-        .all()
-    )
+    response.headers["Vary"] = "Authorization"
+    courts = _visible_facility_courts(db, facility, current_user)
 
     return {
         "success": True,
         "message": "Lấy danh sách sân con thành công.",
         "data": [format_court(c) for c in courts],
     }
+
+
+def _visible_facility_courts(
+    db: Session, facility: Facility, current_user: Optional[User]
+) -> list[Court]:
+    courts = db.query(Court).filter(Court.facility_id == facility.id)
+    if not can_view_inactive_courts(facility, current_user):
+        courts = courts.filter(Court.is_active == True)
+    return courts.order_by(Court.id.asc()).all()
 
 
 # ==============================================================================

@@ -106,6 +106,29 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    auth_credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    if auth_credentials is None:
+        return None
+
+    try:
+        return get_current_user(auth_credentials, db)
+    except HTTPException as exc:
+        if exc.status_code in (status.HTTP_400_BAD_REQUEST, status.HTTP_401_UNAUTHORIZED):
+            return None
+        raise
+
+
+def can_view_inactive_courts(facility: Facility, user: Optional[User]) -> bool:
+    return (
+        user is not None
+        and cast(int, user.id) == cast(int, facility.owner_id)
+        and user.has_role("owner")
+    )
+
+
 def require_role(*roles: str):
     """
     Dependency factory kiểm tra vai trò của người dùng hiện tại (RBAC).
