@@ -1,5 +1,6 @@
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 from fastapi import HTTPException
+from fastapi.responses import JSONResponse
 
 
 class BusinessException(HTTPException):
@@ -23,3 +24,22 @@ class BusinessException(HTTPException):
         self.code = code
         self.message = message
         self.details = details
+
+
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    details: Optional[Any] = None,
+    headers: Optional[Mapping[str, str]] = None,
+) -> JSONResponse:
+    """Response lỗi theo format chung, dùng cho exception handler và middleware."""
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "success": False,
+            "error": {"code": code, "message": message, "details": details},
+            "detail": message,
+        },
+        headers=headers,
+    )

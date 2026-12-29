@@ -8,8 +8,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import settings
 from app.core.database import check_db_connection
+from app.core.exceptions import error_response
 from app.api.v1.router import api_router
 from app.services.login_attempt_service import purge_expired_login_attempts
 from app.services.token_revocation_service import purge_expired_revoked_tokens
@@ -97,6 +99,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Thêm trước CORS để CORS bọc ngoài, response 413 vẫn có header CORS cho trình duyệt đọc được
+app.add_middleware(BodySizeLimitMiddleware, path_prefix=settings.API_V1_STR)
+
 # CORS configuration
 app.add_middleware(
     CORSMiddleware,
@@ -151,19 +156,7 @@ async def http_exception_handler(request, exc: StarletteHTTPException):
         else:
             code = "ERROR"
 
-    return JSONResponse(
-        status_code=status_code,
-        content={
-            "success": False,
-            "error": {
-                "code": code,
-                "message": message,
-                "details": details,
-            },
-            "detail": message,
-        },
-        headers=getattr(exc, "headers", None),
-    )
+    return error_response(status_code, code, message, details, headers=getattr(exc, "headers", None))
 
 
 @app.exception_handler(RequestValidationError)
