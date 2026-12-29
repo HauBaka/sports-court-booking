@@ -40,11 +40,17 @@ def client():
         yield test_client
 
 
+def assert_varies_by_authorization(response):
+    vary_fields = {field.strip().lower() for field in response.headers.get("Vary", "").split(",")}
+    assert "authorization" in vary_fields
+
+
 def facility_courts(client, headers):
     detail = client.get(FACILITY_PATH, headers=headers)
     listed = client.get(f"{FACILITY_PATH}/courts", headers=headers)
     assert detail.status_code == listed.status_code == 200
-    assert detail.headers["Vary"] == listed.headers["Vary"] == "Authorization"
+    assert_varies_by_authorization(detail)
+    assert_varies_by_authorization(listed)
     return detail.json()["data"]["courts"], listed.json()["data"]
 
 
@@ -53,20 +59,20 @@ def assert_paused_court_hidden(client, headers):
         assert [court["id"] for court in courts] == [ACTIVE_COURT_ID]
     hidden = client.get(COURT_PATH, headers=headers)
     assert hidden.status_code == 404
-    assert hidden.headers["Vary"] == "Authorization"
+    assert_varies_by_authorization(hidden)
     assert hidden.json()["error"]["code"] == "COURT_NOT_FOUND"
     assert client.get(f"/api/v1/courts/{ACTIVE_COURT_ID}", headers=headers).status_code == 200
 
 
 def test_owner_can_read_and_reactivate_own_paused_court(client):
-    owner = auth_header(OWNER_A_ID)
+    owner = {**auth_header(OWNER_A_ID), "Origin": "https://app.example.com"}
     for courts in facility_courts(client, owner):
         assert [(court["id"], court["is_active"]) for court in courts] == [
             (ACTIVE_COURT_ID, True), (PAUSED_COURT_ID, False),
         ]
     detail = client.get(COURT_PATH, headers=owner)
     assert detail.status_code == 200
-    assert detail.headers["Vary"] == "Authorization"
+    assert_varies_by_authorization(detail)
     assert detail.json()["data"]["is_active"] is False
 
     reopened = client.patch(COURT_PATH, headers=owner, json={"is_active": True})
