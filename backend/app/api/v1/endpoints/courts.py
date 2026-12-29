@@ -1,12 +1,18 @@
 # Model khai báo bằng Column() kiểu cũ nên Pylance báo sai khi gán giá trị cho thuộc tính; runtime vẫn đúng.
 # pyright: reportAttributeAccessIssue=false
 from datetime import date, datetime, time, timedelta, timezone
-from typing import List, cast
-from fastapi import APIRouter, Body, Depends, File, Query, UploadFile, status
+from typing import List, Optional, cast
+from fastapi import APIRouter, Body, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_court_for_owner, get_db, require_role
+from app.api.deps import (
+    can_view_inactive_courts,
+    get_court_for_owner,
+    get_db,
+    get_optional_current_user,
+    require_role,
+)
 from app.core.exceptions import BusinessException
 from app.models.booking import Booking, BookingSlot
 from app.models.facility import Court, CourtSlot, Facility, TimeSlot
@@ -53,20 +59,35 @@ def format_court(court: Court) -> dict:
 # ==============================================================================
 # 2.6 Xem chi tiết một sân con cụ thể (Public)
 # ==============================================================================
-@router.get("/courts/{court_id}", summary="Xem chi tiết một sân con cụ thể")
+@router.get(
+    "/courts/{court_id}",
+    summary="Xem chi tiết một sân con cụ thể",
+    openapi_extra={"security": [{}]},
+)
 def get_court_detail(
     court_id: int,
+    response: Response,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_current_user),
 ):
     court = db.query(Court).filter(Court.id == court_id).first()
-    # Sân đã tắt hoặc thuộc cơ sở đã ngưng hoạt động thì không công khai
-    if not court or not cast(bool, court.is_active) or not (court.facility and cast(bool, court.facility.is_active)):
+    if (
+        not court
+        or not court.facility
+        or not cast(bool, court.facility.is_active)
+        or (
+            not cast(bool, court.is_active)
+            and not can_view_inactive_courts(court.facility, current_user)
+        )
+    ):
         raise BusinessException(
             status_code=status.HTTP_404_NOT_FOUND,
             code="COURT_NOT_FOUND",
             message=f"Sân con với ID {court_id} không tồn tại.",
+            headers={"Vary": "Authorization"},
         )
 
+    response.headers["Vary"] = "Authorization"
     data = format_court(court)
     data["photos"] = list_photos(db, COURT_PHOTOS, cast(int, court.id))
 

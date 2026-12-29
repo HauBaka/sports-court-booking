@@ -301,7 +301,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 2.2 Xem chi tiết cơ sở thể thao và danh sách sân con
 * **Endpoint:** `GET /api/v1/facilities/{id}`
 * **Mô tả:** Lấy thông tin chi tiết một cơ sở kèm danh sách các sân con (`courts`) trực thuộc.
-* **Quyền truy cập:** Public.
+* **Quyền truy cập:** Public, nhận Bearer token tùy chọn. Với cơ sở đang hoạt động, chỉ `owner` sở hữu cơ sở (`facilities.owner_id = current_user.id`) thấy cả sân tạm ngưng (`is_active: false`). Khách vãng lai, `customer`, `admin` và `owner` của cơ sở khác chỉ thấy sân đang hoạt động.
+* **Token tùy chọn:** Request thiếu token hoặc dùng token không hợp lệ, hết hạn hoặc đã bị thu hồi được xử lý như khách vãng lai.
 * **Điểm đánh giá:** Trả `avg_rating` và `review_count` theo cùng cách tính với 2.1.
 * **Ảnh cơ sở:** `photos` trả `id`, `url`, `is_primary` và `sort_order` cho từng ảnh theo quy tắc sắp xếp ở Epic 7. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
@@ -402,8 +403,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 
 #### 2.4 Lấy danh sách sân con của một cơ sở
 * **Endpoint:** `GET /api/v1/facilities/{id}/courts`
-* **Mô tả:** Lấy danh sách toàn bộ các sân con thuộc cơ sở chỉ định.
-* **Quyền truy cập:** Public.
+* **Mô tả:** Lấy danh sách sân con thuộc cơ sở chỉ định.
+* **Quyền truy cập:** Public, áp dụng quy tắc token và hiển thị sân tạm ngưng ở mục 2.2.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
 ```json
@@ -466,7 +467,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 #### 2.6 Xem chi tiết một sân con cụ thể (Courts)
 * **Endpoint:** `GET /api/v1/courts/{court_id}`
 * **Mô tả:** Lấy thông tin chi tiết một sân con cụ thể.
-* **Quyền truy cập:** Public.
+* **Quyền truy cập:** Public, áp dụng quy tắc token ở mục 2.2. Sân tạm ngưng thuộc cơ sở đang hoạt động trả `200` với `is_active: false` cho chủ cơ sở, để chủ sân có thể bật lại qua mục 2.7.
+* **Lỗi:** Trả `404 COURT_NOT_FOUND` nếu sân không tồn tại, cơ sở đã ngưng hoạt động hoặc người gọi không có quyền xem sân tạm ngưng. Xem khung giờ (3.1) và tạo đơn (3.3) vẫn trả `404 COURT_NOT_FOUND` cho sân tạm ngưng.
 * **Ảnh sân con:** `photos` trả `id`, `url`, `is_primary` và `sort_order` cho từng ảnh theo quy tắc sắp xếp ở Epic 7. Khi chưa có ảnh, trả `photos: []`.
 * **Database Transaction:** Không.
 * **Response (200 OK):**
