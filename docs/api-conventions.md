@@ -199,7 +199,7 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
 | | `RATING_INVALID` | **422** | Đã gửi `rating` nhưng giá trị gốc không phải số nguyên JSON từ 1 đến 5. |
 | **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
-| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
+| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte, hoặc request body vượt quá 6.291.456 byte. |
 | | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
 | | `IMAGE_STORAGE_UNAVAILABLE` | **503** | Backend thiếu cấu hình R2 hoặc không thể thao tác với R2. |
 

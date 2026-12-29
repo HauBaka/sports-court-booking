@@ -1886,7 +1886,8 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * Trong cùng transaction, backend gán `sort_order = 0` và `is_primary = true` cho ảnh đầu tiên của cơ sở hoặc sân. Các ảnh thêm sau nhận `sort_order = MAX(sort_order) + 1` trong cùng bộ ảnh và `is_primary = false`. Hai API thêm ảnh trả cả hai trường này. API chi tiết sắp xếp `photos` theo `sort_order ASC, id ASC`. Giao diện chọn ảnh bìa từ mục đầu tiên có `is_primary = true`, hoặc ảnh đầu tiên nếu bộ ảnh cũ chưa có ảnh chính.
 * Các API xóa ảnh xóa cả object trên R2 và bản ghi ảnh trong CSDL. Chỉ trả thành công sau khi hoàn thành cả hai. Khi xóa lại sau lỗi, object đã vắng mặt trên R2 được xem là đã xóa. Xem [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/).
 * Khi xóa ảnh chính của cơ sở hoặc sân, đặt ảnh đứng đầu trong số ảnh còn lại làm ảnh chính trong cùng transaction CSDL. Giữ nguyên `sort_order` của các ảnh còn lại.
-* **Lỗi chung:** Upload trả `415 FILE_TYPE_INVALID` nếu nội dung tệp không thuộc loại ảnh được hỗ trợ, `413 FILE_TOO_LARGE` nếu vượt giới hạn byte và `422 VALIDATION_ERROR` nếu thiếu hoặc gửi nhiều phần `file`. Trả `503 IMAGE_STORAGE_UNAVAILABLE` nếu thiếu cấu hình R2, không tải được ảnh mới hoặc không xóa được object qua endpoint `DELETE`.
+* **Lỗi chung:** Upload trả `415 FILE_TYPE_INVALID` nếu nội dung tệp không thuộc loại ảnh được hỗ trợ, `413 FILE_TOO_LARGE` nếu tệp vượt 5 MB hoặc toàn bộ request body vượt 6 MB và `422 VALIDATION_ERROR` nếu thiếu hoặc gửi nhiều phần `file`. Trả `503 IMAGE_STORAGE_UNAVAILABLE` nếu thiếu cấu hình R2, không tải được ảnh mới hoặc không xóa được object qua endpoint `DELETE`.
+* **Giới hạn request body:** Mọi API dưới `/api/v1` chỉ nhận body tối đa 6 MB (6.291.456 byte), gồm ảnh tối đa 5 MB cộng phần multipart. Backend kiểm `Content-Length` trước, sau đó đếm số byte thực nhận, nên request thiếu hoặc khai sai `Content-Length` cũng bị chặn. Giới hạn này được kiểm trước đăng nhập: request vượt giới hạn trả `413 FILE_TOO_LARGE` kể cả khi không có token.
 
 #### 7.1 Tải lên hoặc thay ảnh đại diện
 
@@ -2031,7 +2032,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 | | `REVIEW_ALREADY_EXISTS` | **409** | Đơn đã có đánh giá. |
 | | `RATING_INVALID` | **422** | Đã gửi `rating` nhưng giá trị gốc không phải số nguyên JSON từ 1 đến 5. |
 | **8. Ảnh** | `FILE_TYPE_INVALID` | **415** | Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ. |
-| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte. |
+| | `FILE_TOO_LARGE` | **413** | Tệp ảnh vượt quá 5.242.880 byte, hoặc request body vượt quá 6.291.456 byte. |
 | | `PHOTO_LIMIT_REACHED` | **409** | Cơ sở đã có 10 ảnh hoặc sân con đã có 5 ảnh. |
 | | `IMAGE_STORAGE_UNAVAILABLE` | **503** | Backend thiếu cấu hình R2 hoặc không thể thao tác với R2. |
 
