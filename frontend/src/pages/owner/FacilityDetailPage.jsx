@@ -68,6 +68,7 @@ export default function FacilityDetailPage() {
   /* ── Sửa sân con ── */
   const [editCourt,     setEditCourt]     = useState(null); // court object đang sửa
   const [editPhotos,    setEditPhotos]    = useState([]);
+  const [editPhotosStatus, setEditPhotosStatus] = useState("loading"); // loading | error | ready
   const [editForm,      setEditForm]      = useState({});
   const [editErrors,    setEditErrors]    = useState({});
   const [editApiErr,    setEditApiErr]    = useState("");
@@ -153,6 +154,31 @@ export default function FacilityDetailPage() {
     }
   };
 
+  /* Đóng modal sửa sân: hủy quyền ghi kết quả async còn treo vào editPhotos */
+  const closeEditCourt = () => {
+    editingId.current = null;
+    setEditCourt(null);
+  };
+
+  /* Kết quả upload/xóa ảnh chỉ được ghi nếu modal đang mở đúng sân đã phát sinh thao tác */
+  const handleEditPhotosChange = (courtId) => (next) => {
+    if (editingId.current === courtId) setEditPhotos(next);
+  };
+
+  /* Tải danh sách ảnh của một sân con; dùng cả khi mở modal và khi bấm "Thử lại" */
+  const loadEditPhotos = async (courtId) => {
+    setEditPhotosStatus("loading");
+    try {
+      const res = await getCourt(courtId);
+      if (editingId.current !== courtId) return;
+      setEditPhotos(res.data.photos ?? []);
+      setEditPhotosStatus("ready");
+    } catch {
+      if (editingId.current !== courtId) return;
+      setEditPhotosStatus("error");
+    }
+  };
+
   const openEditCourt = async (c) => {
     editingId.current = c.id;
     setEditCourt(c);
@@ -168,14 +194,7 @@ export default function FacilityDetailPage() {
       close_time:  (c.close_time ?? "").slice(0,5),
     });
     // Fetch ảnh riêng vì danh sách sân nhúng trong facility không kèm photos
-    try {
-      const res = await getCourt(c.id);
-      // Bỏ qua nếu user đã mở modal sân khác trong lúc chờ
-      if (editingId.current !== c.id) return;
-      setEditPhotos(res.data.photos ?? []);
-    } catch {
-      // Nếu lỗi thì uploader vẫn hoạt động nhưng hiển thị rỗng
-    }
+    loadEditPhotos(c.id);
   };
 
   const handleSaveCourt = async () => {
@@ -197,7 +216,7 @@ export default function FacilityDetailPage() {
         close_time: `${editForm.close_time}:00`,
       });
       setCourts((prev) => prev.map((c) => c.id === editCourt.id ? { ...c, ...res.data } : c));
-      setEditCourt(null);
+      closeEditCourt();
     } catch (err) {
       setEditApiErr(err.message || "Không lưu được sân.");
     } finally {
@@ -482,10 +501,10 @@ export default function FacilityDetailPage() {
       {editCourt && (
         <Modal
           title={`Sửa ${editCourt.name}`}
-          onClose={() => setEditCourt(null)}
+          onClose={closeEditCourt}
           footer={
             <>
-              <button type="button" className="btn btn--ghost" onClick={() => setEditCourt(null)}>Hủy</button>
+              <button type="button" className="btn btn--ghost" onClick={closeEditCourt}>Hủy</button>
               <button type="button" className="btn btn--primary" disabled={savingCourt} onClick={handleSaveCourt}>
                 {savingCourt ? "Đang lưu…" : "Lưu sân"}
               </button>
@@ -563,12 +582,25 @@ export default function FacilityDetailPage() {
 
           <hr className="divider" style={{ margin: "20px 0" }} />
 
-          <PhotoUploader
-            kind="court"
-            id={editCourt.id}
-            photos={editPhotos}
-            onChange={setEditPhotos}
-          />
+          {/* Ảnh sân: chỉ render uploader khi đã tải ảnh xong — tránh hiện "0 ảnh" giả khi fetch lỗi */}
+          {editPhotosStatus === "ready" && (
+            <PhotoUploader
+              kind="court"
+              id={editCourt.id}
+              photos={editPhotos}
+              onChange={handleEditPhotosChange(editCourt.id)}
+            />
+          )}
+          {editPhotosStatus === "loading" && (
+            <p className="muted small" role="status">Đang tải ảnh của sân…</p>
+          )}
+          {editPhotosStatus === "error" && (
+            <div className="notice notice--danger" role="alert">
+              <Icon name="alert" size={16} />Không tải được ảnh của sân này.
+              <button type="button" className="btn btn--sm btn--ghost" style={{ marginLeft:"auto" }}
+                onClick={() => loadEditPhotos(editCourt.id)}>Thử lại</button>
+            </div>
+          )}
         </Modal>
       )}
 
