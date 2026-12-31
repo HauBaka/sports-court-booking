@@ -220,7 +220,9 @@ export default function CourtDetailPage() {
         const backCourt = (f.courts ?? []).find(
           (c) => c.id === backState?.courtId && c.is_active !== false
         );
-        setSelectedCourt(backCourt?.id ?? firstActive?.id ?? f.courts?.[0]?.id ?? null);
+        // Chỉ tự chọn sân đang hoạt động; sân tạm ngưng do backend trả cho chủ cơ sở
+        // không bao giờ được chọn — GET /courts/{id}/slots trả 404 với sân tạm ngưng.
+        setSelectedCourt(backCourt?.id ?? firstActive?.id ?? null);
         setFacilityStatus("ready");
         const svcs = sRes.data ?? [];
         setServices(svcs);
@@ -260,8 +262,12 @@ export default function CourtDetailPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedCourt && selectedDate) loadSlots(selectedCourt, selectedDate);
-  }, [selectedCourt, selectedDate, loadSlots]);
+    if (!selectedCourt || !selectedDate) return;
+    // Sân đang chọn đã bị tạm ngưng (dữ liệu facility mới về) thì không gọi API khung giờ
+    const chosen = (facility?.courts ?? []).find((c) => c.id === selectedCourt);
+    if (chosen && chosen.is_active === false) return;
+    loadSlots(selectedCourt, selectedDate);
+  }, [selectedCourt, selectedDate, facility, loadSlots]);
 
   // ── Slots đã chọn, sort theo start_time ──
   const selectedSlotsSorted = useMemo(() =>
@@ -461,7 +467,10 @@ export default function CourtDetailPage() {
         {tab === "booking" && courts.length === 0 && (
           <div className="empty"><p>Cơ sở này chưa có sân con nào.</p></div>
         )}
-        {tab === "booking" && courts.length > 0 && (
+        {tab === "booking" && courts.length > 0 && !selectedCourt && (
+          <div className="empty"><p>Các sân của cơ sở đang tạm ngưng.</p></div>
+        )}
+        {tab === "booking" && courts.length > 0 && selectedCourt && (
           <>
             <section className="card fboard" aria-label="Chọn sân và khung giờ">
               <h2>Chọn sân & khung giờ</h2>

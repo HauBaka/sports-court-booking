@@ -219,3 +219,50 @@ describe("loadSlots — request cũ lỗi không ghi đè lưới", () => {
     expect(screen.getByRole("button", { name: /Sân 2/ })).toBeInTheDocument();
   });
 });
+// ─────────────────────────────────────────────────────────────────
+//  Tự chọn sân khi load facility: không bao giờ chọn sân tạm ngưng.
+//  Backend trả cả sân is_active=false cho chủ cơ sở, còn
+//  GET /courts/{id}/slots trả 404 COURT_NOT_FOUND cho sân tạm ngưng,
+//  nên trang phải chọn sân active và không gọi /slots cho sân ngưng.
+// ─────────────────────────────────────────────────────────────────
+describe("tự chọn sân — không chọn sân tạm ngưng", () => {
+  const COURT_INACTIVE_FIRST = { ...COURT_1, name: "Sân ngưng", is_active: false };
+  const COURT_ACTIVE_SECOND  = { ...COURT_2, name: "Sân chạy", is_active: true };
+
+  it("có cả sân inactive đứng trước: tự chọn sân active và chỉ gọi /slots cho sân đó", async () => {
+    getFacility.mockResolvedValue({
+      data: { ...FACILITY, courts: [COURT_INACTIVE_FIRST, COURT_ACTIVE_SECOND] },
+    });
+    getCourtSlots.mockResolvedValue({ data: { slots: makeSlots(2) } });
+
+    renderPage();
+
+    // Chờ trang hiện chip sân active đã được chọn
+    const activeChip = await screen.findByRole("button", { name: /Sân chạy/ });
+    expect(activeChip).toHaveClass("on");
+
+    // /slots được gọi cho sân active (id 2), không bao giờ cho sân ngưng (id 1)
+    await waitFor(() => expect(getCourtSlots).toHaveBeenCalled());
+    expect(getCourtSlots).toHaveBeenCalledWith(2, expect.any(String));
+    for (const call of getCourtSlots.mock.calls) {
+      expect(call[0]).not.toBe(1);
+    }
+  });
+
+  it("mọi sân đều tạm ngưng: hiện thông báo, không gọi API khung giờ", async () => {
+    getFacility.mockResolvedValue({
+      data: {
+        ...FACILITY,
+        courts: [COURT_INACTIVE_FIRST, { ...COURT_ACTIVE_SECOND, is_active: false }],
+      },
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("Các sân của cơ sở đang tạm ngưng.")).toBeInTheDocument();
+
+    // Không có request khung giờ (tránh 404 COURT_NOT_FOUND) và không có alert lỗi
+    expect(getCourtSlots).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

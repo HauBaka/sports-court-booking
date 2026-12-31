@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { createCourt, getFacility } from "../../services/facilityService";
-import { getCourt } from "../../services/courtService";
 import { formatTime } from "../../utils/format";
 import Icon from "../../components/ui/Icon";
 import Select from "../../components/ui/Select";
 import Modal from "../../components/ui/Modal";
 import PhotoUploader from "../../components/PhotoUploader";
-import api from "../../services/api";
 
 const SPORTS = [
   { id: 1, label: "Cầu lông" },
@@ -49,8 +47,6 @@ export default function FacilityDetailPage() {
   const { id }   = useParams();
   const { user } = useOutletContext();
   const navigate = useNavigate();
-  const location = useLocation();
-  const updatedCourt = location.state?.updatedCourt;
 
   const [tab, setTab]           = useState("info");
   const [facility, setFacility] = useState(null);
@@ -62,17 +58,7 @@ export default function FacilityDetailPage() {
   /* ── Sửa thông tin cơ sở ── */
   const [form,       setForm]       = useState(null);
 
-  /* ref để guard race condition khi mở modal sân con nhanh liên tiếp */
-  const editingId = useRef(null);
-
-  /* ── Sửa sân con ── */
-  const [editCourt,     setEditCourt]     = useState(null); // court object đang sửa
-  const [editPhotos,    setEditPhotos]    = useState([]);
-  const [editPhotosStatus, setEditPhotosStatus] = useState("loading"); // loading | error | ready
-  const [editForm,      setEditForm]      = useState({});
-  const [editErrors,    setEditErrors]    = useState({});
-  const [editApiErr,    setEditApiErr]    = useState("");
-  const [savingCourt,   setSavingCourt]   = useState(false);
+  /* ── Thêm sân con ── */
   const [showCourtForm, setShowCourtForm] = useState(false);
   const [courtForm,     setCourtForm]     = useState(EMPTY_COURT);
   const [courtErrors,   setCourtErrors]   = useState({});
@@ -100,8 +86,7 @@ export default function FacilityDetailPage() {
           close_time:  (f.close_time ?? "").slice(0,5),
           description: f.description ?? "",
         });
-        const raw = f.courts ?? [];
-        setCourts(updatedCourt ? raw.map((c) => c.id === updatedCourt.id ? updatedCourt : c) : raw);
+        setCourts(f.courts ?? []);
         setPhotos(f.photos ?? []);
         setLoadStatus("ready");
       })
@@ -154,76 +139,6 @@ export default function FacilityDetailPage() {
     }
   };
 
-  /* Đóng modal sửa sân: hủy quyền ghi kết quả async còn treo vào editPhotos */
-  const closeEditCourt = () => {
-    editingId.current = null;
-    setEditCourt(null);
-  };
-
-  /* Kết quả upload/xóa ảnh chỉ được ghi nếu modal đang mở đúng sân đã phát sinh thao tác */
-  const handleEditPhotosChange = (courtId) => (next) => {
-    if (editingId.current === courtId) setEditPhotos(next);
-  };
-
-  /* Tải danh sách ảnh của một sân con; dùng cả khi mở modal và khi bấm "Thử lại" */
-  const loadEditPhotos = async (courtId) => {
-    setEditPhotosStatus("loading");
-    try {
-      const res = await getCourt(courtId);
-      if (editingId.current !== courtId) return;
-      setEditPhotos(res.data.photos ?? []);
-      setEditPhotosStatus("ready");
-    } catch {
-      if (editingId.current !== courtId) return;
-      setEditPhotosStatus("error");
-    }
-  };
-
-  const openEditCourt = async (c) => {
-    editingId.current = c.id;
-    setEditCourt(c);
-    setEditPhotos([]);
-    setEditErrors({});
-    setEditApiErr("");
-    setEditForm({
-      name:        c.name,
-      sport_id:    String(c.sport_id),
-      court_type:  c.court_type ?? "",
-      environment: c.environment ?? "INDOOR",
-      open_time:   (c.open_time  ?? "").slice(0,5),
-      close_time:  (c.close_time ?? "").slice(0,5),
-    });
-    // Fetch ảnh riêng vì danh sách sân nhúng trong facility không kèm photos
-    loadEditPhotos(c.id);
-  };
-
-  const handleSaveCourt = async () => {
-    const errs = {};
-    if (!editForm.name.trim())             errs.name       = "Vui lòng nhập tên sân.";
-    if (!TIME_RE.test(editForm.open_time))  errs.open_time  = "Chọn giờ mở.";
-    if (!TIME_RE.test(editForm.close_time)) errs.close_time = "Chọn giờ đóng.";
-    if (!errs.open_time && !errs.close_time && editForm.open_time >= editForm.close_time)
-      errs.close_time = "Giờ đóng phải sau giờ mở.";
-    setEditErrors(errs);
-    if (Object.keys(errs).length) return;
-
-    setSavingCourt(true);
-    setEditApiErr("");
-    try {
-      const res = await api.patch(`/courts/${editCourt.id}`, {
-        name:       editForm.name.trim(),
-        open_time:  `${editForm.open_time}:00`,
-        close_time: `${editForm.close_time}:00`,
-      });
-      setCourts((prev) => prev.map((c) => c.id === editCourt.id ? { ...c, ...res.data } : c));
-      closeEditCourt();
-    } catch (err) {
-      setEditApiErr(err.message || "Không lưu được sân.");
-    } finally {
-      setSavingCourt(false);
-    }
-  };
-
   /* Guards */
   if (loadStatus === "loading") return (
     <div className="page-head"><div className="skel" style={{ width:200, height:28 }} /></div>
@@ -240,7 +155,6 @@ export default function FacilityDetailPage() {
       {/* Page head */}
       <div className="page-head">
         <h1>{facility.name}</h1>
-      {tab === "courts" && null}
       </div>
 
       {/* Tabs */}
@@ -364,20 +278,15 @@ export default function FacilityDetailPage() {
                         {formatTime(c.open_time)}–{formatTime(c.close_time)}
                       </td>
                       <td className="muted small">Không</td>
-                      <td>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={c.is_active ? "true" : "false"}
-                          className="switch"
-                          style={{ cursor: "default", pointerEvents: "none" }}
-                        />
+                      <td className={c.is_active ? "" : "muted"}>
+                        {c.is_active ? "Đang hoạt động" : "Tạm ngưng"}
                       </td>
                       <td className="r">
-                        <button type="button" className="icon-btn" title="Sửa sân"
-                          onClick={() => openEditCourt(c)}>
+                        {/* Mọi sân — kể cả sân tạm ngưng — đều sửa được ở trang /owner/courts/:id/edit
+                            (trang đó đã tự chặn gọi /slots khi sân ngưng). */}
+                        <Link className="icon-btn" title="Sửa sân" to={`/owner/courts/${c.id}/edit`}>
                           <Icon name="edit" size={16} />
-                        </button>
+                        </Link>
                       </td>
                     </tr>
                   ))}
@@ -494,113 +403,6 @@ export default function FacilityDetailPage() {
               {courtErrors.default_base_price && <span className="field__err">{courtErrors.default_base_price}</span>}
             </div>
           </div>
-        </Modal>
-      )}
-
-      {/* Modal sửa sân con */}
-      {editCourt && (
-        <Modal
-          title={`Sửa ${editCourt.name}`}
-          onClose={closeEditCourt}
-          footer={
-            <>
-              <button type="button" className="btn btn--ghost" onClick={closeEditCourt}>Hủy</button>
-              <button type="button" className="btn btn--primary" disabled={savingCourt} onClick={handleSaveCourt}>
-                {savingCourt ? "Đang lưu…" : "Lưu sân"}
-              </button>
-            </>
-          }
-        >
-          {editApiErr && (
-            <div className="notice notice--danger" style={{ marginBottom:16 }}>
-              <Icon name="alert" size={16} />{editApiErr}
-            </div>
-          )}
-          <div className="form-grid" style={{ marginTop:16 }}>
-            {/* Tên sân */}
-            <div className="field">
-              <label htmlFor="ed-name">Tên sân</label>
-              <input id="ed-name" className="input"
-                value={editForm.name}
-                onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                aria-invalid={!!editErrors.name} />
-              {editErrors.name && <span className="field__err">{editErrors.name}</span>}
-            </div>
-
-            {/* Môn — read only */}
-            <div className="field">
-              <label>Môn</label>
-              <Select className="select" value={editForm.sport_id} disabled>
-                {SPORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </Select>
-            </div>
-
-            {/* Mặt sân — read only */}
-            <div className="field">
-              <label>Mặt sân</label>
-              <input className="input" value={editForm.court_type} disabled />
-            </div>
-
-            {/* Vị trí — read only */}
-            <div className="field">
-              <label>Vị trí</label>
-              <div className="seg">
-                {[["INDOOR","Trong nhà"],["OUTDOOR","Ngoài trời"]].map(([v,l]) => (
-                  <button key={v} type="button"
-                    className={editForm.environment === v ? "on" : ""}
-                    disabled>
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Giờ mở */}
-            <div className="field">
-              <label htmlFor="ed-open">Mở</label>
-              <Select id="ed-open" className="select mono"
-                value={editForm.open_time}
-                onChange={(e) => setEditForm((f) => ({ ...f, open_time: e.target.value }))}
-                aria-invalid={!!editErrors.open_time}>
-                {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </Select>
-              {editErrors.open_time && <span className="field__err">{editErrors.open_time}</span>}
-            </div>
-
-            {/* Giờ đóng */}
-            <div className="field">
-              <label htmlFor="ed-close">Đóng</label>
-              <Select id="ed-close" className="select mono"
-                value={editForm.close_time}
-                onChange={(e) => setEditForm((f) => ({ ...f, close_time: e.target.value }))}
-                aria-invalid={!!editErrors.close_time}>
-                {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
-              </Select>
-              {editErrors.close_time && <span className="field__err">{editErrors.close_time}</span>}
-            </div>
-          </div>
-
-          <hr className="divider" style={{ margin: "20px 0" }} />
-
-          {/* Ảnh sân: chỉ render uploader khi đã tải ảnh xong — tránh hiện "0 ảnh" giả khi fetch lỗi */}
-          {editPhotosStatus === "ready" && (
-            <PhotoUploader
-              kind="court"
-              id={editCourt.id}
-              photos={editPhotos}
-              onChange={handleEditPhotosChange(editCourt.id)}
-            />
-          )}
-          {editPhotosStatus === "loading" && (
-            <p className="muted small" role="status">Đang tải ảnh của sân…</p>
-          )}
-          {editPhotosStatus === "error" && (
-            <div className="notice notice--danger" role="alert">
-              <Icon name="alert" size={16} />Không tải được ảnh của sân này.
-              <button type="button" className="btn btn--sm btn--ghost" style={{ marginLeft:"auto" }}
-                onClick={() => loadEditPhotos(editCourt.id)}>Thử lại</button>
-            </div>
-          )}
         </Modal>
       )}
 
