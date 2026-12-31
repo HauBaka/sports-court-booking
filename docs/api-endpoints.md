@@ -1578,7 +1578,11 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mô tả:** Quản trị viên tìm kiếm và lọc danh sách tài khoản người dùng trong hệ thống có phân trang. Hỗ trợ tìm kiếm theo từ khóa trùng khớp tương đối với tên người dùng (`name`), email (`email`), hoặc số điện thoại (`phone`). Trả về danh sách thông tin người dùng kèm danh sách vai trò (`roles`) và số dư ví nội bộ hiện tại (`balance`).
 * **Quyền truy cập:** `admin`.
 * **Header:** `Authorization: Bearer <access_token>`
-* **Query Params:** `search`, `page=1`, `limit=10`.
+* **Query Params:** `search`, `role`, `can_topup`, `page=1`, `limit=10`. Các bộ lọc đều tùy chọn và kết hợp với nhau. Không truyền `role` và `can_topup` thì trả mọi tài khoản, trừ tài khoản hệ thống.
+  - `role`: `customer` hoặc `owner`. Trả tài khoản có vai trò này, kể cả khi có thêm vai trò khác. Giá trị khác trả `422`.
+  - `can_topup`: `true` chỉ trả tài khoản được cấp tiền, theo điều kiện người nhận của 5.3: không có vai trò `admin` và có vai trò `customer` hoặc `owner`. Mặc định `false`, không lọc.
+* **Phân trang:** Lọc trước khi phân trang, nên `meta.total` và `meta.total_pages` tính trên danh sách đã lọc. Tài khoản có nhiều vai trò chỉ xuất hiện và được đếm một lần.
+* **Ví dụ:** `GET /api/v1/admin/users?search=nguyen&role=customer&can_topup=true&page=1&limit=5`
 * **Database Transaction:** Không.
 * **Response (200 OK - Paginated List chuẩn 2.1.B):**
   ```json
@@ -1618,7 +1622,7 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
 * **Mã lỗi phát sinh:**
   - `401 Unauthorized`: `AUTH_UNAUTHORIZED`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_INVALID`.
   - `403 Forbidden`: `AUTH_FORBIDDEN` (Không có quyền Admin).
-  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (`page` hoặc `limit` không hợp lệ).
+  - `422 Unprocessable Entity`: `VALIDATION_ERROR` (`role`, `can_topup`, `page` hoặc `limit` không hợp lệ).
 
 #### 5.5 Admin tra cứu toàn bộ giao dịch ví
 

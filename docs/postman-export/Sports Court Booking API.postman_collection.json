@@ -5528,7 +5528,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/admin/users?search=customer&page=1&limit=10",
+              "raw": "{{base_url}}/admin/users?search=customer&role=customer&can_topup=true&page=1&limit=10",
               "host": [
                 "{{base_url}}"
               ],
@@ -5540,6 +5540,14 @@
                 {
                   "key": "search",
                   "value": "customer"
+                },
+                {
+                  "key": "role",
+                  "value": "customer"
+                },
+                {
+                  "key": "can_topup",
+                  "value": "true"
                 },
                 {
                   "key": "page",
@@ -5964,6 +5972,105 @@
                       "pm.test(\"VI-06: tìm thấy đúng Khách A\", () => {",
                       "  pm.expect(users.map(u => u.id)).to.eql([5]);",
                       "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "5.4 Admin lọc tài khoản được cấp tiền",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/admin/users?role=customer&can_topup=true&limit=100",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "users"
+                  ],
+                  "query": [
+                    {
+                      "key": "role",
+                      "value": "customer"
+                    },
+                    {
+                      "key": "can_topup",
+                      "value": "true"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "100"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{case_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const base = pm.environment.get(\"base_url\");",
+                      "const pad = n => String(n).padStart(2, \"0\");",
+                      "const fmt = d => d.getUTCFullYear() + \"-\" + pad(d.getUTCMonth() + 1) + \"-\" + pad(d.getUTCDate());",
+                      "// Ngày theo giờ VN như API: dời 7 giờ rồi đọc bằng getUTC*, không phụ thuộc múi giờ của máy chạy",
+                      "const vnNow = () => new Date(Date.now() + 7 * 3600 * 1000);",
+                      "const T = vnNow(); T.setUTCDate(T.getUTCDate() + ((2 - T.getUTCDay() + 7) % 7 || 7)); // thứ Ba kế tiếp",
+                      "const TOMORROW = vnNow(); TOMORROW.setUTCDate(TOMORROW.getUTCDate() + 1);",
+                      "pm.variables.set(\"date_t\", fmt(T));",
+                      "pm.variables.set(\"date_tomorrow\", fmt(TOMORROW));",
+                      "const slot = hour => hour - 5; // time_slots seed: id 1 là 06:00",
+                      "const call = (method, path, token, body, cb) => pm.sendRequest({",
+                      "  url: base + path, method,",
+                      "  header: Object.assign({\"Content-Type\": \"application/json\"}, token ? {Authorization: \"Bearer \" + token} : {}),",
+                      "  body: body ? {mode: \"raw\", raw: JSON.stringify(body)} : undefined,",
+                      "}, (e, r) => {",
+                      "  // Bước chuẩn bị lỗi thì báo rõ request nào hỏng và dừng, không chạy tiếp callback",
+                      "  const ok = !e && r.code < 300;",
+                      "  pm.test(\"Chuẩn bị: \" + method + \" \" + path, () => pm.expect(ok, e ? String(e) : r.code + \" \" + r.text()).to.be.true);",
+                      "  if (ok) cb(r);",
+                      "});",
+                      "const login = (email, cb) => call(\"POST\", \"/auth/login\", null,",
+                      "  {email, password: pm.environment.get(\"user_password\")}, r => cb(r.json().data.access_token));",
+                      "login(\"admin@scb.vn\", t => pm.variables.set(\"case_token\", t));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const { data: users, meta } = pm.response.json();",
+                      "pm.test(\"5.4: chỉ có khách hàng được cấp tiền, không có admin\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  pm.expect(users.map(u => u.id)).to.include(5);",
+                      "  users.forEach(u => pm.expect(u.roles).to.include(\"customer\").and.not.include(\"admin\"));",
+                      "});",
+                      "pm.test(\"5.4: total khớp danh sách, không trùng tài khoản\", () => {",
+                      "  pm.expect(new Set(users.map(u => u.id)).size).to.eql(users.length);",
+                      "  pm.expect(users.length).to.eql(Math.min(meta.total, meta.limit));",
+                      "});",
+                      "pm.sendRequest({",
+                      "  url: pm.environment.get(\"base_url\") + \"/admin/users?role=admin\",",
+                      "  header: {Authorization: \"Bearer \" + pm.variables.get(\"case_token\")},",
+                      "}, (e, r) => pm.test(\"5.4: role ngoài customer, owner trả 422\", () => {",
+                      "  pm.expect(e).to.be.null;",
+                      "  pm.expect(r.code).to.eql(422);",
+                      "}));"
                     ]
                   }
                 }
