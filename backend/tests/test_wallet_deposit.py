@@ -255,6 +255,95 @@ class TestWalletApis:
         assert SYSTEM_ID not in [u["id"] for u in client.get("/api/v1/admin/users?limit=100", headers=h).json()["data"]]
 
 
+ADMIN_OWNER_ID = 92
+CUSTOMER_OWNER_ID = 93
+NO_ROLE_ID = 94
+
+
+class TestAdminUserFilters:
+    """5.4 lọc theo role và can_topup. CSDL có sẵn: admin 2, chủ sân 3 và 6, khách 4 và 91, hệ thống 90."""
+
+    @pytest.fixture(autouse=True)
+    def extra_users(self, wallets):
+        accounts = {ADMIN_OWNER_ID: [2, 3], CUSTOMER_OWNER_ID: [1, 2], NO_ROLE_ID: []}
+        with TestingSessionLocal.begin() as db:
+            for user_id, role_ids in accounts.items():
+                db.add(User(id=user_id, name=f"Bộ lọc {user_id}", email=f"filter{user_id}@scb.vn",
+                            phone=f"09000000{user_id}", password_hash="x"))
+                db.flush()
+                db.add(Wallet(user_id=user_id, balance=0))
+                db.add_all([UserRole(user_id=user_id, role_id=role_id) for role_id in role_ids])
+            # Tài khoản hệ thống có vai trò khách vẫn không được liệt kê
+            db.add(UserRole(user_id=SYSTEM_ID, role_id=1))
+        yield
+        with TestingSessionLocal.begin() as db:
+            db.query(Wallet).filter(Wallet.user_id.in_(accounts)).delete(synchronize_session=False)
+            db.query(UserRole).filter(UserRole.user_id.in_([*accounts, SYSTEM_ID])).delete(synchronize_session=False)
+            db.query(User).filter(User.id.in_(accounts)).delete(synchronize_session=False)
+
+    @staticmethod
+    def list_users(client, **params):
+        response = client.get("/api/v1/admin/users", headers=auth_header(ADMIN_ID), params={"limit": 100, **params})
+        assert response.status_code == 200
+        body = response.json()
+        return [u["id"] for u in body["data"]], body["meta"]
+
+    @pytest.mark.parametrize(
+        ("params", "expected_ids"),
+        [
+            ({}, [2, 3, 4, 6, 91, 92, 93, 94]),
+            ({"can_topup": "false"}, [2, 3, 4, 6, 91, 92, 93, 94]),
+            ({"role": "customer"}, [4, 91, 93]),
+            ({"role": "owner"}, [3, 6, 92, 93]),
+            ({"can_topup": "true"}, [3, 4, 6, 91, 93]),
+            ({"role": "owner", "can_topup": "true"}, [3, 6, 93]),
+            ({"role": "owner", "search": "filter"}, [92, 93]),
+            ({"can_topup": "true", "search": "filter"}, [93]),
+            ({"role": "customer", "can_topup": "true", "search": "other@scb"}, [91]),
+            ({"role": "customer", "can_topup": "true", "search": "owner.a"}, []),
+        ],
+    )
+    def test_loc_va_total_khop_danh_sach(self, client, params, expected_ids):
+        ids, meta = self.list_users(client, **params)
+        assert ids == expected_ids
+        assert meta["total"] == len(expected_ids)
+        assert meta["total_pages"] == (1 if expected_ids else 0)
+
+    def test_phan_trang_sau_khi_loc(self, client):
+        pages = [self.list_users(client, can_topup="true", limit=2, page=page) for page in (1, 2, 3, 4)]
+        assert [ids for ids, _ in pages] == [[3, 4], [6, 91], [93], []]
+        assert all(meta["total"] == 5 and meta["total_pages"] == 3 for _, meta in pages)
+
+    def test_vai_tro_tra_ve_du_khi_loc_mot_vai_tro(self, client):
+        response = client.get("/api/v1/admin/users", headers=auth_header(ADMIN_ID),
+                              params={"role": "customer", "search": f"filter{CUSTOMER_OWNER_ID}"})
+        [user] = response.json()["data"]
+        assert sorted(user["roles"]) == ["customer", "owner"]
+
+    def test_can_topup_cung_dieu_kien_voi_api_cap_tien(self, client):
+        with TestingSessionLocal.begin() as db:  # chủ sân B chưa có ví thì 5.3 trả 404, không phải do điều kiện
+            db.add(Wallet(user_id=OWNER_B_ID, balance=0))
+        all_ids, _ = self.list_users(client)
+        accepted = []
+        for user_id in all_ids:
+            response = topup(client, user_id, 1000)
+            if response.status_code == 200:
+                accepted.append(user_id)
+            else:
+                assert response.json()["error"]["code"] == "TOPUP_TARGET_INVALID"
+        assert self.list_users(client, can_topup="true")[0] == accepted
+
+    @pytest.mark.parametrize(
+        ("param", "value"),
+        [("role", "admin"), ("role", "CUSTOMER"), ("role", "abc"), ("role", ""), ("can_topup", "abc")],
+    )
+    def test_tham_so_sai_tra_422(self, client, param, value):
+        response = client.get("/api/v1/admin/users", headers=auth_header(ADMIN_ID), params={param: value})
+        assert response.status_code == 422
+        error = response.json()["error"]
+        assert error["code"] == "VALIDATION_ERROR" and error["details"][0]["field"] == param
+
+
 class TestWalletService:
     def test_thieu_so_du_khong_doi_gi(self, client):
         db = TestingSessionLocal()

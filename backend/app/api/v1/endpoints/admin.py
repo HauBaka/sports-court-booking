@@ -2,7 +2,7 @@
 import math
 import re
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BeforeValidator
@@ -22,6 +22,8 @@ from app.services.wallet_service import get_system_wallet, get_wallet_by_user, t
 router = APIRouter()
 
 _MAX_TOPUP_AMOUNT = 50_000_000
+# Vai trò được cấp tiền, dùng chung cho 5.3 (kiểm tra người nhận) và 5.4 (lọc can_topup)
+_TOPUP_ROLES = ("customer", "owner")
 
 
 def _parse_amount(raw) -> int:
@@ -61,7 +63,7 @@ def admin_topup(
             status.HTTP_404_NOT_FOUND, "RESOURCE_NOT_FOUND", f"Người dùng với ID {body.user_id} không tồn tại."
         )
     roles = set(target.role_names)
-    if "admin" in roles or target.is_system or not roles.intersection({"customer", "owner"}):
+    if "admin" in roles or target.is_system or not roles.intersection(_TOPUP_ROLES):
         issue = (
             "Tài khoản admin không được nhận tiền cấp."
             if "admin" in roles
@@ -97,9 +99,16 @@ def admin_topup(
 # ==============================================================================
 # 5.4 Admin tra cứu danh sách người dùng
 # ==============================================================================
+def _has_any_role(*names: str):
+    # EXISTS thay vì JOIN: tài khoản nhiều vai trò vẫn chỉ ra một dòng, total không bị đếm trùng.
+    return User.roles.any(func.lower(Role.name).in_(names))
+
+
 @router.get("/admin/users", summary="Admin tra cứu danh sách người dùng")
 def admin_list_users(
     search: Optional[str] = Query(None, description="Tên, email hoặc số điện thoại (khớp tương đối)"),
+    role: Optional[Literal["customer", "owner"]] = Query(None, description="Chỉ lấy tài khoản có vai trò này"),
+    can_topup: bool = Query(False, description="true: chỉ lấy tài khoản được cấp tiền theo điều kiện của 5.3"),
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
     admin: User = Depends(require_role("admin")),
@@ -122,6 +131,10 @@ def admin_list_users(
                 User.phone.like(pattern, escape="\\"),
             )
         )
+    if role is not None:
+        query = query.filter(_has_any_role(role))
+    if can_topup:
+        query = query.filter(_has_any_role(*_TOPUP_ROLES), ~_has_any_role("admin"))
 
     total = query.count()
     rows = query.order_by(User.id.asc()).offset((page - 1) * limit).limit(limit).all()
