@@ -80,9 +80,8 @@ class RateLimitPolicy():
         return self.IDENTITY
 
 policies: list[RateLimitPolicy] = [
-    RateLimitPolicy(p = "/auth/login", b_sz = 2, r = 2, id = IdentityType.IP, s_sz=1, h_sz=5, m=HTTPMethod.POST),
-    RateLimitPolicy(p = "/auth/register", b_sz = 5, r = 0.5, id = IdentityType.IP, s_sz=100, h_sz=50, m=HTTPMethod.POST),
-    RateLimitPolicy(p = "/api/v1/wallets/me", b_sz = 5, r = 30, id = IdentityType.IP, s_sz=1, h_sz=5, m=HTTPMethod.GET),
+    RateLimitPolicy(p = "/wallets/me", b_sz = 5, r = 6, id = IdentityType.IP, s_sz=1, h_sz=1, m=HTTPMethod.GET),
+    RateLimitPolicy(p = "/auth/login", b_sz = 3, r = 5, id = IdentityType.IP, s_sz=1, h_sz=5, m=HTTPMethod.POST),
 ]
 
 class EndpointLimiter():
@@ -97,8 +96,6 @@ class EndpointLimiter():
         self.CLEANER_PERIOD = 3 * (policy.size() / policy.rate()) # tgian hồi đủ 3 bucket 
         self.ENTRIES = defaultdict(list)
 
-        asyncio.create_task(self.run_entry_cleaner())
-
     def __calc_add(self, prev: float) -> float:
         return self.POLICY.rate() * (time.perf_counter() - prev) / 60.0
 
@@ -109,20 +106,17 @@ class EndpointLimiter():
             if (len(self.ENTRIES) >= self.POLICY.HARD_ENTRY_SIZE):
                 return False
 
-            print("NOT FOUND KEY: ", key)
             self.ENTRIES[key] = (time.perf_counter(), self.POLICY.size() - 1)
             return True
 
-        print("FOUND KEY: ", key)
         prev_time, prev_sz = self.ENTRIES[key]
         add: float = self.__calc_add(prev_time)
-        cur_sz = prev_sz + add - 1
-        print("prev t: %f, cur sz: %f", prev_time, cur_sz)
-        self.ENTRIES[key] = (time.perf_counter(), cur_sz)
+        cur_sz = max(prev_sz + add - 1, self.POLICY.size())
 
-        if (cur_sz < 1):
+        if (cur_sz < 0):
             return False
 
+        self.ENTRIES[key] = (time.perf_counter(), cur_sz)
         return True
     
     async def run_entry_cleaner(self):
@@ -143,35 +137,31 @@ class EndpointLimiter():
 
 class RateLimiter():
     LIMITERS : dict[tuple[str, str], EndpointLimiter] # endpoint & method -> handler
-
+    CLEANERS : list[asyncio.Task]
     def __init__(self, path_prefix: str):
         self.LIMITERS = {}
-
+        self.CLEANERS = []
         for policy in policies:
             limiter = EndpointLimiter(policy=policy)
-            key = (limiter.POLICY.path(), limiter.POLICY.METHOD.name)
+            key = (path_prefix + limiter.POLICY.path(), limiter.POLICY.METHOD.name)
             self.LIMITERS[key] = limiter
 
     def process(self, request: Request, identity_type: IdentityType, key: str) -> bool:
         path: str = request.url.path.rstrip("/")
 
-        print("key: %s, p: %s, m: %s", key, path, request.method)
         limiter = self.LIMITERS.get((path, request.method))
         if limiter and (limiter.POLICY.idtype() == identity_type) and not limiter.process(key):
             raise _send_too_many_request()
 
-        # if not limiter:
-        #     print("NO LIMITER TO HANDLE\nLIST HANDLES:")
-        #     for k in self.LIMITERS.keys():
-        #         print(k, " ")
+    def run_cleaners(self) -> None:
+        for limiter in self.LIMITERS.values():
+            self.CLEANERS.append(asyncio.create_task(limiter.run_entry_cleaner()))
 
-    # async def __call__(self, request: Request, call_next):
-    #     # TODO: Xử lí req ở mức ip và user + lock
-    #     ip_address: str = request.client.host
-    #     path:str = request.url.path.lower()
-    #     method: int = HTTPMethod.get(request.method)
-    #     self.process(key=ip_address, p=path, m=method)
-    #     await call_next(request)
+    async def stop_cleaners(self) -> None:
+        for task in self.CLEANERS:
+            task.cancel()
+        await asyncio.gather(*self.cleaners, return_exceptions=True)
+        self.CLEANERS.clear()
 
 async def check_ip_limit(request: Request, call_next):
     limiter = request.app.state.rate_limiter

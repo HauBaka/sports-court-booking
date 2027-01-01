@@ -83,10 +83,12 @@ async def lifespan(app: FastAPI):
             "Backend will still run and retry connections on requests."
         )
     worker_task = asyncio.create_task(run_expire_holds_worker())
+    app.state.rate_limiter.run_cleaners()
     yield
     worker_task.cancel()
     try:
         await worker_task
+        await app.state.rate_limiter.stop_cleaners()
     except asyncio.CancelledError:
         pass
     logger.info("Shutting down application...")
