@@ -6,53 +6,51 @@ import Icon from "../../components/ui/Icon";
 
 const LIMIT = 20;
 
-/** Chip lọc loại giao dịch */
-const FILTER_CHIPS = [
-  ["",        "Tất cả"],
-  ["TOPUP",   "Admin cấp tiền"],
-  ["DEPOSIT", "Đặt cọc"],
-  ["REFUND",  "Hoàn cọc"],
-];
+/** Chip lọc loại giao dịch (đủ 5 loại theo spec 5.2) */
+const FILTER_CHIPS = [["", "Tất cả"], ...Object.entries(TX_TYPE_LABEL)];
 
-/** Nhãn loại giao dịch */
-const TX_LABEL = TX_TYPE_LABEL;
-
-/** Format "2026-11-25T08:49:00" → "T4 25/11 · 08:49" */
+/** Format UTC ISO "2026-12-07T17:10:00Z" → "T3 08/12 · 00:10" theo giờ Việt Nam (UTC+7) */
 function fmtDateTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  const WD = ["CN","T2","T3","T4","T5","T6","T7"];
-  const dow = WD[d.getDay()];
-  const dd  = String(d.getDate()).padStart(2,"0");
-  const mm  = String(d.getMonth()+1).padStart(2,"0");
-  const hh  = String(d.getHours()).padStart(2,"0");
-  const min = String(d.getMinutes()).padStart(2,"0");
+  const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+  const dow = WD[vn.getUTCDay()];
+  const dd  = String(vn.getUTCDate()).padStart(2, "0");
+  const mm  = String(vn.getUTCMonth() + 1).padStart(2, "0");
+  const hh  = String(vn.getUTCHours()).padStart(2, "0");
+  const min = String(vn.getUTCMinutes()).padStart(2, "0");
   return `${dow} ${dd}/${mm} · ${hh}:${min}`;
 }
 
-/** Format số âm/dương "+1.000.000đ" */
-function fmtSigned(n) {
-  const abs = Math.abs(n).toLocaleString("vi-VN");
-  return (n >= 0 ? "+" : "−") + abs + "đ";
+/** API 5.2 luôn trả amount > 0; dấu suy từ type (chỉ DEPOSIT là tiền ra) */
+function fmtSigned(tx) {
+  const sign = tx.type === "DEPOSIT" ? "−" : "+";
+  return `${sign}${formatVnd(tx.amount)}`;
 }
 
 export default function OwnerWalletPage() {
   /* ── Số dư ── */
-  const [wallet,    setWallet]    = useState(null);
+  const [wallet, setWallet] = useState(null);
 
   /* ── Giao dịch ── */
-  const [type,      setType]      = useState("");
-  const [page,      setPage]      = useState(1);
-  const [txState,   setTxState]   = useState({ status: "loading", items: [], meta: null, error: "" });
-  const [reload,    setReload]    = useState(0);
+  const [type, setType] = useState("");
+  const [page, setPage] = useState(1);
+  const [txState, setTxState] = useState({ status: "loading", items: [], meta: null, error: "" });
+  const [reload, setReload] = useState(0);
 
-  /* Tải số dư */  useEffect(() => {
-    getMyWallet().then((r) => setWallet(r.data)).catch(() => {});
+  /* Tải số dư */
+  useEffect(() => {
+    let cancelled = false;
+    getMyWallet()
+      .then((r) => {
+        if (!cancelled) setWallet(r.data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [reload]);
-
-  /* Tải tất cả giao dịch cho chart (1 lần, không lọc) */
-
-
 
   /* Tải danh sách phân trang theo bộ lọc */
   useEffect(() => {
@@ -67,16 +65,17 @@ export default function OwnerWalletPage() {
         if (!cancelled)
           setTxState({ status: "error", items: [], meta: null, error: e.message || "Không tải được lịch sử." });
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [type, page, reload]);
 
-  const changeType = (t) => { setType(t); setPage(1); };
+  const changeType = (t) => {
+    setType(t);
+    setPage(1);
+  };
 
   const { status, items, meta, error } = txState;
-
-  /* Stat tóm tắt */
-  const deposited = 0;
-  const refunded  = 0;
 
   return (
     <>
@@ -85,126 +84,143 @@ export default function OwnerWalletPage() {
       </div>
 
       <div className="wallet">
-          {/* ── Cột trái: số dư + chart ── */}
-          <section className="card wallet__board" aria-label="Số dư">
-            <div className="wallet__top">
-              <div>
-                <div className="wallet__label">Số dư hiện tại</div>
-                <div className="wallet__bal mono">
-                  {wallet ? wallet.balance.toLocaleString("vi-VN") + "đ" : "—"}
-                </div>
-              </div>
-              <div className="wallet__mini">
-                <div>
-                  <div className="wallet__label">Đã đặt cọc</div>
-                  <div className="mono">{formatVnd(deposited)}</div>
-                </div>
-                <div>
-                  <div className="wallet__label">Được hoàn lại</div>
-                  <div className="mono">{formatVnd(refunded)}</div>
-                </div>
+        {/* ── Cột trái: số dư ── */}
+        <section className="card wallet__board" aria-label="Số dư">
+          <div className="wallet__top">
+            <div>
+              <div className="wallet__label">Số dư hiện tại</div>
+              <div className="wallet__bal mono">
+                {wallet ? formatVnd(wallet.balance) : "—"}
               </div>
             </div>
+          </div>
+        </section>
 
-          </section>
-
-          {/* ── Cột phải: danh sách giao dịch ── */}
-          <section className="card wallet__list" aria-label="Giao dịch">
-            <div className="row between" style={{ marginBottom: 12 }}>
-              <h2>Giao dịch</h2>
-              <div className="seg seg--scroll">
-                {FILTER_CHIPS.map(([v, l]) => (
-                  <button
-                    key={v || "all"}
-                    type="button"
-                    className={type === v ? "on" : ""}
-                    onClick={() => changeType(v)}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
+        {/* ── Cột phải: danh sách giao dịch ── */}
+        <section className="card wallet__list" aria-label="Giao dịch">
+          <div className="row between" style={{ marginBottom: 12 }}>
+            <h2>Giao dịch</h2>
+            <div className="seg seg--scroll" role="group" aria-label="Lọc theo loại giao dịch">
+              {FILTER_CHIPS.map(([v, l]) => (
+                <button
+                  key={v || "all"}
+                  type="button"
+                  className={type === v ? "on" : ""}
+                  aria-pressed={type === v}
+                  onClick={() => changeType(v)}
+                >
+                  {l}
+                </button>
+              ))}
             </div>
+          </div>
 
-            {/* Trạng thái */}
-            {status === "loading" && (
-              <div className="stack" style={{ "--gap": "0px" }} aria-hidden="true">
-                {[1,2,3,4,5,6].map((i) => (
-                  <div key={i} className="skel-row">
-                    <div className="skel skel-line" />
-                    <div className="skel skel-line" style={{ width:"80%" }} />
-                    <div className="skel skel-line" style={{ width:"60%" }} />
-                    <div className="skel skel-line" style={{ width:"70%", justifySelf:"end" }} />
-                  </div>
-                ))}
-              </div>
-            )}
+          {/* Trạng thái */}
+          {status === "loading" && (
+            <div className="stack" style={{ "--gap": "0px" }} aria-hidden="true">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="skel-row">
+                  <div className="skel skel-line" />
+                  <div className="skel skel-line" style={{ width: "80%" }} />
+                  <div className="skel skel-line" style={{ width: "60%" }} />
+                  <div className="skel skel-line" style={{ width: "70%", justifySelf: "end" }} />
+                </div>
+              ))}
+            </div>
+          )}
 
-            {status === "error" && (
-              <div className="notice notice--danger">
-                <Icon name="alert" size={16} />{error}
-                <button className="btn btn--sm btn--ghost" style={{ marginLeft:"auto" }}
-                  onClick={() => setReload((k) => k+1)}>Thử lại</button>
-              </div>
-            )}
+          {status === "error" && (
+            <div className="notice notice--danger">
+              <Icon name="alert" size={16} />
+              <span role="alert">{error}</span>
+              <button
+                className="btn btn--sm btn--ghost"
+                type="button"
+                style={{ marginLeft: "auto" }}
+                onClick={() => setReload((k) => k + 1)}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
 
-            {status === "ready" && items.length === 0 && (
-              <div className="empty">
-                <h3>Chưa có giao dịch nào</h3>
-                <p>Giao dịch hiện ở đây khi có cọc, hoàn cọc hoặc nạp tiền.</p>
-              </div>
-            )}
+          {status === "ready" && items.length === 0 && (
+            <div className="empty">
+              <h3>Chưa có giao dịch nào</h3>
+              <p>Giao dịch hiện ở đây khi có quyết toán, bồi thường, đặt cọc hoặc nạp tiền.</p>
+            </div>
+          )}
 
-            {status === "ready" && items.length > 0 && (
-              <ul className="txl">
-                {items.map((t) => (
+          {status === "ready" && items.length > 0 && (
+            <ul className="txl">
+              {items.map((t) => {
+                const isOut = t.type === "DEPOSIT";
+                const label = TX_TYPE_LABEL[t.type] ?? t.type;
+                return (
                   <li key={t.id}>
-                    <i className={t.amount > 0 ? "in" : "out"} aria-hidden="true">
-                      {t.amount > 0 ? "+" : "−"}
+                    <i className={isOut ? "out" : "in"} aria-hidden="true">
+                      {isOut ? "−" : "+"}
                     </i>
                     <div className="txl__main">
                       <div>
-                        {t.description ?? TX_LABEL[t.type] ?? t.type}
+                        {label}
                         {t.related_booking_id != null && (
-                          <span className="mono muted" style={{ fontSize:12, marginLeft:6 }}>
-                            · #{t.related_booking_id}
+                          <span className="mono muted" style={{ fontSize: 12, marginLeft: 6 }}>
+                            · Đơn #{t.related_booking_id}
                           </span>
                         )}
                       </div>
                       <div className="small muted">
                         <span className="mono">{fmtDateTime(t.created_at)}</span>
-                        {" · "}{TX_LABEL[t.type] ?? t.type}
-                        {" · "}<span className="mono">{t.id}</span>
+                        {" · "}
+                        <span className="mono">#{t.id}</span>
                       </div>
                     </div>
-                    <b className={"mono " + (t.amount > 0 ? "amount-in" : "amount-out")}>
-                      {fmtSigned(t.amount)}
-                    </b>
+                    <div style={{ textAlign: "right" }}>
+                      <b className={"mono " + (isOut ? "amount-out" : "amount-in")}>
+                        {fmtSigned(t)}
+                      </b>
+                      {t.balance_after != null && (
+                        <div className="small muted">Số dư sau: {formatVnd(t.balance_after)}</div>
+                      )}
+                    </div>
                   </li>
-                ))}
-              </ul>
-            )}
+                );
+              })}
+            </ul>
+          )}
 
-            {/* Phân trang */}
-            {status === "ready" && meta && meta.total_pages > 1 && (
-              <nav className="pager" aria-label="Phân trang giao dịch" style={{ marginTop:12 }}>
-                <span className="pager__count mono">
-                  {(page-1)*LIMIT+1}–{Math.min(meta.total, page*LIMIT)} / {meta.total}
-                </span>
-                <button className="pager__btn" disabled={page <= 1}
-                  onClick={() => setPage((p) => p-1)} aria-label="Trang trước">
-                  <Icon name="chevL" size={16} />
-                </button>
-                <button className="pager__btn mono"
-                  aria-current="page">{page}</button>
-                <button className="pager__btn" disabled={page >= meta.total_pages}
-                  onClick={() => setPage((p) => p+1)} aria-label="Trang sau">
-                  <Icon name="chevR" size={16} />
-                </button>
-              </nav>
-            )}
-          </section>
-        </div>
+          {/* Phân trang */}
+          {status === "ready" && meta && meta.total_pages > 1 && (
+            <nav className="pager" aria-label="Phân trang giao dịch" style={{ marginTop: 12 }}>
+              <span className="pager__count mono">
+                {(page - 1) * LIMIT + 1}–{Math.min(meta.total, page * LIMIT)} / {meta.total}
+              </span>
+              <button
+                className="pager__btn"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                aria-label="Trang trước"
+              >
+                <Icon name="chevL" size={16} />
+              </button>
+              <button className="pager__btn mono" type="button" aria-current="page">
+                {page}
+              </button>
+              <button
+                className="pager__btn"
+                type="button"
+                disabled={page >= meta.total_pages}
+                onClick={() => setPage((p) => p + 1)}
+                aria-label="Trang sau"
+              >
+                <Icon name="chevR" size={16} />
+              </button>
+            </nav>
+          )}
+        </section>
+      </div>
     </>
   );
 }
