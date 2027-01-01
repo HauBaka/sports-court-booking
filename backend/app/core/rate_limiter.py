@@ -111,7 +111,7 @@ class EndpointLimiter():
 
         prev_time, prev_sz = self.ENTRIES[key]
         add: float = self.__calc_add(prev_time)
-        cur_sz = max(prev_sz + add - 1, self.POLICY.size())
+        cur_sz = min(prev_sz + add, self.POLICY.size()) - 1
 
         if (cur_sz < 0):
             return False
@@ -160,7 +160,7 @@ class RateLimiter():
     async def stop_cleaners(self) -> None:
         for task in self.CLEANERS:
             task.cancel()
-        await asyncio.gather(*self.cleaners, return_exceptions=True)
+        await asyncio.gather(*self.CLEANERS, return_exceptions=True)
         self.CLEANERS.clear()
 
 async def check_ip_limit(request: Request, call_next):
