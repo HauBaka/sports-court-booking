@@ -1,3 +1,4 @@
+import threading
 from enum import Enum, auto
 from fastapi import Request, status, FastAPI
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -87,52 +88,54 @@ policies: list[RateLimitPolicy] = [
 class EndpointLimiter():
     """ Người xử lý chính """
     POLICY: RateLimitPolicy
-    CLEANER_PERIOD: int
+    CLEANER_PERIOD: float
 
     ENTRIES: dict[str, tuple[float, float]] # k -> <access time, bucket size then>
 
     def __init__(self, policy: RateLimitPolicy):
         self.POLICY = policy
-        self.CLEANER_PERIOD = 3 * (policy.size() / policy.rate()) # tgian hồi đủ 3 bucket 
+        self.CLEANER_PERIOD = 3 * (policy.size() / policy.rate()) * 60 # tgian hồi đủ 3 bucket 
         self.ENTRIES = defaultdict(list)
+        self._lock = threading.Lock()
 
     def __calc_add(self, prev: float) -> float:
         return self.POLICY.rate() * (time.perf_counter() - prev) / 60.0
 
     def process(self, key: str) -> bool:
-        key = key.lower()
-        
-        if key not in self.ENTRIES.keys():
-            if (len(self.ENTRIES) >= self.POLICY.HARD_ENTRY_SIZE):
+        with self._lock:
+            key = key.lower()
+            
+            if key not in self.ENTRIES.keys():
+                if (len(self.ENTRIES) >= self.POLICY.HARD_ENTRY_SIZE):
+                    return False
+
+                self.ENTRIES[key] = (time.perf_counter(), self.POLICY.size() - 1)
+                return True
+
+            prev_time, prev_sz = self.ENTRIES[key]
+            add: float = self.__calc_add(prev_time)
+            cur_sz = min(prev_sz + add, self.POLICY.size()) - 1
+
+            if (cur_sz < 0):
                 return False
 
-            self.ENTRIES[key] = (time.perf_counter(), self.POLICY.size() - 1)
+            self.ENTRIES[key] = (time.perf_counter(), cur_sz)
             return True
-
-        prev_time, prev_sz = self.ENTRIES[key]
-        add: float = self.__calc_add(prev_time)
-        cur_sz = min(prev_sz + add, self.POLICY.size()) - 1
-
-        if (cur_sz < 0):
-            return False
-
-        self.ENTRIES[key] = (time.perf_counter(), cur_sz)
-        return True
-    
+        
     async def run_entry_cleaner(self):
         """ Dọn entries của bucket đầy """
         while True:
             await asyncio.sleep(self.CLEANER_PERIOD)
+            with self._lock:
+                if (len(self.ENTRIES) < self.POLICY.SOFT_ENTRY_SIZE):
+                    continue
 
-            if (len(self.ENTRIES) < self.POLICY.SOFT_ENTRY_SIZE):
-                continue
+                for k in list(self.ENTRIES.keys()):
+                    v: tuple[float, float] = self.ENTRIES[k]
+                    add: float = self.__calc_add(v[0])
 
-            for k in list(self.ENTRIES.keys()):
-                v: tuple[float, float] = self.ENTRIES[k]
-                add: float = self.__calc_add(v[0])
-
-                if (v[1] + add >= self.POLICY.size()):
-                    del self.ENTRIES[k]
+                    if (v[1] + add >= self.POLICY.size()):
+                        del self.ENTRIES[k]
 
 
 class RateLimiter():

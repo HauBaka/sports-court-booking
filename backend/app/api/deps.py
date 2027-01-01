@@ -103,7 +103,7 @@ def get_current_user(
             detail="Tài khoản đã bị vô hiệu hóa.",
         )
 
-    request.app.state.rate_limiter.process(request, IdentityType.USER_ID, key=user.id)
+    request.app.state.rate_limiter.process(request, IdentityType.USER_ID, key=str(user.id))
 
     return user
 
