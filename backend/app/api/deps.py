@@ -1,5 +1,5 @@
 from typing import Generator, List, Optional, cast
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from sqlalchemy.orm import Session
@@ -8,7 +8,7 @@ from app.core.security import verify_token
 from app.models.user import User
 from app.models.facility import Facility, Court, Service
 from app.services.token_revocation_service import is_token_revoked
-
+from app.core.rate_limiter import IdentityType
 # HTTPBearer với auto_error=False để tự xử lý trả về mã lỗi 401 Unauthorized khi thiếu header
 security_bearer = HTTPBearer(auto_error=False)
 
@@ -20,10 +20,10 @@ def _revoked_token_error() -> HTTPException:
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-
 def get_current_user(
+    request: Request,
     auth_credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db)
 ) -> User:
     """
     Dependency lấy thông tin người dùng hiện tại từ JWT token trong header Authorization: Bearer.
@@ -102,6 +102,8 @@ def get_current_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tài khoản đã bị vô hiệu hóa.",
         )
+
+    request.app.state.rate_limiter.process(request, IdentityType.USER_ID, key=str(user.id))
 
     return user
 
