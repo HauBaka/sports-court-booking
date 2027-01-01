@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.body_limit import BodySizeLimitMiddleware
-from app.core.rate_limiter import RateLimiter
+from app.core.rate_limiter import RateLimiter, check_ip_limit
 from app.core.config import settings
 from app.core.database import check_db_connection
 from app.core.exceptions import error_response
@@ -100,6 +100,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.state.rate_limiter = RateLimiter(path_prefix=settings.API_V1_STR)
+app.middleware("http")(check_ip_limit)
+
 # Thêm trước CORS để CORS bọc ngoài, response 413 vẫn có header CORS cho trình duyệt đọc được
 app.add_middleware(BodySizeLimitMiddleware, path_prefix=settings.API_V1_STR)
 
@@ -111,8 +114,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.add_middleware(RateLimiter, path_prefix=settings.API_V1_STR)
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request, exc: StarletteHTTPException):

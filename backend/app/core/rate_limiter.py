@@ -1,8 +1,16 @@
 from enum import Enum, auto
-from fastapi import Request, Depends
-from app.api.deps import get_current_user
+from fastapi import Request, status, FastAPI
+from starlette.middleware.base import BaseHTTPMiddleware
+from app.core.exceptions import BusinessException, error_response
+from collections import defaultdict
 import time
 import asyncio
+def _send_too_many_request() -> BusinessException:
+    return BusinessException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        code="TOO_MANY_REQUESTS",
+        message="Gửi yêu cầu quá tần suất cho phép",
+    )
 
 class IdentityType(Enum):
     """ Loại đối tượng để phân loại """
@@ -16,6 +24,16 @@ class HTTPMethod(Enum):
     PATCH = 1 << 3
     DELETE = 1 << 4
     ANY = (1 << 5) - 1
+    UNKNOWN = 0
+
+    def contains(m: str) -> HTTPMethod:
+        m = m.upper()
+        for method in HTTPMethod:
+            if method.name == m:
+                return method
+
+        return HTTPMethod.UNKNOWN
+
 
 class RateLimitPolicy():
     """ Quy tắc limit """
@@ -49,21 +67,22 @@ class RateLimitPolicy():
         self.IDENTITY = id
         self.METHOD = m
 
-    def path(self):
-        return self.PATH
+    def path(self) -> str:
+        return self.PATH.lower()
 
-    def size(self):
+    def size(self) -> int:
         return self.BUCKET_SIZE
 
-    def rate(self):
+    def rate(self) -> float:
         return self.REFILL_RATE
 
-    def idtype(self):
+    def idtype(self) -> IdentityType:
         return self.IDENTITY
 
 policies: list[RateLimitPolicy] = [
-    RateLimitPolicy(p = "/auth/login", b_sz = 20, r = 20, id = IdentityType.IP, s_sz=100, h_sz=50, m=HTTPMethod.POST),
+    RateLimitPolicy(p = "/auth/login", b_sz = 2, r = 2, id = IdentityType.IP, s_sz=1, h_sz=5, m=HTTPMethod.POST),
     RateLimitPolicy(p = "/auth/register", b_sz = 5, r = 0.5, id = IdentityType.IP, s_sz=100, h_sz=50, m=HTTPMethod.POST),
+    RateLimitPolicy(p = "/api/v1/wallets/me", b_sz = 5, r = 30, id = IdentityType.IP, s_sz=1, h_sz=5, m=HTTPMethod.GET),
 ]
 
 class EndpointLimiter():
@@ -75,13 +94,37 @@ class EndpointLimiter():
 
     def __init__(self, policy: RateLimitPolicy):
         self.POLICY = policy
-        self.CLEANER_PERIOD = 3 * (policy.size / policy.rate) # tgian hồi đủ 3 bucket 
+        self.CLEANER_PERIOD = 3 * (policy.size() / policy.rate()) # tgian hồi đủ 3 bucket 
+        self.ENTRIES = defaultdict(list)
+
+        asyncio.create_task(self.run_entry_cleaner())
+
+    def __calc_add(self, prev: float) -> float:
+        return self.POLICY.rate() * (time.perf_counter() - prev) / 60.0
+
+    def process(self, key: str) -> bool:
+        key = key.lower()
         
-        self.run_entry_cleaner()
+        if key not in self.ENTRIES.keys():
+            if (len(self.ENTRIES) >= self.POLICY.HARD_ENTRY_SIZE):
+                return False
 
-    def process():
-        pass
+            print("NOT FOUND KEY: ", key)
+            self.ENTRIES[key] = (time.perf_counter(), self.POLICY.size() - 1)
+            return True
 
+        print("FOUND KEY: ", key)
+        prev_time, prev_sz = self.ENTRIES[key]
+        add: float = self.__calc_add(prev_time)
+        cur_sz = prev_sz + add - 1
+        print("prev t: %f, cur sz: %f", prev_time, cur_sz)
+        self.ENTRIES[key] = (time.perf_counter(), cur_sz)
+
+        if (cur_sz < 1):
+            return False
+
+        return True
+    
     async def run_entry_cleaner(self):
         """ Dọn entries của bucket đầy """
         while True:
@@ -92,25 +135,48 @@ class EndpointLimiter():
 
             for k in list(self.ENTRIES.keys()):
                 v: tuple[float, float] = self.ENTRIES[k]
-                add: float = self.POLICY.rate * (time.perf_counter() - v[0]) / 60.0
+                add: float = self.__calc_add(v[0])
 
                 if (v[1] + add >= self.POLICY.size()):
                     del self.ENTRIES[k]
 
 
 class RateLimiter():
-    LIMITERS : dict[str, EndpointLimiter]
+    LIMITERS : dict[tuple[str, str], EndpointLimiter] # endpoint & method -> handler
 
-    def __init__(self):
+    def __init__(self, path_prefix: str):
+        self.LIMITERS = {}
+
         for policy in policies:
             limiter = EndpointLimiter(policy=policy)
-            self.LIMITERS[limiter.POLICY.path()] = limiter
+            key = (limiter.POLICY.path(), limiter.POLICY.METHOD.name)
+            self.LIMITERS[key] = limiter
 
-    async def __call__(self, request: Request, call_next):
-        # TODO: Xử lí req ở mức ip và user + lock
-        # response = await call_next(request)
-        # "ip_address": request.client.host,
-        # "path_only": request.url.path
-        # request.method,
-        user = Depends(get_current_user(), use_cache=True)
-        pass
+    def process(self, request: Request, identity_type: IdentityType, key: str) -> bool:
+        path: str = request.url.path.rstrip("/")
+
+        print("key: %s, p: %s, m: %s", key, path, request.method)
+        limiter = self.LIMITERS.get((path, request.method))
+        if limiter and (limiter.POLICY.idtype() == identity_type) and not limiter.process(key):
+            raise _send_too_many_request()
+
+        # if not limiter:
+        #     print("NO LIMITER TO HANDLE\nLIST HANDLES:")
+        #     for k in self.LIMITERS.keys():
+        #         print(k, " ")
+
+    # async def __call__(self, request: Request, call_next):
+    #     # TODO: Xử lí req ở mức ip và user + lock
+    #     ip_address: str = request.client.host
+    #     path:str = request.url.path.lower()
+    #     method: int = HTTPMethod.get(request.method)
+    #     self.process(key=ip_address, p=path, m=method)
+    #     await call_next(request)
+
+async def check_ip_limit(request: Request, call_next):
+    limiter = request.app.state.rate_limiter
+    try:
+        limiter.process(request, IdentityType.IP, request.client.host)
+    except BusinessException as exc:
+        return error_response(exc.status_code, exc.code, exc.message, exc.details, exc.headers)
+    return await call_next(request)
