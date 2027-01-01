@@ -9,10 +9,10 @@ vi.mock("../../services/adminService", () => ({
   topupWallet: vi.fn(),
 }));
 
+// Mock phản hồi của GET /admin/users?can_topup=true: server đã lọc chỉ còn người nhận được cấp tiền
 const USERS = [
   { id: 12, name: "Nguyễn Văn A", email: "a@x.vn", roles: ["customer"], balance: 100000 },
   { id: 3, name: "Trần Văn Sân", email: "san@x.vn", roles: ["owner"], balance: 0 },
-  { id: 9, name: "Quản Trị", email: "admin@x.vn", roles: ["admin"], balance: 0 },
 ];
 
 // Mở trang, chọn khách A, nhập số tiền và nội dung
@@ -29,7 +29,7 @@ describe("AdminTopupPage", () => {
   beforeEach(() => {
     searchUsers.mockResolvedValue({
       data: USERS,
-      meta: { page: 1, limit: 5, total: 3, total_pages: 1 },
+      meta: { page: 1, limit: 5, total: 2, total_pages: 1 },
     });
   });
 
@@ -38,11 +38,20 @@ describe("AdminTopupPage", () => {
     vi.clearAllMocks();
   });
 
-  it("không hiện admin trong danh sách người nhận", async () => {
+  it("gửi can_topup=true và hiện danh sách người nhận", async () => {
     render(<AdminTopupPage />);
     expect(await screen.findByText("Nguyễn Văn A")).toBeInTheDocument();
     expect(screen.getByText("Trần Văn Sân")).toBeInTheDocument();
-    expect(screen.queryByText("Quản Trị")).toBeNull();
+    expect(searchUsers).toHaveBeenCalledWith(expect.objectContaining({ canTopup: true }));
+  });
+
+  it("chọn bộ lọc vai trò thì gửi role tương ứng", async () => {
+    render(<AdminTopupPage />);
+    await screen.findByText("Nguyễn Văn A");
+    searchUsers.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Chủ sân" }));
+    await screen.findByText("Trần Văn Sân");
+    expect(searchUsers).toHaveBeenCalledWith(expect.objectContaining({ role: "owner", canTopup: true }));
   });
 
   it("đúng 50.000.000 thì cấp được", async () => {

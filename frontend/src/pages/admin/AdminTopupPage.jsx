@@ -11,10 +11,6 @@ const TOPUP_ERROR = {
   TOPUP_AMOUNT_TOO_LARGE: "Mỗi lần chỉ được cấp tối đa 50.000.000 ₫.",
 };
 const rolesOf = (u) => u.roles ?? (u.role ? [u.role] : []);
-const canReceive = (u) => {
-  const roles = rolesOf(u);
-  return !roles.includes("admin") && (roles.includes("customer") || roles.includes("owner"));
-};
 const QUICK = [
   { v: 100_000,   l: "100k" },
   { v: 200_000,   l: "200k" },
@@ -49,7 +45,12 @@ export default function AdminTopupPage() {
   useEffect(() => {
     let cancelled = false;
     setUserList((s) => ({ ...s, status: "loading" }));
-    const params = { page, limit: PAGE_LIMIT };
+    const params = {
+      page,
+      limit: PAGE_LIMIT,
+      canTopup: true,
+      ...(roleFilter !== "all" ? { role: roleFilter } : {}),
+    };
     if (query) params.search = query;
     searchUsers(params)
       .then((res) => {
@@ -181,19 +182,15 @@ export default function AdminTopupPage() {
 
             {status === "ready" && items.length === 0 && (
               <p className="muted small" style={{ padding:"24px 24px" }}>
-                {query ? `Không tìm thấy "${query}".` : "Chưa có người dùng nào."}
+                {query
+                  ? `Không tìm thấy "${query}"`
+                  : roleFilter !== "all"
+                    ? "Không có người dùng nào với vai trò này."
+                    : "Chưa có người dùng nào."}
               </p>
             )}
 
-            {status === "ready" && items.length > 0 && (() => {
-              const filtered = items
-                .filter(canReceive)
-                .filter((u) => roleFilter === "all" || rolesOf(u).includes(roleFilter));
-              return filtered.length === 0 ? (
-                <p className="muted small" style={{ padding:"24px 24px" }}>
-                  Không có người dùng nào với vai trò này trong trang hiện tại.
-                </p>
-              ) : (
+            {status === "ready" && items.length > 0 && (
               <div className="table-wrap flat">
                 <table className="table table--pick">
                   <thead>
@@ -204,9 +201,9 @@ export default function AdminTopupPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((u) => {
+                    {items.map((u) => {
                       const isOn = selected?.id === u.id;
-                      const roles = u.roles ?? (u.role ? [u.role] : []);
+                      const roles = rolesOf(u);
                       return (
                         <tr key={u.id}
                           className={isOn ? "on" : ""}
@@ -241,8 +238,7 @@ export default function AdminTopupPage() {
                   </tbody>
                 </table>
               </div>
-              );
-            })()}
+            )}
 
             {/* Phân trang */}
             {status === "ready" && meta && meta.total_pages > 1 && (
