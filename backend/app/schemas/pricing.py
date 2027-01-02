@@ -16,8 +16,8 @@ class HolidayCreate(BaseModel):
 
 
 class HolidayUpdate(BaseModel):
-    name: str | None = Field(default = None, min_length=1, max_length=255, description="Tên ngày lễ")
-    holiday_date: date | None = Field(default = None,
+    name: str | None = Field(default=None, min_length=1, max_length=255, description="Tên ngày lễ")
+    holiday_date: date | None = Field(default=None,
         description="Ngày lễ (YYYY-MM-DD), không được trùng ngày đã có",
     )
     recurring_yearly: bool | None = Field(default=None, description="Lặp lại hằng năm")

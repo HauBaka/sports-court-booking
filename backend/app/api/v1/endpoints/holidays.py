@@ -132,7 +132,7 @@ def update_holiday(
 # ==============================================================================
 # 2.18 Xóa ngày lễ (chỉ Admin)
 # ==============================================================================
-@router.delete("/admin/holidays/{holiday_id}", summary = "Xoá ngày lễ")
+@router.delete("/admin/holidays/{holiday_id}", summary="Xoá ngày lễ")
 def delete_holiday(
     holiday_id: int,
     current_user: User = Depends(require_role("admin")),
@@ -143,7 +143,7 @@ def delete_holiday(
         raise BusinessException(
             status_code=status.HTTP_404_NOT_FOUND,
             code="HOLIDAY_NOT_FOUND",
-            message=f"Không tìm thấy ngày lễ với ID {holiday_id}"
+            message=f"Không tìm thấy ngày lễ với ID {holiday_id}."
         )
 
     is_in_use = (
@@ -156,7 +156,7 @@ def delete_holiday(
         raise BusinessException(
             status_code=status.HTTP_409_CONFLICT,
             code="HOLIDAY_IN_USE",
-            message="Không thể xóa ngày lễ đang được sử dụng trong quy tắc giá"
+            message="Không thể xóa ngày lễ đang được sử dụng trong quy tắc giá."
         )
 
     try:
@@ -167,13 +167,13 @@ def delete_holiday(
         raise BusinessException(
             status_code=status.HTTP_409_CONFLICT,
             code="HOLIDAY_IN_USE",
-            message="Không thể xóa ngày lễ đang được sử dụng trong quy tắc giá"
+            message="Không thể xóa ngày lễ đang được sử dụng trong quy tắc giá."
         )
 
     return {
-        "success" : True,
-        "message" : "Xóa ngày lễ thành công.",
-        "data" : None,
+        "success": True,
+        "message": "Xóa ngày lễ thành công.",
+        "data": None,
     }
     
     

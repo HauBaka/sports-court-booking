@@ -36,6 +36,16 @@ def count_holidays_on(holiday_date: date) -> int:
     return n
 
 
+def get_holiday_id(holiday_date: date) -> int:
+    db = TestingSessionLocal()
+    try:
+        holiday = db.query(Holiday).filter(Holiday.holiday_date == holiday_date).first()
+        assert holiday is not None
+        return holiday.id
+    finally:
+        db.close()
+
+
 class TestListHolidays:
     def test_khach_hang_da_dang_nhap_xem_duoc_va_sap_xep_theo_ngay(self, client):
         add_holiday("Quốc Khánh", date(2027, 9, 2))
@@ -159,7 +169,7 @@ class TestUpdateHoliday:
 
     def test_chi_sua_ngay_va_giu_nguyen_cac_truong_khac(self, client):
         add_holiday("Quốc khánh", date(2028, 9, 3))
-        holiday_id = self.get_holiday_id(date(2028, 9, 3))
+        holiday_id = get_holiday_id(date(2028, 9, 3))
 
         res = client.patch(
             f"/api/v1/admin/holidays/{holiday_id}",
@@ -178,7 +188,7 @@ class TestUpdateHoliday:
 
     def test_cap_nhat_nhieu_truong_va_giu_nguyen_truong_bo_qua(self, client):
         add_holiday("Tên cũ", date(2028, 10, 1))
-        holiday_id = self.get_holiday_id(date(2028, 10, 1))
+        holiday_id = get_holiday_id(date(2028, 10, 1))
 
         res = client.patch(
             f"/api/v1/admin/holidays/{holiday_id}",
@@ -194,10 +204,28 @@ class TestUpdateHoliday:
             "recurring_yearly": False,
         }
 
+    def test_gui_lai_ngay_hien_tai_va_sua_ten_van_thanh_cong(self, client):
+        add_holiday("Tên cũ", date(2028, 10, 2))
+        holiday_id = get_holiday_id(date(2028, 10, 2))
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json={"name": "Tên mới", "holiday_date": "2028-10-02"},
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 200
+        assert res.json()["data"] == {
+            "id": holiday_id,
+            "name": "Tên mới",
+            "holiday_date": "2028-10-02",
+            "recurring_yearly": True,
+        }
+
     def test_ngay_trung_tra_409_va_khong_thay_doi_du_lieu(self, client):
         add_holiday("Ngày A", date(2028, 11, 1))
         add_holiday("Ngày B", date(2028, 11, 2))
-        holiday_id = self.get_holiday_id(date(2028, 11, 1))
+        holiday_id = get_holiday_id(date(2028, 11, 1))
 
         res = client.patch(
             f"/api/v1/admin/holidays/{holiday_id}",
@@ -236,7 +264,7 @@ class TestUpdateHoliday:
     )
     def test_chi_admin_duoc_cap_nhat(self, client, user_id, holiday_date):
         add_holiday("Lễ phân quyền", holiday_date)
-        holiday_id = self.get_holiday_id(holiday_date)
+        holiday_id = get_holiday_id(holiday_date)
 
         res = client.patch(
             f"/api/v1/admin/holidays/{holiday_id}",
@@ -263,13 +291,14 @@ class TestUpdateHoliday:
             ({"name": None}, date(2029, 1, 3)),
             ({"holiday_date": "không-phải-ngày"}, date(2029, 1, 4)),
             ({"recurring_yearly": None}, date(2029, 1, 5)),
+            ({"holiday_date": None}, date(2029, 1, 6)),
         ],
     )
     def test_body_khong_hop_le_tra_422_va_khong_doi_du_lieu(
         self, client, body, holiday_date
     ):
         add_holiday("Lễ không đổi", holiday_date)
-        holiday_id = self.get_holiday_id(holiday_date)
+        holiday_id = get_holiday_id(holiday_date)
 
         res = client.patch(
             f"/api/v1/admin/holidays/{holiday_id}",
@@ -302,8 +331,8 @@ class TestDeleteHoliday:
     def test_xoa_thanh_cong_va_ngay_le_khac_khong_doi(self, client):
         add_holiday("Quốc khánh", date(2029, 9, 2))
         add_holiday("Ngày thử nghiệm", date(2029, 5, 20))
-        target_id = self.get_holiday_id(date(2029, 5, 20))
-        other_id = self.get_holiday_id(date(2029, 9, 2))
+        target_id = get_holiday_id(date(2029, 5, 20))
+        other_id = get_holiday_id(date(2029, 9, 2))
 
         res = client.delete(
             f"/api/v1/admin/holidays/{target_id}",
@@ -350,7 +379,7 @@ class TestDeleteHoliday:
     )
     def test_chi_admin_duoc_xoa(self, client, user_id, holiday_date):
         add_holiday("Ngày giữ lại", holiday_date)
-        holiday_id = self.get_holiday_id(holiday_date)
+        holiday_id = get_holiday_id(holiday_date)
 
         res = client.delete(
             f"/api/v1/admin/holidays/{holiday_id}",
@@ -367,7 +396,7 @@ class TestDeleteHoliday:
 
     def test_tu_choi_xoa_ngay_le_dang_duoc_quy_tac_gia_su_dung(self, client):
         add_holiday("Ngày có quy tắc giá", date(2029, 7, 1))
-        holiday_id = self.get_holiday_id(date(2029, 7, 1))
+        holiday_id = get_holiday_id(date(2029, 7, 1))
 
         db = TestingSessionLocal()
         try:
