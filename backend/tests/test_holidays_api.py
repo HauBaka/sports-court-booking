@@ -1,11 +1,12 @@
 # pyright: reportGeneralTypeIssues=false, reportAttributeAccessIssue=false
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models.pricing import Holiday
+from app.models.pricing import Holiday, PricingRule
 from tests.db_support import (
     ADMIN_ID,
     CUSTOMER_ID,
@@ -33,6 +34,16 @@ def count_holidays_on(holiday_date: date) -> int:
     n = db.query(Holiday).filter(Holiday.holiday_date == holiday_date).count()
     db.close()
     return n
+
+
+def get_holiday_id(holiday_date: date) -> int:
+    db = TestingSessionLocal()
+    try:
+        holiday = db.query(Holiday).filter(Holiday.holiday_date == holiday_date).first()
+        assert holiday is not None
+        return holiday.id
+    finally:
+        db.close()
 
 
 class TestListHolidays:
@@ -144,3 +155,268 @@ class TestCreateHoliday:
         res = client.post("/api/v1/admin/holidays", json=body, headers=auth_header(ADMIN_ID))
         assert res.status_code == 422
         assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+class TestUpdateHoliday:
+    def get_holiday_id(self, holiday_date: date) -> int:
+        db = TestingSessionLocal()
+        try:
+            holiday = db.query(Holiday).filter(Holiday.holiday_date == holiday_date).first()
+            assert holiday is not None
+            return holiday.id
+        finally:
+            db.close()
+
+    def test_chi_sua_ngay_va_giu_nguyen_cac_truong_khac(self, client):
+        add_holiday("Quốc khánh", date(2028, 9, 3))
+        holiday_id = get_holiday_id(date(2028, 9, 3))
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json={"holiday_date": "2028-09-02"},
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 200
+        assert res.json()["message"] == "Cập nhật ngày lễ thành công."
+        assert res.json()["data"] == {
+            "id": holiday_id,
+            "name": "Quốc khánh",
+            "holiday_date": "2028-09-02",
+            "recurring_yearly": True,
+        }
+
+    def test_cap_nhat_nhieu_truong_va_giu_nguyen_truong_bo_qua(self, client):
+        add_holiday("Tên cũ", date(2028, 10, 1))
+        holiday_id = get_holiday_id(date(2028, 10, 1))
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json={"name": "Tên mới", "recurring_yearly": False},
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 200
+        assert res.json()["data"] == {
+            "id": holiday_id,
+            "name": "Tên mới",
+            "holiday_date": "2028-10-01",
+            "recurring_yearly": False,
+        }
+
+    def test_gui_lai_ngay_hien_tai_va_sua_ten_van_thanh_cong(self, client):
+        add_holiday("Tên cũ", date(2028, 10, 2))
+        holiday_id = get_holiday_id(date(2028, 10, 2))
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json={"name": "Tên mới", "holiday_date": "2028-10-02"},
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 200
+        assert res.json()["data"] == {
+            "id": holiday_id,
+            "name": "Tên mới",
+            "holiday_date": "2028-10-02",
+            "recurring_yearly": True,
+        }
+
+    def test_ngay_trung_tra_409_va_khong_thay_doi_du_lieu(self, client):
+        add_holiday("Ngày A", date(2028, 11, 1))
+        add_holiday("Ngày B", date(2028, 11, 2))
+        holiday_id = get_holiday_id(date(2028, 11, 1))
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json={"name": "Tên đã sửa", "holiday_date": "2028-11-02"},
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 409
+        assert res.json()["error"]["code"] == "HOLIDAY_DATE_EXISTS"
+
+        db = TestingSessionLocal()
+        try:
+            unchanged = db.query(Holiday).filter(Holiday.id == holiday_id).first()
+            assert unchanged.name == "Ngày A"
+            assert unchanged.holiday_date == date(2028, 11, 1)
+            assert unchanged.recurring_yearly is True
+        finally:
+            db.close()
+
+    def test_id_khong_ton_tai_tra_404(self, client):
+        res = client.patch(
+            "/api/v1/admin/holidays/999999",
+            json={"name": "Tên mới"},
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 404
+        assert res.json()["error"]["code"] == "HOLIDAY_NOT_FOUND"
+
+    @pytest.mark.parametrize(
+        ("user_id", "holiday_date"),
+        [
+            (OWNER_A_ID, date(2028, 12, 1)),
+            (CUSTOMER_ID, date(2028, 12, 2)),
+        ],
+    )
+    def test_chi_admin_duoc_cap_nhat(self, client, user_id, holiday_date):
+        add_holiday("Lễ phân quyền", holiday_date)
+        holiday_id = get_holiday_id(holiday_date)
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json={"name": "Tên mới"},
+            headers=auth_header(user_id),
+        )
+
+        assert res.status_code == 403
+        assert res.json()["error"]["code"] == "AUTH_FORBIDDEN"
+
+    def test_chua_dang_nhap_tra_401(self, client):
+        res = client.patch(
+            "/api/v1/admin/holidays/1",
+            json={"name": "Tên mới"},
+        )
+
+        assert res.status_code == 401
+
+    @pytest.mark.parametrize(
+        ("body", "holiday_date"),
+        [
+            ({}, date(2029, 1, 1)),
+            ({"name": ""}, date(2029, 1, 2)),
+            ({"name": None}, date(2029, 1, 3)),
+            ({"holiday_date": "không-phải-ngày"}, date(2029, 1, 4)),
+            ({"recurring_yearly": None}, date(2029, 1, 5)),
+            ({"holiday_date": None}, date(2029, 1, 6)),
+        ],
+    )
+    def test_body_khong_hop_le_tra_422_va_khong_doi_du_lieu(
+        self, client, body, holiday_date
+    ):
+        add_holiday("Lễ không đổi", holiday_date)
+        holiday_id = get_holiday_id(holiday_date)
+
+        res = client.patch(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            json=body,
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 422
+
+        db = TestingSessionLocal()
+        try:
+            unchanged = db.query(Holiday).filter(Holiday.id == holiday_id).first()
+            assert unchanged.name == "Lễ không đổi"
+            assert unchanged.holiday_date == holiday_date
+            assert unchanged.recurring_yearly is True
+        finally:
+            db.close()
+
+
+class TestDeleteHoliday:
+    def get_holiday_id(self, holiday_date: date) -> int:
+        db = TestingSessionLocal()
+        try:
+            holiday = db.query(Holiday).filter(Holiday.holiday_date == holiday_date).first()
+            assert holiday is not None
+            return holiday.id
+        finally:
+            db.close()
+
+    def test_xoa_thanh_cong_va_ngay_le_khac_khong_doi(self, client):
+        add_holiday("Quốc khánh", date(2029, 9, 2))
+        add_holiday("Ngày thử nghiệm", date(2029, 5, 20))
+        target_id = get_holiday_id(date(2029, 5, 20))
+        other_id = get_holiday_id(date(2029, 9, 2))
+
+        res = client.delete(
+            f"/api/v1/admin/holidays/{target_id}",
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 200
+        assert res.json() == {
+            "success": True,
+            "message": "Xóa ngày lễ thành công.",
+            "data": None,
+        }
+
+        listed = client.get(
+            "/api/v1/holidays",
+            headers=auth_header(CUSTOMER_ID),
+        ).json()["data"]
+        remaining_ids = {holiday["id"] for holiday in listed}
+
+        assert target_id not in remaining_ids
+        assert other_id in remaining_ids
+        assert next(h for h in listed if h["id"] == other_id) == {
+            "id": other_id,
+            "name": "Quốc khánh",
+            "holiday_date": "2029-09-02",
+            "recurring_yearly": True,
+        }
+
+    def test_id_khong_ton_tai_tra_404(self, client):
+        res = client.delete(
+            "/api/v1/admin/holidays/999999",
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 404
+        assert res.json()["error"]["code"] == "HOLIDAY_NOT_FOUND"
+
+    @pytest.mark.parametrize(
+        ("user_id", "holiday_date"),
+        [
+            (OWNER_A_ID, date(2029, 6, 1)),
+            (CUSTOMER_ID, date(2029, 6, 2)),
+        ],
+    )
+    def test_chi_admin_duoc_xoa(self, client, user_id, holiday_date):
+        add_holiday("Ngày giữ lại", holiday_date)
+        holiday_id = get_holiday_id(holiday_date)
+
+        res = client.delete(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            headers=auth_header(user_id),
+        )
+
+        assert res.status_code == 403
+        assert res.json()["error"]["code"] == "AUTH_FORBIDDEN"
+        assert count_holidays_on(holiday_date) == 1
+
+    def test_chua_dang_nhap_tra_401(self, client):
+        res = client.delete("/api/v1/admin/holidays/1")
+        assert res.status_code == 401
+
+    def test_tu_choi_xoa_ngay_le_dang_duoc_quy_tac_gia_su_dung(self, client):
+        add_holiday("Ngày có quy tắc giá", date(2029, 7, 1))
+        holiday_id = get_holiday_id(date(2029, 7, 1))
+
+        db = TestingSessionLocal()
+        try:
+            db.add(
+                PricingRule(
+                    name="Giá ngày lễ",
+                    rule_type="HOLIDAY",
+                    multiplier=Decimal("1.50"),
+                    holiday_id=holiday_id,
+                )
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        res = client.delete(
+            f"/api/v1/admin/holidays/{holiday_id}",
+            headers=auth_header(ADMIN_ID),
+        )
+
+        assert res.status_code == 409
+        assert res.json()["error"]["code"] == "HOLIDAY_IN_USE"
+        assert count_holidays_on(date(2029, 7, 1)) == 1
