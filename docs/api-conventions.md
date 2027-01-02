@@ -173,7 +173,9 @@ Khi xảy ra lỗi (HTTP Status >= 400), response trả về luôn tuân theo m�
 | | `PRICING_NOT_FOUND` | **404** | Chưa cấu hình bảng giá cơ sở hoặc bảng giá theo thời điểm cho khung giờ này. |
 | | `CANNOT_UPDATE_COURT_SCHEDULE_ACTIVE_BOOKINGS` | **400** | Không thể đổi giờ mở/đóng cửa vì đang có đơn đặt cọc hợp lệ trong tương lai. |
 | | `CANNOT_DEACTIVATE_COURT_ACTIVE_BOOKINGS` | **400** | Không thể tắt hoạt động sân (`is_active = false`) vì đang có đơn đặt cọc trong tương lai. |
-| | `HOLIDAY_DATE_EXISTS` | **409** | Ngày lễ (`holiday_date`) đã có trong danh sách, không được tạo trùng (ánh xạ từ `uq_holidays_date`). |
+| | `HOLIDAY_DATE_EXISTS` | **409** | Ngày lễ (`holiday_date`) đã có trong danh sách, không được tạo hoặc sửa thành ngày trùng (ánh xạ từ `uq_holidays_date`). |
+| | `HOLIDAY_NOT_FOUND` | **404** | Không tìm thấy ngày lễ theo ID yêu cầu. |
+| | `HOLIDAY_IN_USE` | **409** | Không thể xóa ngày lễ vì đang được dùng trong quy tắc giá (`pricing_rules.holiday_id`). |
 | **4. Đặt sân & Giữ chỗ (Bookings)** | `BOOKING_NOT_FOUND` | **404** | Không tìm thấy đơn đặt sân. |
 | | `SLOT_ALREADY_BOOKED` | **409** | Khung giờ đã có người đặt cọc (`DEPOSITED`) hoặc đang trong thời gian giữ chỗ hợp lệ (`PENDING_DEPOSIT`). |
 | | `CANNOT_BOOK_OWN_FACILITY` | **400** | Chủ sân không thể đặt sân tại cơ sở do mình sở hữu. |

@@ -910,6 +910,84 @@ Epic API chia nhỏ hơn 5 chức năng trong `docs/project-proposal.md` (mục 
   }
   ```
 
+#### 2.17 Cập nhật ngày lễ (Dành cho Quản trị viên)
+
+* **Endpoint:** `PATCH /api/v1/admin/holidays/{holiday_id}`
+* **Mô tả:** Quản trị viên sửa tên, ngày hoặc cờ lặp lại hằng năm của một ngày lễ đã có.
+* **Quyền truy cập:** `admin`.
+* **Database Transaction:** Không.
+* **Request Body:** Chỉ gửi trường cần đổi, trường không gửi giữ nguyên giá trị cũ. Phải có ít nhất một trường và không trường nào được là `null`.
+
+  | Trường | Kiểu | Ràng buộc |
+  | :--- | :--- | :--- |
+  | `name` | string | 1 đến 255 ký tự |
+  | `holiday_date` | string | Ngày dạng `YYYY-MM-DD`, không trùng ngày lễ khác |
+  | `recurring_yearly` | boolean | |
+
+  ```json
+  {
+    "holiday_date": "2027-09-02"
+  }
+  ```
+* **Response (200 OK):** Trả đủ thông tin ngày lễ sau khi sửa.
+  ```json
+  {
+    "success": true,
+    "message": "Cập nhật ngày lễ thành công.",
+    "data": {
+      "id": 2,
+      "name": "Quốc khánh",
+      "holiday_date": "2027-09-02",
+      "recurring_yearly": true
+    }
+  }
+  ```
+* **Lỗi:** Khi có lỗi, dữ liệu không thay đổi.
+
+  | HTTP | Mã lỗi | Khi nào |
+  | :--- | :--- | :--- |
+  | 401 | `AUTH_UNAUTHORIZED` | Chưa đăng nhập |
+  | 403 | `AUTH_FORBIDDEN` | Không có vai trò `admin` |
+  | 404 | `HOLIDAY_NOT_FOUND` | Không có ngày lễ với `holiday_id` này |
+  | 409 | `HOLIDAY_DATE_EXISTS` | `holiday_date` trùng với ngày lễ khác |
+  | 422 | `VALIDATION_ERROR` | Body không có trường nào để sửa, có trường `null`, sai kiểu hoặc sai độ dài, hoặc `holiday_id` không phải số nguyên |
+
+#### 2.18 Xóa ngày lễ (Dành cho Quản trị viên)
+
+* **Endpoint:** `DELETE /api/v1/admin/holidays/{holiday_id}`
+* **Mô tả:** Quản trị viên xóa một ngày lễ khỏi danh mục. Không xóa được ngày lễ đang được dùng trong quy tắc giá `HOLIDAY` (mục 2.8).
+* **Quyền truy cập:** `admin`.
+* **Database Transaction:** Không.
+* **Request Body:** Không có.
+* **Response (200 OK):**
+  ```json
+  {
+    "success": true,
+    "message": "Xóa ngày lễ thành công.",
+    "data": null
+  }
+  ```
+* **Lỗi:** Khi có lỗi, ngày lễ vẫn còn nguyên.
+
+  | HTTP | Mã lỗi | Khi nào |
+  | :--- | :--- | :--- |
+  | 401 | `AUTH_UNAUTHORIZED` | Chưa đăng nhập |
+  | 403 | `AUTH_FORBIDDEN` | Không có vai trò `admin` |
+  | 404 | `HOLIDAY_NOT_FOUND` | Không có ngày lễ với `holiday_id` này, kể cả khi vừa bị xóa |
+  | 409 | `HOLIDAY_IN_USE` | Có ít nhất một quy tắc giá đang dùng ngày lễ này |
+  | 422 | `VALIDATION_ERROR` | `holiday_id` không phải số nguyên |
+* **Response (409 Conflict):**
+  ```json
+  {
+    "success": false,
+    "error": {
+      "code": "HOLIDAY_IN_USE",
+      "message": "Không thể xóa ngày lễ đang được sử dụng trong quy tắc giá.",
+      "details": null
+    }
+  }
+  ```
+
 ---
 
 ### 🟢 EPIC 3: LỊCH TRỐNG, TÍNH TIỀN, ĐẶT SÂN & QUẢN LÝ GIỮ CHỖ
