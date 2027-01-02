@@ -1,3 +1,5 @@
+# Model khai báo bằng Column() kiểu cũ nên Pylance báo sai khi gán giá trị cho thuộc tính; runtime vẫn đúng.
+# pyright: reportAttributeAccessIssue=false
 import math
 from datetime import time
 from typing import Any, List, Optional, cast
@@ -17,7 +19,7 @@ from app.core.exceptions import BusinessException
 from app.models.facility import Court, CourtSlot, Facility, Sport, TimeSlot
 from app.models.user import User
 from app.schemas.court import CourtCreate
-from app.schemas.facility import FacilityCreate
+from app.schemas.facility import FacilityCreate, FacilityUpdate
 from app.services.image_storage import R2Storage, get_image_storage, read_image, single_file
 from app.services.photo_service import FACILITY_PHOTOS, add_photo, delete_photo, get_cover_photo_urls, list_photos
 from app.services.review_service import EMPTY_STATS, get_review_stats
@@ -302,6 +304,23 @@ def get_facility_detail(
     }
 
 
+def _format_facility_basic(facility: Facility) -> dict:
+    return {
+        "id": facility.id,
+        "name": facility.name,
+        "owner_id": facility.owner_id,
+        "address": facility.address,
+        "city": facility.city,
+        "district": facility.district,
+        "latitude": to_float(facility.latitude),
+        "longitude": to_float(facility.longitude),
+        "open_time": format_time(facility.open_time),
+        "close_time": format_time(facility.close_time),
+        "description": facility.description,
+        "is_active": facility.is_active,
+    }
+
+
 # ==============================================================================
 # 2.3 Tạo cơ sở thể thao mới (Chủ sân - Owner)
 # ==============================================================================
@@ -329,25 +348,61 @@ def create_facility(
     db.commit()
     db.refresh(facility)
 
-    data = {
-        "id": facility.id,
-        "name": facility.name,
-        "owner_id": facility.owner_id,
-        "address": facility.address,
-        "city": facility.city,
-        "district": facility.district,
-        "latitude": to_float(facility.latitude),
-        "longitude": to_float(facility.longitude),
-        "open_time": format_time(facility.open_time),
-        "close_time": format_time(facility.close_time),
-        "description": facility.description,
-        "is_active": facility.is_active,
-    }
-
     return {
         "success": True,
         "message": "Tạo cơ sở thể thao thành công.",
-        "data": data,
+        "data": _format_facility_basic(facility),
+    }
+
+
+_FACILITY_UPDATABLE_FIELDS = (
+    "name",
+    "address",
+    "city",
+    "district",
+    "latitude",
+    "longitude",
+    "open_time",
+    "close_time",
+    "description",
+)
+
+
+@router.patch("/facilities/{id}", summary="Cập nhật thông tin cơ sở thể thao")
+def update_facility(
+    id: int,
+    body: FacilityUpdate,
+    current_user: User = Depends(require_role("owner")),
+    facility: Facility = Depends(get_facility_for_owner),
+    db: Session = Depends(get_db),
+):
+    cur_open = cast(time, facility.open_time)
+    cur_close = cast(time, facility.close_time)
+    new_open = body.open_time if body.open_time is not None else cur_open
+    new_close = body.close_time if body.close_time is not None else cur_close
+
+    if (body.open_time is not None or body.close_time is not None) and new_open >= new_close:
+        raise BusinessException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code="VALIDATION_ERROR",
+            message="Giờ mở cửa (open_time) phải trước giờ đóng cửa (close_time).",
+            details=[{"field": "open_time", "issue": "open_time phải nhỏ hơn close_time."}],
+        )
+
+    try:
+        for field in _FACILITY_UPDATABLE_FIELDS:
+            if field in body.model_fields_set:
+                setattr(facility, field, getattr(body, field))
+        db.commit()
+        db.refresh(facility)
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "success": True,
+        "message": "Cập nhật thông tin cơ sở thể thao thành công.",
+        "data": _format_facility_basic(facility),
     }
 
 
