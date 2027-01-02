@@ -1162,3 +1162,200 @@ class TestSubtask4Services:
         """2.13 Dịch vụ không tồn tại trả về 404."""
         res = client.patch("/api/v1/services/9999", json={"unit_price": 1}, headers=get_token(3))
         assert res.status_code == 404
+
+
+# ==============================================================================
+# CẬP NHẬT THÔNG TIN CƠ SỞ THỂ THAO (PATCH /api/v1/facilities/{id})
+# ==============================================================================
+@pytest.fixture
+def editable_facility(setup_db):
+    db = TestingSessionLocal()
+    fac = Facility(
+        id=201,
+        owner_id=3,
+        name="Cơ Sở Ban Đầu",
+        address="10 Đường Cũ",
+        city="Hồ Chí Minh",
+        district="Quận 1",
+        latitude=10.77,
+        longitude=106.70,
+        open_time=time(6, 0),
+        close_time=time(22, 0),
+        description="Mô tả ban đầu",
+        is_active=True,
+    )
+    db.add(fac)
+    db.commit()
+    db.close()
+    yield 201
+    db = TestingSessionLocal()
+    db.query(Facility).filter(Facility.id == 201).delete(synchronize_session=False)
+    db.commit()
+    db.close()
+
+
+class TestUpdateFacility:
+    def test_update_facility_all_fields_success(self, client, editable_facility):
+        """Chủ cơ sở sửa toàn bộ thông tin cơ sở, trả về đúng cấu trúc như mục 2.3."""
+        body = {
+            "name": "Cơ Sở Đã Cập Nhật",
+            "address": "99 Đường Mới, Phường 5",
+            "city": "Hà Nội",
+            "district": "Quận Cầu Giấy",
+            "latitude": 21.0362,
+            "longitude": 105.7906,
+            "open_time": "05:30:00",
+            "close_time": "23:00:00",
+            "description": "Mô tả mới chi tiết",
+        }
+        res = client.patch(f"/api/v1/facilities/{editable_facility}", json=body, headers=get_token(3))
+        assert res.status_code == 200
+        payload = res.json()
+        assert payload["success"] is True
+        data = payload["data"]
+        assert set(data.keys()) == {
+            "id",
+            "name",
+            "owner_id",
+            "address",
+            "city",
+            "district",
+            "latitude",
+            "longitude",
+            "open_time",
+            "close_time",
+            "description",
+            "is_active",
+        }
+        assert data["id"] == editable_facility
+        assert data["owner_id"] == 3
+        assert data["name"] == body["name"]
+        assert data["address"] == body["address"]
+        assert data["city"] == body["city"]
+        assert data["district"] == body["district"]
+        assert data["latitude"] == pytest.approx(body["latitude"])
+        assert data["longitude"] == pytest.approx(body["longitude"])
+        assert data["open_time"] == body["open_time"]
+        assert data["close_time"] == body["close_time"]
+        assert data["description"] == body["description"]
+        assert data["is_active"] is True
+
+        detail = client.get(f"/api/v1/facilities/{editable_facility}").json()["data"]
+        assert detail["name"] == body["name"]
+        assert detail["open_time"] == "05:30:00"
+
+    def test_update_facility_partial_fields_keeps_others(self, client, editable_facility):
+        """Sửa một phần các trường thì các trường không gửi giữ nguyên."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json={"name": "Tên Mới", "description": "Mô tả mới"},
+            headers=get_token(3),
+        )
+        assert res.status_code == 200
+        data = res.json()["data"]
+        assert data["name"] == "Tên Mới"
+        assert data["description"] == "Mô tả mới"
+        assert data["address"] == "10 Đường Cũ"
+        assert data["city"] == "Hồ Chí Minh"
+        assert data["district"] == "Quận 1"
+        assert data["open_time"] == "06:00:00"
+        assert data["close_time"] == "22:00:00"
+
+    def test_update_facility_clear_nullable_fields(self, client, editable_facility):
+        """Truyền null cho các trường không bắt buộc sẽ xóa giá trị về null."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json={"district": None, "latitude": None, "longitude": None, "description": None},
+            headers=get_token(3),
+        )
+        assert res.status_code == 200
+        data = res.json()["data"]
+        assert data["district"] is None
+        assert data["latitude"] is None
+        assert data["longitude"] is None
+        assert data["description"] is None
+
+    def test_update_facility_other_owner_forbidden(self, client, editable_facility):
+        """Chủ sân khác không được sửa cơ sở không thuộc quyền sở hữu."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json={"name": "Xâm phạm"},
+            headers=get_token(6),
+        )
+        assert res.status_code == 403
+        assert res.json()["error"]["code"] == "AUTH_FORBIDDEN"
+        detail = client.get(f"/api/v1/facilities/{editable_facility}").json()["data"]
+        assert detail["name"] == "Cơ Sở Ban Đầu"
+
+    def test_update_facility_customer_forbidden(self, client, editable_facility):
+        """Khách hàng không được sửa cơ sở."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json={"name": "Khách sửa"},
+            headers=get_token(4),
+        )
+        assert res.status_code == 403
+        assert res.json()["error"]["code"] == "AUTH_FORBIDDEN"
+
+    def test_update_facility_unauthenticated(self, client, editable_facility):
+        """Chưa đăng nhập bị từ chối 401."""
+        res = client.patch(f"/api/v1/facilities/{editable_facility}", json={"name": "Ẩn danh"})
+        assert res.status_code == 401
+
+    def test_update_facility_not_found(self, client, setup_db):
+        """Cơ sở không tồn tại trả về 404."""
+        res = client.patch("/api/v1/facilities/9999", json={"name": "Không tồn tại"}, headers=get_token(3))
+        assert res.status_code == 404
+
+    def test_update_facility_invalid_times_both(self, client, editable_facility):
+        """open_time >= close_time khi gửi cả hai trả về 422 VALIDATION_ERROR."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json={"open_time": "22:00:00", "close_time": "06:00:00"},
+            headers=get_token(3),
+        )
+        assert res.status_code == 422
+        assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"open_time": "22:00:00"},
+            {"close_time": "06:00:00"},
+        ],
+    )
+    def test_update_facility_invalid_times_partial(self, client, editable_facility, body):
+        """Chỉ gửi open_time hoặc close_time nhưng vi phạm open_time < close_time với giờ hiện tại trả về 422."""
+        res = client.patch(f"/api/v1/facilities/{editable_facility}", json=body, headers=get_token(3))
+        assert res.status_code == 422
+        assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    @pytest.mark.parametrize("field", ["name", "address", "city", "open_time", "close_time"])
+    def test_update_facility_null_required_field_rejected(self, client, editable_facility, field):
+        """Truyền null cho trường bắt buộc trả về 422 VALIDATION_ERROR."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json={field: None},
+            headers=get_token(3),
+        )
+        assert res.status_code == 422
+        assert res.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"latitude": 91},
+            {"latitude": -91},
+            {"longitude": 181},
+            {"longitude": -181},
+        ],
+    )
+    def test_update_facility_invalid_coordinates(self, client, editable_facility, body):
+        """Tọa độ ngoài phạm vi hợp lệ trả về 422 VALIDATION_ERROR."""
+        res = client.patch(
+            f"/api/v1/facilities/{editable_facility}",
+            json=body,
+            headers=get_token(3),
+        )
+        assert res.status_code == 422
+        assert res.json()["error"]["code"] == "VALIDATION_ERROR"
